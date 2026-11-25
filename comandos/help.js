@@ -1,0 +1,59 @@
+import config from '../config.js'
+
+export const nombre = ['help', 'menu', 'ayuda', 'comandos']
+
+export async function ejecutar(sock, msg) {
+  const jid = msg.key.remoteJid
+  const p = config.prefijo
+
+  const texto = `╭━━━〔 *BOT DE WHATSAPP* 〕━━━╮
+┃
+┃ 🤖 *COMANDOS DISPONIBLES*
+┃
+┣━━〔 🏷️ *Stickers* 〕━━
+┃
+┃ • *${p}s* ó *${p}sticker*
+┃   Convierte imagen, video o GIF a sticker.
+┃   _Uso: ${p}s (aspecto natural) o ${p}s crop (recorte 1:1)._
+┃
+┃ • *${p}mix* ó *${p}sa*
+┃   Crea un sticker animado *con sonido* (Sound Sticker).
+┃   _Uso: ${p}mix (aspecto natural) o ${p}mix crop (recorte 1:1)._
+┃
+┣━━〔 📥 *Descargas y Medios* 〕━━
+┃
+┃ • *${p}audio* ó *${p}mp3*
+┃   1) Extrae el audio en MP3 de cualquier video.
+┃   2) Descarga audio de enlaces (YouTube, TikTok, etc.).
+┃   _Uso: Responde a un video con ${p}audio o escribe ${p}audio <link>_
+┃
+┃ • *${p}video* ó *${p}v*
+┃   1) Descarga video en MP4 desde enlaces (YouTube, TikTok, etc.).
+┃   2) Convierte stickers animados a video MP4 normal.
+┃   _Uso: Responde a un sticker/video con ${p}video o escribe ${p}video <link>_
+┃
+┃ • *${p}mute* ó *${p}silenciar*
+┃   Elimina por completo el audio de un video.
+┃   _Uso: Responde a un video con ${p}mute_
+┃
+┃ • *${p}separar* ó *${p}split*
+┃   Separa un video en video mudo (MP4) y audio (MP3).
+┃   _Uso: Responde a un video con ${p}separar_
+┃
+┃ • *${p}cv* ó *${p}velocidad*
+┃   Acelera el video y su audio entre 1.0x y 3.0x.
+┃   _Uso: Responde a un video con ${p}cv 1.2, ${p}cv 1.5, ${p}cv 2.0_
+┃
+┃ • *${p}vimg* ó *${p}imgvideo*
+┃   Crea un video MP4 combinando una imagen y un audio.
+┃   _Uso: Envía imagen con ${p}vimg respondiendo a un audio, o ${p}vimg <enlace>_
+┃
+┣━━〔 ℹ️ *Información* 〕━━
+┃
+┃ • *${p}help* ó *${p}menu*
+┃   Muestra esta lista de comandos.
+┃
+╰━━━━━━━━━━━━━━━━━━━━╯`
+
+  await sock.sendMessage(jid, { text: texto }, { quoted: msg })
+}

@@ -1,0 +1,145 @@
+import './setup.js'
+import makeWASocket, {
+  useMultiFileAuthState,
+  DisconnectReason,
+  fetchLatestBaileysVersion,
+  Browsers,
+  normalizeMessageContent
+} from '@whiskeysockets/baileys'
+import pino from 'pino'
+import qrcode from 'qrcode-terminal'
+import config from './config.js'
+import * as sticker from './comandos/sticker.js'
+import * as mix from './comandos/mix.js'
+import * as help from './comandos/help.js'
+import * as audio from './comandos/audio.js'
+import * as video from './comandos/video.js'
+import * as mute from './comandos/mute.js'
+import * as separar from './comandos/separar.js'
+import * as cv from './comandos/cv.js'
+import * as vimg from './comandos/vimg.js'
+import { instalarParcheStickerConAudio } from './utils/sound-sticker.js'
+
+// Habilita el soporte de stickers con audio (envío y recepción).
+instalarParcheStickerConAudio()
+
+const comandos = new Map()
+for (const cmd of [sticker, mix, help, audio, video, mute, separar, cv, vimg]) {
+  for (const n of cmd.nombre) comandos.set(n, cmd)
+}
+
+const soloNumero = (jid = '') => jid.split('@')[0].split(':')[0]
+const procesados = new Set()
+let sockActual = null
+let reconectando = false
+
+// ¿El mensaje es del chat personal (chat contigo mismo)?
+// En cuentas nuevas el chat "Tú" llega con un JID tipo @lid, no con tu número.
+function esMiChat(sock, msg) {
+  const me = sock.authState?.creds?.me || {}
+  const yo = new Set(
+    [me.id, me.lid, sock.user?.id, sock.user?.lid].map(soloNumero).filter(Boolean)
+  )
+  return yo.has(soloNumero(msg.key.remoteJid))
+}
+
+async function iniciar() {
+  // Cierra cualquier socket anterior (evita 2 sockets a la vez => Bad MAC)
+  if (sockActual) {
+    try { sockActual.ev.removeAllListeners() } catch {}
+    try { sockActual.end(undefined) } catch {}
+    sockActual = null
+  }
+
+  const { state, saveCreds } = await useMultiFileAuthState('./sesion')
+  const { version } = await fetchLatestBaileysVersion()
+
+  const sock = makeWASocket({
+    version,
+    auth: state,
+    logger: pino({ level: 'silent' }),
+    browser: Browsers.ubuntu('Chrome'),
+    markOnlineOnConnect: false,
+    syncFullHistory: false
+  })
+  sockActual = sock
+
+  if (!sock.authState.creds.registered && config.numeroParaCodigo) {
+    setTimeout(async () => {
+      try {
+        const code = await sock.requestPairingCode(config.numeroParaCodigo)
+        console.log('\n🔑 Código de vinculación:', code, '\n')
+      } catch (e) { console.error('No se pudo pedir el código:', e.message) }
+    }, 3000)
+  }
+
+  sock.ev.on('creds.update', saveCreds)
+
+  sock.ev.on('connection.update', ({ connection, lastDisconnect, qr }) => {
+    if (qr && !config.numeroParaCodigo) {
+      console.log('\nEscanea este QR en WhatsApp > Dispositivos vinculados:\n')
+      qrcode.generate(qr, { small: true })
+    }
+    if (connection === 'open') {
+      reconectando = false
+      console.log('✅ Bot conectado como', soloNumero(sock.user?.id))
+      console.log(config.soloMiChat
+        ? '👤 Modo personal: escribe .s en tu chat "Tú" (mensajes a ti mismo).'
+        : '🌐 Responde en todos los chats.')
+    }
+    if (connection === 'close') {
+      const code = lastDisconnect?.error?.output?.statusCode
+      if (code === DisconnectReason.loggedOut) {
+        console.log('Sesión cerrada. Ejecuta: npm run reset  y luego  npm start')
+        process.exit(0)
+      }
+      if (reconectando) return
+      reconectando = true
+      console.log('Reconectando...')
+      setTimeout(() => iniciar().catch(console.error), 2000)
+    }
+  })
+
+  sock.ev.on('messages.upsert', async ({ messages, type }) => {
+    if (type !== 'notify' && type !== 'append') return
+    for (const msg of messages) {
+      if (!msg?.message || !msg.key?.remoteJid) continue
+      if (msg.key.remoteJid === 'status@broadcast') continue
+      msg.message = normalizeMessageContent(msg.message) || msg.message
+
+      // Ignora mensajes viejos (historial) y repetidos
+      const ts = Number(msg.messageTimestamp || 0)
+      if (ts && Date.now() / 1000 - ts > 60) continue
+      if (procesados.has(msg.key.id)) continue
+      procesados.add(msg.key.id)
+      if (procesados.size > 500) procesados.delete(procesados.values().next().value)
+
+      const textoDebug =
+        msg.message.conversation ||
+        msg.message.extendedTextMessage?.text ||
+        msg.message.imageMessage?.caption ||
+        msg.message.videoMessage?.caption || ''
+      if (config.debug) {
+        console.log(`📩 chat=${msg.key.remoteJid} fromMe=${!!msg.key.fromMe} tipo=${Object.keys(msg.message)[0]} texto="${textoDebug.slice(0, 40)}" miChat=${esMiChat(sock, msg)}`)
+      }
+
+      // Solo mi chat personal
+      if (config.soloMiChat) {
+        if (!esMiChat(sock, msg)) continue
+      } else if (msg.key.fromMe) continue
+
+      const texto =
+        msg.message.conversation ||
+        msg.message.extendedTextMessage?.text ||
+        msg.message.imageMessage?.caption ||
+        msg.message.videoMessage?.caption || ''
+
+      if (!texto.startsWith(config.prefijo)) continue
+      const nombreCmd = texto.slice(config.prefijo.length).trim().split(/\s+/)[0].toLowerCase()
+      const cmd = comandos.get(nombreCmd)
+      if (cmd) await cmd.ejecutar(sock, msg).catch(console.error)
+    }
+  })
+}
+
+iniciar().catch(console.error)

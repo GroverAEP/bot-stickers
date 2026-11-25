@@ -1,0 +1,13 @@
+# Dependencias
+node_modules/
+
+# Sesión y credenciales de WhatsApp (NUNCA subir a repositorios públicos)
+sesion/
+
+# Archivos multimedia temporales y logs
+*.log
+test_full.webp
+.DS_Store
+
+# Carpeta de pruebas local
+test/

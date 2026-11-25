@@ -1,0 +1,25 @@
+export default {
+  prefijo: '.',
+  pack: 'Citeva',
+  autor: 'Citeva',
+  // true = el bot SOLO responde en tu chat personal (el chat contigo mismo "Tú").
+  // Ignora grupos y chats de otras personas.
+  soloMiChat: true,
+  // Para vincular con código en vez de QR, pon tu número con código de país, sin +. Ej: '51999999999'
+  numeroParaCodigo: '',
+  // Muestra en consola cada mensaje recibido (útil para diagnosticar). Ponlo en false cuando todo funcione.
+  debug: true,
+  // Enviar el audio del video después del sticker (solo comando .s)
+  enviarAudio: true,
+  // Duración máxima del video (segundos)
+  maxSegundos: 10,
+  // Segundos de audio que se incluyen en el sticker con sonido (.mix)
+  audioStickerSegundos: 10,
+  // Calidad del sticker con sonido (0-100). Más bajo = más liviano.
+  calidadSticker: 40,
+  // Modo de aspecto para stickers:
+  // 'aspect' = mantiene la proporción real del video sin franjas vacías (ej: 512x292)
+  // 'crop'   = recorta al centro a formato cuadrado 1:1 (512x512)
+  // 'full'   = centra en cuadro 512x512 con márgenes transparentes
+  modoAspecto: 'aspect'
+}
