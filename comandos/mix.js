@@ -55,12 +55,16 @@ async function convertirVideoAStickerWebp(buffer, duracion, calidadInicial = 40,
     { fps: 5,  quality: 8,  scale: 240 },
     { fps: 4,  quality: 6,  scale: 220 },
     { fps: 3,  quality: 5,  scale: 200 },
-    { fps: 2,  quality: 4,  scale: 180 }
+    { fps: 2,  quality: 4,  scale: 180 },
+    { fps: 1,  quality: 3,  scale: 160 },
+    { fps: 0.5, quality: 3, scale: 140 }
   ]
 
   // Optimización según duración para evitar sobrepasar los 850 KB de WhatsApp y procesar rápido
-  if (duracion > 35) {
-    tiers = tiers.filter(t => t.fps <= 4 && t.scale <= 240)
+  if (duracion > 90) {
+    tiers = tiers.filter(t => t.fps <= 1.5 && t.scale <= 180)
+  } else if (duracion > 45) {
+    tiers = tiers.filter(t => t.fps <= 3 && t.scale <= 220)
   } else if (duracion > 20) {
     tiers = tiers.filter(t => t.fps <= 6 && t.scale <= 320)
   } else if (duracion > 12) {
@@ -137,13 +141,15 @@ function extraerAudioOpus(buffer, segundos) {
     const out = path.join(os.tmpdir(), `mix_out_${id}.ogg`)
     fs.writeFileSync(inp, buffer)
 
+    const bitrate = segundos > 60 ? '24k' : '32k'
+
     const ff = spawn(FFMPEG, [
       '-y', '-nostdin',
       '-i', inp,
       '-vn', '-map', '0:a:0',
       '-t', String(segundos),
       '-c:a', 'libopus',
-      '-b:a', '32k',
+      '-b:a', bitrate,
       '-vbr', 'on',
       '-compression_level', '10',
       '-frame_duration', '20',
@@ -204,7 +210,7 @@ export async function ejecutar(sock, msg) {
 
   const m = target.message
   const media = m?.videoMessage || m?.imageMessage
-  const maxSegundos = config.maxSegundos || 60
+  const maxSegundos = config.maxSegundos || 180
 
   if (!media) {
     return sock.sendMessage(jid, {

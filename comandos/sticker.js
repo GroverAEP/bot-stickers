@@ -48,12 +48,16 @@ async function convertirVideoASticker(buffer, duracion, modoAspecto = 'aspect') 
     { fps: 5,  quality: 8,  scale: 240 },
     { fps: 4,  quality: 6,  scale: 220 },
     { fps: 3,  quality: 5,  scale: 200 },
-    { fps: 2,  quality: 4,  scale: 180 }
+    { fps: 2,  quality: 4,  scale: 180 },
+    { fps: 1,  quality: 3,  scale: 160 },
+    { fps: 0.5, quality: 3, scale: 140 }
   ]
 
   // Optimización según duración para evitar sobrepasar los 850 KB de WhatsApp y procesar rápido
-  if (duracion > 35) {
-    tiers = tiers.filter(t => t.fps <= 4 && t.scale <= 240)
+  if (duracion > 90) {
+    tiers = tiers.filter(t => t.fps <= 1.5 && t.scale <= 180)
+  } else if (duracion > 45) {
+    tiers = tiers.filter(t => t.fps <= 3 && t.scale <= 220)
   } else if (duracion > 20) {
     tiers = tiers.filter(t => t.fps <= 6 && t.scale <= 320)
   } else if (duracion > 12) {
@@ -175,7 +179,7 @@ export async function ejecutar(sock, msg) {
   }
 
   const esVideo = !!m.videoMessage
-  const maxSegundos = config.maxSegundos || 60
+  const maxSegundos = config.maxSegundos || 180
   if (esVideo && Number(media.seconds || 0) > maxSegundos) {
     return sock.sendMessage(jid, {
       text: `El video debe durar máximo ${maxSegundos} segundos.`
