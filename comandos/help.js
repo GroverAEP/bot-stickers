@@ -52,6 +52,10 @@ export async function ejecutar(sock, msg) {
 ┃   Fusiona o reemplaza el audio de un video (soporta URLs y mezclar).
 ┃   _Uso: Envía video con ${p}vaudio respondiendo a un audio, o ${p}vaudio mix_
 ┃
+┃ • *${p}adub* ó *${p}insertaraudio*
+┃   Inserta un segundo audio en un segundo o rango específico del video.
+┃   _Uso: Envía video con ${p}adub 5 (en seg 5) o ${p}adub 5-15 (rango 5 a 15s)_
+┃
 ┣━━〔 ℹ️ *Información* 〕━━
 ┃
 ┃ • *${p}help* ó *${p}menu*

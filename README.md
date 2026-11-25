@@ -120,6 +120,7 @@ El prefijo por defecto es `.` (configurable en `config.js`).
 | `.cv` | `.velocidad`, `.speed` | Modifica la velocidad del video y su audio (1.0x a 3.0x). | Responde a un video con `.cv 1.2`, `.cv 1.5`, `.cv 2.0`, `.cv 3.0` |
 | `.vimg` | `.imgvideo`, `.fotoaudio` | Une una foto y un audio creando un video con la duración del audio. | Envía una foto con `.vimg` citando un audio, o cita una foto con `.vimg <enlace>` |
 | `.vaudio` | `.merge`, `.fusionar` | Fusiona o reemplaza el audio de un video (soporta enlaces y mezclar). | Envía un video con `.vaudio` citando un audio, o `.vaudio mix` |
+| `.adub` | `.insertaraudio`, `.iaudio` | Inserta un segundo audio en un segundo o rango específico del video. | Envía un video con `.adub 5` (desde seg 5) o `.adub 5-15` (rango 5s a 15s) |
 
 ### ℹ️ Información
 | Comando | Alias | Descripción |
