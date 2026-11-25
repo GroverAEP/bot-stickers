@@ -6,7 +6,7 @@ Bot personal multifuncional para WhatsApp basado en [@whiskeysockets/baileys](ht
 
 ## ✨ Características Principales
 
-- 🎵 **Sound Stickers (Stickers con Sonido):** Crea stickers animados de hasta 10 segundos con audio embebido reproducible en WhatsApp.
+- 🎵 **Sound Stickers (Stickers con Sonido):** Crea stickers animados de hasta 15 segundos con audio embebido reproducible en WhatsApp.
 - 📐 **Relación de aspecto inteligente:** Modo `aspect` sin franjas vacías (respeta la proporción natural de la imagen/video), modo `crop` (1:1) o `full`.
 - 📥 **Descarga y extracción multimedia:** Extrae MP3 de videos de WhatsApp o descarga audio y video directamente desde enlaces (YouTube, TikTok, Instagram, etc.).
 - 🔇 **Silenciar y Separar:** Elimina pistas de audio instantáneamente (`.mute`) o separa un video en video mudo + MP3 (`.separar`).
@@ -137,8 +137,8 @@ export default {
   soloMiChat: true,             // true = solo responde en tu propio chat ("Tú")
   numeroParaCodigo: '',         // Número para vinculación por código (ej: '51999999999')
   debug: false,                 // Mostrar logs detallados en consola
-  maxSegundos: 10,              // Duración máxima de video para stickers estándar
-  audioStickerSegundos: 10,     // Segundos de audio incluidos en stickers con sonido
+  maxSegundos: 15,              // Duración máxima de video para stickers estándar
+  audioStickerSegundos: 15,     // Segundos de audio incluidos en stickers con sonido
   calidadSticker: 40,           // Calidad de compresión WebP
   modoAspecto: 'aspect'         // 'aspect' (natural), 'crop' (1:1), 'full' (con márgenes)
 }

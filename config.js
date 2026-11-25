@@ -12,9 +12,9 @@ export default {
   // Enviar el audio del video después del sticker (solo comando .s)
   enviarAudio: true,
   // Duración máxima del video (segundos)
-  maxSegundos: 10,
+  maxSegundos: 15,
   // Segundos de audio que se incluyen en el sticker con sonido (.mix)
-  audioStickerSegundos: 10,
+  audioStickerSegundos: 15,
   // Calidad del sticker con sonido (0-100). Más bajo = más liviano.
   calidadSticker: 40,
   // Modo de aspecto para stickers:
