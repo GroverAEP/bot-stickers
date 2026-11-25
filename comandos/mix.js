@@ -46,15 +46,26 @@ async function convertirVideoAStickerWebp(buffer, duracion, calidadInicial = 40,
   // WhatsApp descarta o congela stickers animados que superan ~850-1000 KB.
   const MAX_STICKER_SIZE = 850 * 1024
 
-  const tiers = [
+  let tiers = [
     { fps: 12, quality: calidadInicial || 40, scale: 512 },
     { fps: 10, quality: Math.min(calidadInicial || 40, 30), scale: 440 },
     { fps: 9,  quality: 22, scale: 380 },
     { fps: 8,  quality: 16, scale: 320 },
     { fps: 6,  quality: 10, scale: 280 },
     { fps: 5,  quality: 8,  scale: 240 },
-    { fps: 4,  quality: 6,  scale: 220 }
+    { fps: 4,  quality: 6,  scale: 220 },
+    { fps: 3,  quality: 5,  scale: 200 },
+    { fps: 2,  quality: 4,  scale: 180 }
   ]
+
+  // Optimización según duración para evitar sobrepasar los 850 KB de WhatsApp y procesar rápido
+  if (duracion > 35) {
+    tiers = tiers.filter(t => t.fps <= 4 && t.scale <= 240)
+  } else if (duracion > 20) {
+    tiers = tiers.filter(t => t.fps <= 6 && t.scale <= 320)
+  } else if (duracion > 12) {
+    tiers = tiers.filter(t => t.fps <= 9 && t.scale <= 440)
+  }
 
   let resultadoFinal = null
   const temporales = [inp]
@@ -193,7 +204,7 @@ export async function ejecutar(sock, msg) {
 
   const m = target.message
   const media = m?.videoMessage || m?.imageMessage
-  const maxSegundos = config.maxSegundos || 20
+  const maxSegundos = config.maxSegundos || 60
 
   if (!media) {
     return sock.sendMessage(jid, {
