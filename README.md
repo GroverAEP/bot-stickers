@@ -6,7 +6,7 @@ Bot personal multifuncional para WhatsApp basado en [@whiskeysockets/baileys](ht
 
 ## ✨ Características Principales
 
-- 🎵 **Sound Stickers (Stickers con Sonido):** Crea stickers animados de hasta 180 segundos (3 minutos) con audio embebido reproducible en WhatsApp.
+- 🎵 **Sound Stickers (Stickers con Sonido):** Crea stickers animados de hasta 300 segundos (5 minutos) con audio embebido reproducible en WhatsApp.
 - 📐 **Relación de aspecto inteligente:** Modo `aspect` sin franjas vacías (respeta la proporción natural de la imagen/video), modo `crop` (1:1) o `full`.
 - 📥 **Descarga y extracción multimedia:** Extrae MP3 de videos de WhatsApp o descarga audio y video directamente desde enlaces (YouTube, TikTok, Instagram, etc.).
 - 🔇 **Silenciar y Separar:** Elimina pistas de audio instantáneamente (`.mute`) o separa un video en video mudo + MP3 (`.separar`).
@@ -119,6 +119,7 @@ El prefijo por defecto es `.` (configurable en `config.js`).
 | `.separar` | `.split` | Separa un video en video mudo (MP4) y pista de audio (MP3). | Responde a cualquier video con `.separar` |
 | `.cv` | `.velocidad`, `.speed` | Modifica la velocidad del video y su audio (1.0x a 3.0x). | Responde a un video con `.cv 1.2`, `.cv 1.5`, `.cv 2.0`, `.cv 3.0` |
 | `.vimg` | `.imgvideo`, `.fotoaudio` | Une una foto y un audio creando un video con la duración del audio. | Envía una foto con `.vimg` citando un audio, o cita una foto con `.vimg <enlace>` |
+| `.vaudio` | `.merge`, `.fusionar` | Fusiona o reemplaza el audio de un video (soporta enlaces y mezclar). | Envía un video con `.vaudio` citando un audio, o `.vaudio mix` |
 
 ### ℹ️ Información
 | Comando | Alias | Descripción |
@@ -137,8 +138,8 @@ export default {
   soloMiChat: true,             // true = solo responde en tu propio chat ("Tú")
   numeroParaCodigo: '',         // Número para vinculación por código (ej: '51999999999')
   debug: false,                 // Mostrar logs detallados en consola
-  maxSegundos: 180,             // Duración máxima de video para stickers estándar
-  audioStickerSegundos: 180,    // Segundos de audio incluidos en stickers con sonido
+  maxSegundos: 300,             // Duración máxima de video para stickers estándar
+  audioStickerSegundos: 300,    // Segundos de audio incluidos en stickers con sonido
   calidadSticker: 40,           // Calidad de compresión WebP
   modoAspecto: 'aspect'         // 'aspect' (natural), 'crop' (1:1), 'full' (con márgenes)
 }

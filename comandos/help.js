@@ -48,6 +48,10 @@ export async function ejecutar(sock, msg) {
 ┃   Crea un video MP4 combinando una imagen y un audio.
 ┃   _Uso: Envía imagen con ${p}vimg respondiendo a un audio, o ${p}vimg <enlace>_
 ┃
+┃ • *${p}vaudio* ó *${p}merge*
+┃   Fusiona o reemplaza el audio de un video (soporta URLs y mezclar).
+┃   _Uso: Envía video con ${p}vaudio respondiendo a un audio, o ${p}vaudio mix_
+┃
 ┣━━〔 ℹ️ *Información* 〕━━
 ┃
 ┃ • *${p}help* ó *${p}menu*
