@@ -1,7 +1,6 @@
 import { downloadMediaMessage } from '@whiskeysockets/baileys'
 import ffmpegPath from 'ffmpeg-static'
 import { spawn } from 'child_process'
-import sharp from 'sharp'
 import fs from 'fs'
 import path from 'path'
 import os from 'os'
@@ -13,129 +12,83 @@ export const nombre = ['vs', 'vsa', 'desmix', 'unmix', 'stickervideo', 'svideo',
 const FFMPEG = process.env.FFMPEG_PATH || ffmpegPath || 'ffmpeg'
 
 /**
- * Convierte un sticker WebP (animado o estático) y su audio (si tiene) en un video MP4 estándar.
+ * Convierte un sticker WebP (animado o estático) y su pista de audio opcional a un video MP4 estándar.
+ * Utiliza FFmpeg directamente (con fallback a ImageMagick si estuviera disponible)
+ * evitando librerías nativas como sharp que causan conflictos de GLib/SIGSEGV.
  */
-async function stickerConAudioAMp4(stickerBuffer, audioBuffer) {
-  const id = Date.now() + '_' + Math.random().toString(36).slice(2, 7)
-  const meta = await sharp(stickerBuffer, { animated: true }).metadata().catch(() => null)
-  const esAnimado = (meta?.pages || 0) > 1
+function stickerConAudioAMp4(stickerBuffer, audioBuffer) {
+  return new Promise(async (resolve) => {
+    const id = Date.now() + '_' + Math.random().toString(36).slice(2, 7)
+    const inpWebp = path.join(os.tmpdir(), `vs_inp_${id}.webp`)
+    const baseVid = path.join(os.tmpdir(), `vs_base_${id}.mp4`)
+    const inpAud = path.join(os.tmpdir(), `vs_aud_${id}.ogg`)
+    const outVid = path.join(os.tmpdir(), `vs_out_${id}.mp4`)
 
-  const temporales = []
-  let inpVisual = null
-  let esGif = false
+    fs.writeFileSync(inpWebp, stickerBuffer)
+    const temporales = [inpWebp, baseVid, inpAud, outVid]
 
-  if (esAnimado) {
-    // Convierte el WebP animado a GIF para que FFmpeg pueda reproducirlo y loopearlo con precisión
-    const gifBuf = await sharp(stickerBuffer, { animated: true }).gif().toBuffer()
-    inpVisual = path.join(os.tmpdir(), `vs_anim_${id}.gif`)
-    fs.writeFileSync(inpVisual, gifBuf)
-    temporales.push(inpVisual)
-    esGif = true
-  } else {
-    // Si es estático, lo exporta a PNG
-    const pngBuf = await sharp(stickerBuffer).png().toBuffer()
-    inpVisual = path.join(os.tmpdir(), `vs_stat_${id}.png`)
-    fs.writeFileSync(inpVisual, pngBuf)
-    temporales.push(inpVisual)
-  }
+    const ejecutarCmd = (bin, args) => new Promise((res) => {
+      const p = spawn(bin, args, { stdio: ['ignore', 'ignore', 'ignore'] })
+      p.on('error', () => res(false))
+      p.on('close', (code) => res(code === 0))
+    })
 
-  let inpAudio = null
-  if (audioBuffer) {
-    inpAudio = path.join(os.tmpdir(), `vs_aud_${id}.ogg`)
-    fs.writeFileSync(inpAudio, audioBuffer)
-    temporales.push(inpAudio)
-  }
+    // Paso 1: Convertir WebP (animado o estático) a video MP4 base
+    let exitoBase = await ejecutarCmd(FFMPEG, [
+      '-y', '-nostdin',
+      '-i', inpWebp,
+      '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2',
+      '-c:v', 'libx264',
+      '-preset', 'veryfast',
+      '-crf', '23',
+      '-pix_fmt', 'yuv420p',
+      baseVid
+    ])
 
-  const outVid = path.join(os.tmpdir(), `vs_out_${id}.mp4`)
-  temporales.push(outVid)
-
-  return new Promise((resolve) => {
-    let args = []
-
-    if (inpAudio) {
-      if (esGif) {
-        // Sticker animado con audio: loopea el GIF y termina cuando acabe el audio
-        args = [
-          '-y', '-nostdin',
-          '-avoid_negative_ts', 'make_zero',
-          '-ignore_loop', '0',
-          '-i', inpVisual,
-          '-i', inpAudio,
-          '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2',
-          '-c:v', 'libx264',
-          '-preset', 'veryfast',
-          '-crf', '23',
-          '-pix_fmt', 'yuv420p',
-          '-c:a', 'aac',
-          '-b:a', '128k',
-          '-shortest',
-          '-movflags', '+faststart',
-          outVid
-        ]
-      } else {
-        // Sticker estático con audio: imagen fija durante la duración del audio
-        args = [
-          '-y', '-nostdin',
-          '-avoid_negative_ts', 'make_zero',
-          '-loop', '1',
-          '-i', inpVisual,
-          '-i', inpAudio,
-          '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2',
-          '-c:v', 'libx264',
-          '-preset', 'veryfast',
-          '-crf', '23',
-          '-pix_fmt', 'yuv420p',
-          '-c:a', 'aac',
-          '-b:a', '128k',
-          '-shortest',
-          '-movflags', '+faststart',
-          outVid
-        ]
-      }
-    } else {
-      if (esGif) {
-        // Sticker animado sin audio: convierte el GIF directamente a MP4
-        args = [
-          '-y', '-nostdin',
-          '-i', inpVisual,
-          '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2',
-          '-c:v', 'libx264',
-          '-preset', 'veryfast',
-          '-crf', '23',
-          '-pix_fmt', 'yuv420p',
-          '-movflags', '+faststart',
-          outVid
-        ]
-      } else {
-        // Sticker estático sin audio: genera un clip de 3 segundos
-        args = [
-          '-y', '-nostdin',
-          '-loop', '1',
-          '-t', '3',
-          '-i', inpVisual,
-          '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2',
-          '-c:v', 'libx264',
-          '-preset', 'veryfast',
-          '-crf', '23',
-          '-pix_fmt', 'yuv420p',
-          '-movflags', '+faststart',
-          outVid
-        ]
+    // Fallback: si FFmpeg no tiene soporte nativo de webp animado, intentar con ImageMagick (magick o convert)
+    if (!exitoBase || !fs.existsSync(baseVid) || fs.statSync(baseVid).size === 0) {
+      exitoBase = await ejecutarCmd('magick', [inpWebp, baseVid])
+      if (!exitoBase || !fs.existsSync(baseVid) || fs.statSync(baseVid).size === 0) {
+        exitoBase = await ejecutarCmd('convert', [inpWebp, baseVid])
       }
     }
 
-    const ff = spawn(FFMPEG, args, { stdio: ['ignore', 'ignore', 'ignore'] })
+    if (!exitoBase || !fs.existsSync(baseVid) || fs.statSync(baseVid).size === 0) {
+      limpiar(null)
+      return
+    }
 
-    ff.on('error', () => limpiar(null))
-    ff.on('close', (code) => {
-      let resultado = null
+    // Paso 2: Si tiene audio, loopear el video de forma sincronizada hasta que termine el audio
+    let exitoFinal = false
+    if (audioBuffer && audioBuffer.length > 0) {
+      fs.writeFileSync(inpAud, audioBuffer)
+      exitoFinal = await ejecutarCmd(FFMPEG, [
+        '-y', '-nostdin',
+        '-avoid_negative_ts', 'make_zero',
+        '-stream_loop', '-1',
+        '-i', baseVid,
+        '-i', inpAud,
+        '-c:v', 'copy',
+        '-c:a', 'aac',
+        '-b:a', '128k',
+        '-shortest',
+        '-movflags', '+faststart',
+        outVid
+      ])
+    } else {
+      // Si no tiene audio, el video base es el video final
       try {
-        if (code === 0 && fs.existsSync(outVid) && fs.statSync(outVid).size > 0) {
-          resultado = fs.readFileSync(outVid)
-        }
+        fs.copyFileSync(baseVid, outVid)
+        exitoFinal = true
       } catch {}
-      limpiar(resultado)
-    })
+    }
+
+    let resultado = null
+    try {
+      if (exitoFinal && fs.existsSync(outVid) && fs.statSync(outVid).size > 0) {
+        resultado = fs.readFileSync(outVid)
+      }
+    } catch {}
 
     function limpiar(res) {
       for (const f of temporales) {
@@ -143,6 +96,8 @@ async function stickerConAudioAMp4(stickerBuffer, audioBuffer) {
       }
       resolve(res)
     }
+
+    limpiar(resultado)
   })
 }
 
@@ -163,7 +118,7 @@ export async function ejecutar(sock, msg) {
   if (!sticker) {
     return sock.sendMessage(jid, {
       text: `🎵➡️🎬 *Extraer Video de Sticker con Audio*\n\n` +
-        `Convierte un sticker con sonido (Sound Sticker) en un video MP4 reproducible con su pista de audio original.\n\n` +
+        `Convierte un sticker con sonido (Sound Sticker) en un video MP4 con su pista de audio original.\n\n` +
         `*Uso:*\n` +
         `• Responde a un sticker con audio escribiendo *${p}vs*\n` +
         `• O envía un sticker con audio con *${p}vs* como pie de foto.`
@@ -189,7 +144,7 @@ export async function ejecutar(sock, msg) {
     }
 
     const caption = audioBuffer
-      ? '🎬 *Video extraído del sticker con audio con éxito*'
+      ? '🎬 *Video y audio extraídos del sticker con éxito*'
       : '🎬 *Video generado a partir del sticker (sin audio)*'
 
     await sock.sendMessage(jid, {

@@ -1,15 +1,22 @@
 // Debe importarse PRIMERO.
 import ffmpegPath from 'ffmpeg-static'
+import { execSync } from 'child_process'
 import fs from 'fs'
 
-// Prioriza ruta del sistema (e.g. en Termux o entornos personalizados) o ffmpeg-static si existe
-if (!process.env.FFMPEG_PATH) {
-  if (ffmpegPath && fs.existsSync(ffmpegPath)) {
-    process.env.FFMPEG_PATH = ffmpegPath
-  } else {
-    process.env.FFMPEG_PATH = 'ffmpeg'
-  }
+// Prioriza el ffmpeg del sistema (Termux o Linux) si está disponible,
+// ya que cuenta con soporte completo de códecs nativos (como decodificación de webp animado).
+// Si no existe, usa la ruta provista por ffmpeg-static.
+function resolverFFmpeg() {
+  if (process.env.FFMPEG_PATH) return process.env.FFMPEG_PATH
+  try {
+    execSync('ffmpeg -version', { stdio: 'ignore' })
+    return 'ffmpeg'
+  } catch {}
+  if (ffmpegPath && fs.existsSync(ffmpegPath)) return ffmpegPath
+  return 'ffmpeg'
 }
+
+process.env.FFMPEG_PATH = resolverFFmpeg()
 
 // libsignal imprime "Bad MAC / Failed to decrypt / Session error" con console.*;
 // son mensajes viejos que no se pueden descifrar y no afectan al bot. Se silencian.

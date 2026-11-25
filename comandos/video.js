@@ -1,7 +1,6 @@
 import { downloadMediaMessage } from '@whiskeysockets/baileys'
 import ffmpegPath from 'ffmpeg-static'
 import { spawn } from 'child_process'
-import sharp from 'sharp'
 import fs from 'fs'
 import path from 'path'
 import os from 'os'
@@ -13,72 +12,51 @@ const FFMPEG = process.env.FFMPEG_PATH || ffmpegPath || 'ffmpeg'
 const URL_REGEX = /https?:\/\/[^\s]+/i
 
 /**
- * Convierte un sticker WebP (animado o estático) a formato video MP4 estándar (H.264/AAC).
+ * Convierte un sticker WebP (animado o estático) a formato video MP4 estándar (H.264).
  */
-async function stickerAMp4(buffer) {
-  const id = Date.now() + '_' + Math.random().toString(36).slice(2, 7)
-  const meta = await sharp(buffer, { animated: true }).metadata().catch(() => null)
-  const esAnimado = (meta?.pages || 0) > 1
+function stickerAMp4(buffer) {
+  return new Promise(async (resolve) => {
+    const id = Date.now() + '_' + Math.random().toString(36).slice(2, 7)
+    const inp = path.join(os.tmpdir(), `vid_conv_in_${id}.webp`)
+    const out = path.join(os.tmpdir(), `vid_conv_out_${id}.mp4`)
+    fs.writeFileSync(inp, buffer)
 
-  const temporales = []
-  let inpVisual = null
-  if (esAnimado) {
-    const gifBuf = await sharp(buffer, { animated: true }).gif().toBuffer()
-    inpVisual = path.join(os.tmpdir(), `vid_conv_in_${id}.gif`)
-    fs.writeFileSync(inpVisual, gifBuf)
-    temporales.push(inpVisual)
-  } else {
-    const pngBuf = await sharp(buffer).png().toBuffer()
-    inpVisual = path.join(os.tmpdir(), `vid_conv_in_${id}.png`)
-    fs.writeFileSync(inpVisual, pngBuf)
-    temporales.push(inpVisual)
-  }
-
-  const out = path.join(os.tmpdir(), `vid_conv_out_${id}.mp4`)
-  temporales.push(out)
-
-  return new Promise((resolve) => {
-    const args = esAnimado
-      ? [
-          '-y', '-nostdin',
-          '-i', inpVisual,
-          '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2',
-          '-c:v', 'libx264',
-          '-pix_fmt', 'yuv420p',
-          '-movflags', '+faststart',
-          out
-        ]
-      : [
-          '-y', '-nostdin',
-          '-loop', '1',
-          '-t', '3',
-          '-i', inpVisual,
-          '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2',
-          '-c:v', 'libx264',
-          '-pix_fmt', 'yuv420p',
-          '-movflags', '+faststart',
-          out
-        ]
-
-    const ff = spawn(FFMPEG, args, { stdio: ['ignore', 'ignore', 'ignore'] })
-
-    ff.on('error', () => limpiar(null))
-    ff.on('close', (code) => {
-      let result = null
-      try {
-        if (code === 0 && fs.existsSync(out) && fs.statSync(out).size > 0) {
-          result = fs.readFileSync(out)
-        }
-      } catch {}
-      limpiar(result)
+    const ejecutarCmd = (bin, args) => new Promise((res) => {
+      const p = spawn(bin, args, { stdio: ['ignore', 'ignore', 'ignore'] })
+      p.on('error', () => res(false))
+      p.on('close', (code) => res(code === 0))
     })
 
-    function limpiar(res) {
-      for (const f of temporales) {
-        try { if (fs.existsSync(f)) fs.unlinkSync(f) } catch {}
+    let exito = await ejecutarCmd(FFMPEG, [
+      '-y', '-nostdin',
+      '-i', inp,
+      '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2',
+      '-c:v', 'libx264',
+      '-preset', 'veryfast',
+      '-crf', '23',
+      '-pix_fmt', 'yuv420p',
+      '-movflags', '+faststart',
+      out
+    ])
+
+    if (!exito || !fs.existsSync(out) || fs.statSync(out).size === 0) {
+      exito = await ejecutarCmd('magick', [inp, out])
+      if (!exito || !fs.existsSync(out) || fs.statSync(out).size === 0) {
+        exito = await ejecutarCmd('convert', [inp, out])
       }
-      resolve(res)
     }
+
+    let result = null
+    try {
+      if (exito && fs.existsSync(out) && fs.statSync(out).size > 0) {
+        result = fs.readFileSync(out)
+      }
+    } catch {}
+
+    for (const f of [inp, out]) {
+      try { if (fs.existsSync(f)) fs.unlinkSync(f) } catch {}
+    }
+    resolve(result)
   })
 }
 
@@ -93,7 +71,7 @@ function descargarVideoUrl(url) {
 
     const args = [
       '--ffmpeg-location', FFMPEG,
-      '-f', 'bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best',
+      '-f', 'bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best',
       '--merge-output-format', 'mp4',
       '--max-filesize', '60M',
       '--no-playlist',
@@ -139,7 +117,7 @@ export async function ejecutar(sock, msg) {
     || quoted?.extendedTextMessage?.text
     || quoted?.videoMessage?.caption || ''
 
-  // 1) ¿Hay una URL en el mensaje o en el citado?
+  // 1) ¿Hay una URL en el mensaje o en el mensaje citado?
   const matchUrl = textoPropio.match(URL_REGEX) || textoCitado.match(URL_REGEX)
   if (matchUrl) {
     const url = matchUrl[0]
@@ -149,58 +127,57 @@ export async function ejecutar(sock, msg) {
       const videoBuffer = await descargarVideoUrl(url)
       if (!videoBuffer) {
         return sock.sendMessage(jid, {
-          text: '❌ No se pudo descargar el video del enlace. Verifica que sea público y no exceda 60 MB.'
+          text: '❌ No se pudo descargar el video del enlace. Verifica que sea público y menor a 60 MB.'
         }, { quoted: msg })
       }
 
       return sock.sendMessage(jid, {
         video: videoBuffer,
         mimetype: 'video/mp4',
-        caption: '✅ Video descargado con éxito'
+        caption: '🎬 Video descargado con éxito'
       }, { quoted: msg })
     } catch (err) {
-      console.error('Error al descargar video por URL:', err)
+      console.error('Error en descarga de video por URL:', err)
       return sock.sendMessage(jid, { text: '❌ Ocurrió un error al procesar el enlace de video.' }, { quoted: msg })
     }
   }
 
-  // 2) ¿Se está respondiendo a un sticker, video o nota de video?
+  // 2) ¿Se está respondiendo a un sticker? (convierte sticker a MP4)
   const target = quoted
     ? { key: { remoteJid: jid, id: ctx.stanzaId, participant: ctx.participant }, message: quoted }
     : msg
 
   const m = target.message
-  const esSticker = !!m?.stickerMessage
-  const esVideo = !!m?.videoMessage || !!m?.ptvMessage
+  if (m?.stickerMessage) {
+    await sock.sendMessage(jid, { text: '⏳ Convirtiendo sticker a video MP4...' }, { quoted: msg })
 
-  if (!esSticker && !esVideo) {
-    return sock.sendMessage(jid, {
-      text: `🎬 *Comando Video*\n\n` +
-        `• Para descargar desde un enlace: envía *${p}video <link>* (YouTube, TikTok, etc.).\n` +
-        `• Para convertir un sticker a video normal: responde al sticker con *${p}video*.\n` +
-        `• Para descargar un video de WhatsApp: responde al video con *${p}video*.`
-    }, { quoted: msg })
-  }
-
-  try {
-    await sock.sendMessage(jid, { text: '⏳ Procesando video...' }, { quoted: msg })
-    const buffer = await downloadMediaMessage(target, 'buffer', {})
-
-    let videoMp4 = buffer
-    if (esSticker) {
-      videoMp4 = await stickerAMp4(buffer)
-      if (!videoMp4) {
-        return sock.sendMessage(jid, { text: '❌ No pude convertir el sticker a video MP4.' }, { quoted: msg })
+    try {
+      const stickerBuffer = await downloadMediaMessage(target, 'buffer', {})
+      if (!stickerBuffer) {
+        return sock.sendMessage(jid, { text: '❌ No se pudo descargar el sticker.' }, { quoted: msg })
       }
-    }
 
-    await sock.sendMessage(jid, {
-      video: videoMp4,
-      mimetype: 'video/mp4',
-      caption: esSticker ? '✅ Sticker convertido a video MP4' : '✅ Video extraído con éxito'
-    }, { quoted: msg })
-  } catch (err) {
-    console.error('Error en comando video:', err)
-    await sock.sendMessage(jid, { text: '❌ Ocurrió un error al procesar el video.' }, { quoted: msg })
+      const videoBuffer = await stickerAMp4(stickerBuffer)
+      if (!videoBuffer) {
+        return sock.sendMessage(jid, { text: '❌ Falló la conversión del sticker a video.' }, { quoted: msg })
+      }
+
+      return sock.sendMessage(jid, {
+        video: videoBuffer,
+        mimetype: 'video/mp4',
+        caption: '🎬 Sticker convertido a video con éxito'
+      }, { quoted: msg })
+    } catch (err) {
+      console.error('Error al convertir sticker a video:', err)
+      return sock.sendMessage(jid, { text: '❌ Error al procesar el sticker.' }, { quoted: msg })
+    }
   }
+
+  // 3) Si no es URL ni sticker, mostrar mensaje de ayuda
+  return sock.sendMessage(jid, {
+    text: `🎬 *Descargador y Conversor de Video*\n\n` +
+      `*Opciones de uso:*\n` +
+      `1️⃣ *Descargar enlace:* Envía *${p}video <link>* (YouTube, TikTok, etc.)\n` +
+      `2️⃣ *Sticker a video:* Responde a cualquier sticker con *${p}video* para convertirlo a MP4.`
+  }, { quoted: msg })
 }
