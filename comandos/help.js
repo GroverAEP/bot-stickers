@@ -56,6 +56,10 @@ export async function ejecutar(sock, msg) {
 ┃   Inserta un segundo audio en un segundo o rango específico del video.
 ┃   _Uso: Envía video con ${p}adub 5 (en seg 5) o ${p}adub 5-15 (rango 5 a 15s)_
 ┃
+┃ • *${p}vs* ó *${p}vsa*
+┃   Extrae el video y el audio original de un sticker con sonido (Sound Sticker).
+┃   _Uso: Responde a un sticker con audio con ${p}vs_
+┃
 ┣━━〔 ℹ️ *Información* 〕━━
 ┃
 ┃ • *${p}help* ó *${p}menu*

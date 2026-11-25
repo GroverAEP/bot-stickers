@@ -1,6 +1,7 @@
 import { downloadMediaMessage } from '@whiskeysockets/baileys'
 import ffmpegPath from 'ffmpeg-static'
 import { spawn } from 'child_process'
+import sharp from 'sharp'
 import fs from 'fs'
 import path from 'path'
 import os from 'os'
@@ -14,22 +15,52 @@ const URL_REGEX = /https?:\/\/[^\s]+/i
 /**
  * Convierte un sticker WebP (animado o estático) a formato video MP4 estándar (H.264/AAC).
  */
-function stickerAMp4(buffer) {
-  return new Promise((resolve) => {
-    const id = Date.now() + '_' + Math.random().toString(36).slice(2, 7)
-    const inp = path.join(os.tmpdir(), `vid_conv_in_${id}.webp`)
-    const out = path.join(os.tmpdir(), `vid_conv_out_${id}.mp4`)
-    fs.writeFileSync(inp, buffer)
+async function stickerAMp4(buffer) {
+  const id = Date.now() + '_' + Math.random().toString(36).slice(2, 7)
+  const meta = await sharp(buffer, { animated: true }).metadata().catch(() => null)
+  const esAnimado = (meta?.pages || 0) > 1
 
-    const ff = spawn(FFMPEG, [
-      '-y', '-nostdin',
-      '-i', inp,
-      '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2',
-      '-c:v', 'libx264',
-      '-pix_fmt', 'yuv420p',
-      '-movflags', '+faststart',
-      out
-    ], { stdio: ['ignore', 'ignore', 'ignore'] })
+  const temporales = []
+  let inpVisual = null
+  if (esAnimado) {
+    const gifBuf = await sharp(buffer, { animated: true }).gif().toBuffer()
+    inpVisual = path.join(os.tmpdir(), `vid_conv_in_${id}.gif`)
+    fs.writeFileSync(inpVisual, gifBuf)
+    temporales.push(inpVisual)
+  } else {
+    const pngBuf = await sharp(buffer).png().toBuffer()
+    inpVisual = path.join(os.tmpdir(), `vid_conv_in_${id}.png`)
+    fs.writeFileSync(inpVisual, pngBuf)
+    temporales.push(inpVisual)
+  }
+
+  const out = path.join(os.tmpdir(), `vid_conv_out_${id}.mp4`)
+  temporales.push(out)
+
+  return new Promise((resolve) => {
+    const args = esAnimado
+      ? [
+          '-y', '-nostdin',
+          '-i', inpVisual,
+          '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2',
+          '-c:v', 'libx264',
+          '-pix_fmt', 'yuv420p',
+          '-movflags', '+faststart',
+          out
+        ]
+      : [
+          '-y', '-nostdin',
+          '-loop', '1',
+          '-t', '3',
+          '-i', inpVisual,
+          '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2',
+          '-c:v', 'libx264',
+          '-pix_fmt', 'yuv420p',
+          '-movflags', '+faststart',
+          out
+        ]
+
+    const ff = spawn(FFMPEG, args, { stdio: ['ignore', 'ignore', 'ignore'] })
 
     ff.on('error', () => limpiar(null))
     ff.on('close', (code) => {
@@ -43,7 +74,7 @@ function stickerAMp4(buffer) {
     })
 
     function limpiar(res) {
-      for (const f of [inp, out]) {
+      for (const f of temporales) {
         try { if (fs.existsSync(f)) fs.unlinkSync(f) } catch {}
       }
       resolve(res)

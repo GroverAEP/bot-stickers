@@ -20,13 +20,14 @@ import * as cv from './comandos/cv.js'
 import * as vimg from './comandos/vimg.js'
 import * as vaudio from './comandos/vaudio.js'
 import * as adub from './comandos/adub.js'
+import * as vs from './comandos/vs.js'
 import { instalarParcheStickerConAudio } from './utils/sound-sticker.js'
 
 // Habilita el soporte de stickers con audio (envío y recepción).
 instalarParcheStickerConAudio()
 
 const comandos = new Map()
-for (const cmd of [sticker, mix, help, audio, video, mute, separar, cv, vimg, vaudio, adub]) {
+for (const cmd of [sticker, mix, help, audio, video, mute, separar, cv, vimg, vaudio, adub, vs]) {
   for (const n of cmd.nombre) comandos.set(n, cmd)
 }
 

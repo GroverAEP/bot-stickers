@@ -121,6 +121,7 @@ El prefijo por defecto es `.` (configurable en `config.js`).
 | `.vimg` | `.imgvideo`, `.fotoaudio` | Une una foto y un audio creando un video con la duración del audio. | Envía una foto con `.vimg` citando un audio, o cita una foto con `.vimg <enlace>` |
 | `.vaudio` | `.merge`, `.fusionar` | Fusiona o reemplaza el audio de un video (soporta enlaces y mezclar). | Envía un video con `.vaudio` citando un audio, o `.vaudio mix` |
 | `.adub` | `.insertaraudio`, `.iaudio` | Inserta un segundo audio en un segundo o rango específico del video. | Envía un video con `.adub 5` (desde seg 5) o `.adub 5-15` (rango 5s a 15s) |
+| `.vs` | `.vsa`, `.desmix`, `.stickervideo` | Extrae el video y audio de un Sound Sticker a MP4 con sonido. | Responde a un sticker con audio con `.vs` |
 
 ### ℹ️ Información
 | Comando | Alias | Descripción |
