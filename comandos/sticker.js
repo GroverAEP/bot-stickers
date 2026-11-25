@@ -45,7 +45,8 @@ async function convertirVideoASticker(buffer, duracion, modoAspecto = 'aspect') 
     { fps: 9,  quality: 24, scale: 380 },
     { fps: 8,  quality: 18, scale: 320 },
     { fps: 6,  quality: 12, scale: 280 },
-    { fps: 5,  quality: 8,  scale: 240 }
+    { fps: 5,  quality: 8,  scale: 240 },
+    { fps: 4,  quality: 6,  scale: 220 }
   ]
 
   let resultadoFinal = null
@@ -163,7 +164,7 @@ export async function ejecutar(sock, msg) {
   }
 
   const esVideo = !!m.videoMessage
-  const maxSegundos = config.maxSegundos || 15
+  const maxSegundos = config.maxSegundos || 20
   if (esVideo && Number(media.seconds || 0) > maxSegundos) {
     return sock.sendMessage(jid, {
       text: `El video debe durar máximo ${maxSegundos} segundos.`

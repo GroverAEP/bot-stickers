@@ -52,7 +52,8 @@ async function convertirVideoAStickerWebp(buffer, duracion, calidadInicial = 40,
     { fps: 9,  quality: 22, scale: 380 },
     { fps: 8,  quality: 16, scale: 320 },
     { fps: 6,  quality: 10, scale: 280 },
-    { fps: 5,  quality: 8,  scale: 240 }
+    { fps: 5,  quality: 8,  scale: 240 },
+    { fps: 4,  quality: 6,  scale: 220 }
   ]
 
   let resultadoFinal = null
@@ -192,7 +193,7 @@ export async function ejecutar(sock, msg) {
 
   const m = target.message
   const media = m?.videoMessage || m?.imageMessage
-  const maxSegundos = config.maxSegundos || 15
+  const maxSegundos = config.maxSegundos || 20
 
   if (!media) {
     return sock.sendMessage(jid, {
