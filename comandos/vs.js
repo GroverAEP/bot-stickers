@@ -134,8 +134,15 @@ export async function ejecutar(sock, msg) {
       return sock.sendMessage(jid, { text: '❌ No se pudo descargar el sticker.' }, { quoted: msg })
     }
 
-    // 2. Extrae el audio si es un Sound Sticker
-    const audioBuffer = await descargarAudioDeSticker(target).catch(() => null)
+    // 2. Extrae el audio si es un Sound Sticker (en el sticker, cita o caché)
+    let audioBuffer = await descargarAudioDeSticker(target).catch(() => null)
+    if (!audioBuffer && ctx?.stanzaId) {
+      audioBuffer = await descargarAudioDeSticker({ key: { id: ctx.stanzaId }, message: quoted }).catch(() => null)
+    }
+
+    if (config.debug) {
+      console.log(`[vs] Sticker: ${stickerBuffer.length} bytes | Audio: ${audioBuffer ? audioBuffer.length + ' bytes' : 'NO DETECTADO'}`)
+    }
 
     // 3. Convierte a video MP4 con audio incluido
     const videoBuffer = await stickerConAudioAMp4(stickerBuffer, audioBuffer)
@@ -145,7 +152,7 @@ export async function ejecutar(sock, msg) {
 
     const caption = audioBuffer
       ? '🎬 *Video y audio extraídos del sticker con éxito*'
-      : '🎬 *Video generado a partir del sticker (sin audio)*'
+      : '🎬 *Video generado a partir del sticker (sin audio)*\n\n_Nota: Si el sticker fue enviado antes de actualizar el bot o WhatsApp no adjuntó la pista de audio en la cita, puedes enviar un video nuevo con .mix para probar._'
 
     await sock.sendMessage(jid, {
       video: videoBuffer,

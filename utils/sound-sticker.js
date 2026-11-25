@@ -3,11 +3,9 @@
 // WhatsApp transporta el audio dentro del propio sticker:
 //   Message.134 { 1: Message { 26: StickerMessage { 24, 25, 26: AudioMessage } } }
 //
-// WAProto (Baileys 7.0.0-rc14, la última) todavía no conoce el campo 134 ni los
+// WAProto (Baileys 7.0.0-rc14) todavía no conoce el campo 134 ni los
 // campos 24/25/26 del sticker, así que agregamos esa compatibilidad en tiempo de
 // ejecución: al recibir (decode) y al enviar (encode).
-//
-// Referencia: https://github.com/WhiskeySockets/Baileys/issues/2932
 import { proto, downloadMediaMessage } from '@whiskeysockets/baileys'
 import $protobuf from 'protobufjs/minimal.js'
 
@@ -16,6 +14,24 @@ const $Reader = $protobuf.Reader
 const AUDIO = Symbol('wa.soundStickerAudio')
 
 let parcheInstalado = false
+
+// Caché en memoria para audios de sound stickers por fileSha256 o por messageId
+const cacheAudios = new Map()
+
+export function guardarAudioEnCache(clave, audio) {
+  if (!clave || !audio) return
+  const id = typeof clave === 'string' ? clave : Buffer.from(clave).toString('base64')
+  cacheAudios.set(id, audio)
+  if (cacheAudios.size > 500) {
+    cacheAudios.delete(cacheAudios.keys().next().value)
+  }
+}
+
+export function obtenerAudioDeCache(clave) {
+  if (!clave) return null
+  const id = typeof clave === 'string' ? clave : Buffer.from(clave).toString('base64')
+  return cacheAudios.get(id) || null
+}
 
 /** Lee un campo desconocido y deja el reader listo para el siguiente. */
 function saltarCampo(reader, wireType) {
@@ -70,6 +86,7 @@ function leerSoundSticker(bytes) {
 
 /** Extrae los campos nuevos 24/25/26 del sticker. */
 function leerExtrasSticker(sticker, stickerBytes) {
+  if (!stickerBytes || stickerBytes.length === 0) return null
   const reader = new $Reader(stickerBytes)
   let audio = null
 
@@ -133,7 +150,7 @@ export function instalarParcheStickerConAudio() {
   if (parcheInstalado) return
   parcheInstalado = true
 
-  // --- Decode: reconocer los stickers con audio que llegan ---
+  // --- 1. Decode a nivel Message (reconoce campo 134) ---
   const decodeOriginal = proto.Message.decode
   proto.Message.decode = function decode(reader, length) {
     if (!(reader instanceof $Reader)) reader = $Reader.create(reader)
@@ -146,15 +163,38 @@ export function instalarParcheStickerConAudio() {
       const sound = leerSoundSticker(reader.buf.subarray(inicio, fin))
       if (sound) {
         resultado.stickerMessage = sound.sticker
+        if (sound.audio) {
+          resultado.stickerMessage.audio = sound.audio
+          if (sound.sticker?.fileSha256) {
+            guardarAudioEnCache(sound.sticker.fileSha256, sound.audio)
+          }
+        }
       }
-    } catch (err) {
-      // Si el parseo extra falla, se devuelve el mensaje normal de Baileys.
-    }
+    } catch (err) {}
 
     return resultado
   }
 
-  // --- Encode: enviar los stickers con audio ---
+  // --- 2. Decode a nivel StickerMessage (reconoce campo 26 en citas y stickers normales) ---
+  const decodeStickerOriginal = proto.Message.StickerMessage.decode
+  proto.Message.StickerMessage.decode = function decode(reader, length) {
+    if (!(reader instanceof $Reader)) reader = $Reader.create(reader)
+    const inicio = reader.pos
+    const fin = length != null ? reader.pos + length : reader.len
+
+    const sticker = decodeStickerOriginal.call(this, reader, length)
+
+    try {
+      const audio = leerExtrasSticker(sticker, reader.buf.subarray(inicio, fin))
+      if (audio && sticker?.fileSha256) {
+        guardarAudioEnCache(sticker.fileSha256, audio)
+      }
+    } catch (err) {}
+
+    return sticker
+  }
+
+  // --- 3. Encode: enviar stickers con audio ---
   const encodeOriginal = proto.Message.encode
   proto.Message.encode = function encode(message, writer) {
     const resultado = escribirSoundSticker(message, writer)
@@ -182,10 +222,24 @@ export function audioDeSticker(mensaje) {
 
 /** Descarga el audio de un sticker con audio recibido. */
 export async function descargarAudioDeSticker(msg) {
-  const audio = audioDeSticker(msg?.message || msg)
+  const sticker = msg?.stickerMessage || msg?.message?.stickerMessage
+  let audio = sticker?.audio || null
+
+  // Si no viene en el stickerMessage, buscar en caché por sha256 o por id del mensaje
+  if (!audio && sticker?.fileSha256) {
+    audio = obtenerAudioDeCache(sticker.fileSha256)
+  }
+  if (!audio && msg?.key?.id) {
+    audio = obtenerAudioDeCache(msg.key.id)
+  }
+
   if (!audio) return null
+
+  // Si el audio en caché ya es un Buffer directo
+  if (Buffer.isBuffer(audio)) return audio
+
   return downloadMediaMessage(
-    { key: msg.key, message: { audioMessage: audio } },
+    { key: msg.key || {}, message: { audioMessage: audio } },
     'buffer',
     {}
   )

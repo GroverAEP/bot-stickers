@@ -10,7 +10,7 @@ import fs from 'fs'
 import path from 'path'
 import os from 'os'
 import config from '../config.js'
-import { instalarParcheStickerConAudio, marcarStickerConAudio } from '../utils/sound-sticker.js'
+import { instalarParcheStickerConAudio, marcarStickerConAudio, guardarAudioEnCache } from '../utils/sound-sticker.js'
 
 export const nombre = ['mix', 'sa', 'sticker-audio']
 
@@ -299,6 +299,10 @@ export async function ejecutar(sock, msg) {
       }
 
       marcarStickerConAudio(waMsg.message, audioMessage)
+      if (audio) {
+        guardarAudioEnCache(waMsg.key?.id, audio)
+        if (stickerMsg?.fileSha256) guardarAudioEnCache(stickerMsg.fileSha256, audio)
+      }
     }
 
     await sock.relayMessage(jid, waMsg.message, { messageId: waMsg.key.id })
