@@ -18,6 +18,8 @@ export default {
   audioStickerSegundos: 300,
   // Calidad del sticker con sonido (0-100). Más bajo = más liviano.
   calidadSticker: 40,
+  // FPS constante para videos convertidos a sticker (1-30). Más FPS = movimiento más fluido y archivo más pesado.
+  fpsSticker: 12,
   // Modo de aspecto para stickers:
   // 'aspect' = mantiene la proporción real del video sin franjas vacías (ej: 512x292)
   // 'crop'   = recorta al centro a formato cuadrado 1:1 (512x512)

@@ -157,6 +157,7 @@ export default {
   maxSegundos: 300,           // Duración máxima de video (segundos)
   audioStickerSegundos: 300,  // Máximo de audio en Sound Stickers (segundos)
   calidadSticker: 40,         // Calidad WebP (0-100, menor = más liviano)
+  fpsSticker: 12,             // FPS fijo de stickers animados (1-30)
   modoAspecto: 'aspect'       // 'aspect' | 'crop' | 'full'
 }
 ```

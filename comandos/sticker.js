@@ -29,7 +29,7 @@ function obtenerFiltroEscala(modo, scale) {
 
 /**
  * Convierte un video en sticker animado WebP con FFmpeg directo,
- * adaptando su resolución al aspecto adecuado y comprimiendo de forma adaptativa.
+ * adaptando resolución y calidad, pero manteniendo una tasa de cuadros estable.
  */
 async function convertirVideoASticker(buffer, duracion, modoAspecto = 'aspect') {
   const id = Date.now() + '_' + Math.random().toString(36).slice(2, 7)
@@ -37,33 +37,20 @@ async function convertirVideoASticker(buffer, duracion, modoAspecto = 'aspect') 
   fs.writeFileSync(inp, buffer)
 
   const MAX_STICKER_SIZE = 850 * 1024
+  const fps = Math.max(1, Math.min(30, Number(config.fpsSticker) || 12))
 
   let tiers = [
-    { fps: 12, quality: 45, scale: 512 },
-    { fps: 10, quality: 32, scale: 440 },
-    { fps: 9,  quality: 24, scale: 380 },
-    { fps: 8,  quality: 18, scale: 320 },
-    { fps: 6,  quality: 12, scale: 280 },
-    { fps: 5,  quality: 8,  scale: 240 },
-    { fps: 4,  quality: 6,  scale: 220 },
-    { fps: 3,  quality: 5,  scale: 200 },
-    { fps: 2,  quality: 4,  scale: 180 },
-    { fps: 1,  quality: 3,  scale: 160 },
-    { fps: 0.5, quality: 3, scale: 140 }
+    { quality: 45, scale: 512 },
+    { quality: 34, scale: 440 },
+    { quality: 26, scale: 380 },
+    { quality: 19, scale: 320 },
+    { quality: 14, scale: 280 },
+    { quality: 10, scale: 240 },
+    { quality: 7,  scale: 200 },
+    { quality: 5,  scale: 160 },
+    { quality: 4,  scale: 128 },
+    { quality: 3,  scale: 96 }
   ]
-
-  // Optimización según duración para evitar sobrepasar los 850 KB de WhatsApp y procesar rápido
-  if (duracion > 150) {
-    tiers = tiers.filter(t => t.fps <= 1 && t.scale <= 160)
-  } else if (duracion > 90) {
-    tiers = tiers.filter(t => t.fps <= 1.5 && t.scale <= 180)
-  } else if (duracion > 45) {
-    tiers = tiers.filter(t => t.fps <= 3 && t.scale <= 220)
-  } else if (duracion > 20) {
-    tiers = tiers.filter(t => t.fps <= 6 && t.scale <= 320)
-  } else if (duracion > 12) {
-    tiers = tiers.filter(t => t.fps <= 9 && t.scale <= 440)
-  }
 
   let resultadoFinal = null
   const temporales = [inp]
@@ -74,7 +61,7 @@ async function convertirVideoASticker(buffer, duracion, modoAspecto = 'aspect') 
       const out = path.join(os.tmpdir(), `s_vid_out_${id}_${i}.webp`)
       temporales.push(out)
 
-      const vf = `fps=${tier.fps},${obtenerFiltroEscala(modoAspecto, tier.scale)}`
+      const vf = `fps=${fps}:round=near,${obtenerFiltroEscala(modoAspecto, tier.scale)}`
       const args = [
         '-y', '-nostdin',
         '-i', inp,
