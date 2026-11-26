@@ -5,7 +5,8 @@ export default {
   // true = el bot SOLO responde en tu chat personal (el chat contigo mismo "Tú").
   // Ignora grupos y chats de otras personas.
   soloMiChat: true,
-  // Para vincular con código en vez de QR, pon tu número con código de país, sin +. Ej: '51999999999'
+  // Opcional: número usado solo si npm start se ejecuta sin terminal interactiva.
+  // En Termux, el bot preguntará el método de vinculación al iniciar.
   numeroParaCodigo: '',
   // Muestra en consola cada mensaje recibido (útil para diagnosticar). Ponlo en false cuando todo funcione.
   debug: true,

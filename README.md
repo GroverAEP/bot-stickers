@@ -107,7 +107,7 @@ nano config.js
 npm start
 ```
 
-Escanea el código QR en **WhatsApp > Dispositivos vinculados > Vincular un dispositivo**, o ingresa el código de 8 dígitos.
+Al iniciar, `##Citeva~Bot##` te pedirá elegir entre QR o número telefónico. Si eliges número, ingrésalo con código de país, sin `+` ni espacios (ej.: `51999999999`). WhatsApp mostrará la opción para ingresar el código de vinculación.
 
 > [!TIP]
 > **Evitar que Android cierre Termux:** ejecuta `termux-wake-lock` y desactiva la optimización de batería para Termux en los ajustes del teléfono.

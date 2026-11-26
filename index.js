@@ -8,6 +8,7 @@ import makeWASocket, {
 } from '@whiskeysockets/baileys'
 import pino from 'pino'
 import qrcode from 'qrcode-terminal'
+import { createInterface } from 'node:readline/promises'
 import config from './config.js'
 import * as sticker from './comandos/sticker.js'
 import * as mix from './comandos/mix.js'
@@ -35,6 +36,46 @@ const soloNumero = (jid = '') => jid.split('@')[0].split(':')[0]
 const procesados = new Set()
 let sockActual = null
 let reconectando = false
+let metodoConexion = null
+
+function normalizarNumero(numero = '') {
+  const limpio = numero.replace(/\D/g, '')
+  return /^\d{8,15}$/.test(limpio) ? limpio : null
+}
+
+async function elegirMetodoConexion(estaRegistrado) {
+  if (estaRegistrado) return { tipo: 'sesion' }
+
+  // Conserva la compatibilidad con ejecuciones no interactivas (por ejemplo,
+  // servicios) que ya configuren numeroParaCodigo.
+  if (!process.stdin.isTTY) {
+    const numero = normalizarNumero(config.numeroParaCodigo)
+    return numero ? { tipo: 'codigo', numero } : { tipo: 'qr' }
+  }
+
+  const terminal = createInterface({ input: process.stdin, output: process.stdout })
+  try {
+    console.log('\n##Citeva~Bot##')
+    console.log('Elige cómo vincular WhatsApp:')
+    console.log('  1) Escanear código QR')
+    console.log('  2) Vincular con número de teléfono')
+
+    while (true) {
+      const opcion = (await terminal.question('Opción [1]: ')).trim() || '1'
+      if (opcion === '1') return { tipo: 'qr' }
+      if (opcion === '2') {
+        const entrada = await terminal.question('Número con código de país, sin + (ej. 51999999999): ')
+        const numero = normalizarNumero(entrada)
+        if (numero) return { tipo: 'codigo', numero }
+        console.log('Número no válido. Debe tener entre 8 y 15 dígitos.')
+        continue
+      }
+      console.log('Elige 1 o 2.')
+    }
+  } finally {
+    terminal.close()
+  }
+}
 
 // ¿El mensaje es del chat personal (chat contigo mismo)?
 // En cuentas nuevas el chat "Tú" llega con un JID tipo @lid, no con tu número.
@@ -55,6 +96,7 @@ async function iniciar() {
   }
 
   const { state, saveCreds } = await useMultiFileAuthState('./sesion')
+  if (!metodoConexion) metodoConexion = await elegirMetodoConexion(state.creds.registered)
   const { version } = await fetchLatestBaileysVersion()
 
   const sock = makeWASocket({
@@ -67,10 +109,10 @@ async function iniciar() {
   })
   sockActual = sock
 
-  if (!sock.authState.creds.registered && config.numeroParaCodigo) {
+  if (!sock.authState.creds.registered && metodoConexion.tipo === 'codigo') {
     setTimeout(async () => {
       try {
-        const code = await sock.requestPairingCode(config.numeroParaCodigo)
+        const code = await sock.requestPairingCode(metodoConexion.numero)
         console.log('\n🔑 Código de vinculación:', code, '\n')
       } catch (e) { console.error('No se pudo pedir el código:', e.message) }
     }, 3000)
@@ -79,7 +121,7 @@ async function iniciar() {
   sock.ev.on('creds.update', saveCreds)
 
   sock.ev.on('connection.update', ({ connection, lastDisconnect, qr }) => {
-    if (qr && !config.numeroParaCodigo) {
+    if (qr && metodoConexion.tipo === 'qr') {
       console.log('\nEscanea este QR en WhatsApp > Dispositivos vinculados:\n')
       qrcode.generate(qr, { small: true })
     }
