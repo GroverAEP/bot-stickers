@@ -1,98 +1,136 @@
-# 🤖 Bot de WhatsApp (Baileys) - Stickers & Multimedia
+# 🤖 Bot de WhatsApp — Stickers & Multimedia
 
 Bot personal multifuncional para WhatsApp basado en [@whiskeysockets/baileys](https://github.com/WhiskeySockets/Baileys). Diseñado para operar en modo privado (tu chat personal "Tú") o en grupos, con soporte nativo para **stickers con audio (Sound Stickers)**, stickers con relación de aspecto natural, descargas de medios (`yt-dlp`), edición de video y más.
+
+> [!NOTE]
+> Compatible con **PC (Linux/macOS/Windows)**, **VPS** y **Termux (Android ARM64)** sin dependencias nativas de C++.
 
 ---
 
 ## ✨ Características Principales
 
-- 🎵 **Sound Stickers (Stickers con Sonido):** Crea stickers animados de hasta 300 segundos (5 minutos) con audio embebido reproducible en WhatsApp.
-- 📐 **Relación de aspecto inteligente:** Modo `aspect` sin franjas vacías (respeta la proporción natural de la imagen/video), modo `crop` (1:1) o `full`.
-- 📥 **Descarga y extracción multimedia:** Extrae MP3 de videos de WhatsApp o descarga audio y video directamente desde enlaces (YouTube, TikTok, Instagram, etc.).
-- 🔇 **Silenciar y Separar:** Elimina pistas de audio instantáneamente (`.mute`) o separa un video en video mudo + MP3 (`.separar`).
-- ⚡ **Control de Velocidad:** Modifica la velocidad de reproducción de videos y su audio sincronizado entre `1.0x` y `3.0x` (`.cv`).
-- 🖼️ **Generador de Video (Foto + Audio):** Une una imagen estática con una nota de voz o enlace de audio para crear un video MP4 (`.vimg`).
-- 📲 **Compatible con PC, VPS y Termux (Android).**
+- 🎵 **Sound Stickers** — Crea stickers animados de hasta 5 minutos con audio embebido reproducible en WhatsApp.
+- 📐 **Relación de aspecto inteligente** — Modo `aspect` (proporción natural), `crop` (1:1) o `full` (con márgenes).
+- 📥 **Descargas multimedia** — Extrae MP3 de videos o descarga audio/video desde enlaces (YouTube, TikTok, Instagram, etc.) vía `yt-dlp`.
+- 🔇 **Silenciar / Separar** — Elimina el audio de un video (`.mute`) o sepáralo en video mudo + MP3 (`.separar`).
+- ⚡ **Control de velocidad** — Modifica la velocidad de videos entre 1.0x y 3.0x (`.cv`).
+- 🖼️ **Foto + Audio → Video** — Une una imagen con un audio para crear un MP4 (`.vimg`).
+- 🎞️ **Fusionar audio en video** — Reemplaza o mezcla el audio de un video (`.vaudio`), o inserta un segundo audio en un punto/rango específico (`.adub`).
+- 📤 **Extraer Sound Sticker** — Convierte un sticker con audio de vuelta a MP4 con sonido (`.vs`).
+- 📲 **Compatible con Termux** — Sin `sharp` ni módulos nativos. Solo FFmpeg + Node.js.
+
+---
+
+## 📖 Comandos
+
+El prefijo por defecto es `.` (configurable en `config.js`).
+
+### 🏷️ Stickers
+
+| Comando | Alias | Descripción |
+| :--- | :--- | :--- |
+| `.s` | `.sticker` | Convierte imagen, video o GIF a sticker. Modos: `aspect`, `crop`, `full`. |
+| `.mix` | `.sa`, `.sticker-audio` | Crea un **Sound Sticker** (sticker animado con sonido) a partir de un video. |
+
+### 📥 Descargas y Edición
+
+| Comando | Alias | Descripción |
+| :--- | :--- | :--- |
+| `.audio` | `.mp3`, `.tomp3` | Extrae audio MP3 de un video o descarga desde un enlace. |
+| `.video` | `.v` | Descarga video desde URL o convierte sticker animado a MP4. |
+| `.mute` | `.silenciar`, `.sin-audio` | Elimina la pista de audio de un video. |
+| `.separar` | `.split` | Separa un video en video mudo (MP4) + pista de audio (MP3). |
+| `.cv` | `.velocidad`, `.speed` | Cambia la velocidad del video y su audio (1.0x – 3.0x). |
+| `.vimg` | `.imgvideo`, `.fotoaudio` | Une una foto y un audio para crear un video MP4. |
+| `.vaudio` | `.merge`, `.fusionar` | Fusiona o reemplaza el audio de un video. Usa `.vaudio mix` para mezclar. |
+| `.adub` | `.insertaraudio`, `.iaudio` | Inserta un segundo audio en un punto o rango del video. Ej: `.adub 5` o `.adub 5-15`. |
+| `.vs` | `.vsa`, `.desmix`, `.stickervideo` | Extrae un Sound Sticker a MP4 con audio. |
+
+### ℹ️ Información
+
+| Comando | Alias | Descripción |
+| :--- | :--- | :--- |
+| `.help` | `.menu`, `.ayuda` | Muestra la lista de comandos disponibles en el chat. |
 
 ---
 
 ## 📱 Instalación en Termux (Android)
 
-Puedes ejecutar este bot 24/7 directamente en tu teléfono Android utilizando la aplicación **Termux**.
-
 > [!IMPORTANT]
-> Descarga Termux desde [F-Droid](https://f-droid.org/packages/com.termux/) o su repositorio oficial de GitHub. **NO utilices la versión de Google Play Store**, ya que está desactualizada y no permite instalar paquetes.
+> Descarga Termux desde [F-Droid](https://f-droid.org/packages/com.termux/) o su [repositorio oficial de GitHub](https://github.com/termux/termux-app/releases). **NO uses la versión de Google Play Store**, está desactualizada.
 
-### Paso 1: Actualizar paquetes del sistema
-Abre Termux y ejecuta:
+### 1. Actualizar paquetes
+
 ```bash
 pkg update && pkg upgrade -y
 ```
 
-### Paso 2: Otorgar permisos de almacenamiento (opcional)
+### 2. Otorgar permisos de almacenamiento (opcional)
+
 ```bash
 termux-setup-storage
 ```
 
-### Paso 3: Instalar dependencias necesarias (Node.js, Git, FFmpeg y Python)
+### 3. Instalar dependencias
+
 ```bash
 pkg install git nodejs-lts ffmpeg python -y
 pip install -U yt-dlp
 ```
 
-### Paso 4: Clonar el repositorio
+> [!NOTE]
+> `ffmpeg` se instala desde los repos de Termux. El bot lo detecta automáticamente. `yt-dlp` es opcional (solo necesario para descargas desde enlaces).
+
+### 4. Clonar e instalar
+
 ```bash
 git clone https://github.com/GroverAEP/bot-stickers.git
 cd bot-stickers
-```
-
-### Paso 5: Instalar dependencias de Node.js
-```bash
 npm install
 ```
 
-### Paso 6: Configuración
-Edita el archivo `config.js` si deseas vincular mediante código de 8 dígitos en lugar del código QR:
+### 5. Configurar (opcional)
+
 ```bash
 nano config.js
 ```
-- Para vincular por código, coloca tu número telefónico en `numeroParaCodigo` (ejemplo: `'51999999999'`).
-- Presiona `Ctrl + O` luego `Enter` para guardar, y `Ctrl + X` para salir de nano.
 
-### Paso 7: Iniciar el bot
+- Para vincular por **código de 8 dígitos** en lugar de QR, escribe tu número en `numeroParaCodigo` (ej: `'51999999999'`).
+- Guarda con `Ctrl + O` → `Enter` → `Ctrl + X`.
+
+### 6. Iniciar el bot
+
 ```bash
 npm start
 ```
-Escanea el código QR en **WhatsApp > Dispositivos vinculados > Vincular un dispositivo**, o ingresa el código de 8 dígitos en las notificaciones de WhatsApp.
+
+Escanea el código QR en **WhatsApp > Dispositivos vinculados > Vincular un dispositivo**, o ingresa el código de 8 dígitos.
 
 > [!TIP]
-> **Evitar que Android cierre Termux en segundo plano:**
-> Ejecuta en Termux `termux-wake-lock` y asegúrate de desactivar la "Optimización de batería" para la app Termux en los ajustes de tu teléfono.
+> **Evitar que Android cierre Termux:** ejecuta `termux-wake-lock` y desactiva la optimización de batería para Termux en los ajustes del teléfono.
 
 ---
 
-## 💻 Instalación en Linux / macOS / Windows (VPS o PC)
+## 💻 Instalación en Linux / macOS / Windows
 
-### Requisitos previos
-- [Node.js](https://nodejs.org/) v18 o superior.
-- [Git](https://git-scm.com/).
-- [FFmpeg](https://ffmpeg.org/) (incluido automáticamente vía `ffmpeg-static` o del sistema).
-- [yt-dlp](https://github.com/yt-dlp/yt-dlp) (opcional, para descargas desde enlaces).
+### Requisitos
 
-### Pasos de ejecución:
+- [Node.js](https://nodejs.org/) v18+
+- [Git](https://git-scm.com/)
+- [FFmpeg](https://ffmpeg.org/) (incluido automáticamente vía `ffmpeg-static`, o instálalo en el sistema)
+- [yt-dlp](https://github.com/yt-dlp/yt-dlp) (opcional, para descargas desde enlaces)
+
+### Pasos
+
 ```bash
-# 1. Clonar el repositorio
 git clone https://github.com/GroverAEP/bot-stickers.git
 cd bot-stickers
-
-# 2. Instalar dependencias
 npm install
-
-# 3. Iniciar el bot
 npm start
 ```
 
-Si necesitas limpiar la sesión para reconectar o solucionar errores de sesión:
+Para limpiar la sesión y reconectar:
+
 ```bash
 npm run reset
 npm start
@@ -100,58 +138,60 @@ npm start
 
 ---
 
-## 📖 Comandos Disponibles
+## ⚙️ Configuración
 
-El prefijo por defecto es `.` (configurable en `config.js`).
-
-### 🏷️ Stickers
-| Comando | Alias | Descripción | Ejemplo de Uso |
-| :--- | :--- | :--- | :--- |
-| `.s` | `.sticker` | Convierte imagen, video o GIF a sticker. | Envía o cita una imagen con `.s` (aspecto natural), `.s crop` (cuadrado 1:1) o `.s full`. |
-| `.mix` | `.sa`, `.sticker-audio` | Crea un **Sound Sticker** (sticker animado con sonido). | Responde a un video con `.mix` o envía un video con `.mix` como pie de foto. |
-
-### 📥 Descargas y Multimedia
-| Comando | Alias | Descripción | Ejemplo de Uso |
-| :--- | :--- | :--- | :--- |
-| `.audio` | `.mp3`, `.tomp3` | Extrae audio a MP3 de un video o descarga de enlace. | Responde a un video con `.audio` o escribe `.audio <enlace>` |
-| `.video` | `.v` | Descarga video desde URL o convierte stickers animados a MP4. | Responde a un sticker con `.video` o escribe `.video <enlace>` |
-| `.mute` | `.silenciar`, `.sin-audio` | Elimina completamente la pista de audio de un video. | Responde a cualquier video con `.mute` |
-| `.separar` | `.split` | Separa un video en video mudo (MP4) y pista de audio (MP3). | Responde a cualquier video con `.separar` |
-| `.cv` | `.velocidad`, `.speed` | Modifica la velocidad del video y su audio (1.0x a 3.0x). | Responde a un video con `.cv 1.2`, `.cv 1.5`, `.cv 2.0`, `.cv 3.0` |
-| `.vimg` | `.imgvideo`, `.fotoaudio` | Une una foto y un audio creando un video con la duración del audio. | Envía una foto con `.vimg` citando un audio, o cita una foto con `.vimg <enlace>` |
-| `.vaudio` | `.merge`, `.fusionar` | Fusiona o reemplaza el audio de un video (soporta enlaces y mezclar). | Envía un video con `.vaudio` citando un audio, o `.vaudio mix` |
-| `.adub` | `.insertaraudio`, `.iaudio` | Inserta un segundo audio en un segundo o rango específico del video. | Envía un video con `.adub 5` (desde seg 5) o `.adub 5-15` (rango 5s a 15s) |
-| `.vs` | `.vsa`, `.desmix`, `.stickervideo` | Extrae el video y audio de un Sound Sticker a MP4 con sonido. | Responde a un sticker con audio con `.vs` |
-
-### ℹ️ Información
-| Comando | Alias | Descripción |
-| :--- | :--- | :--- |
-| `.help` | `.menu`, `.ayuda` | Muestra la lista interactiva de comandos en el chat. |
-
----
-
-## ⚙️ Configuración (`config.js`)
+Edita `config.js` para personalizar el bot:
 
 ```javascript
 export default {
-  prefijo: '.',                 // Prefijo de comandos (ej: '.')
-  pack: 'Citeva',               // Nombre del paquete de stickers
-  autor: 'Citeva',              // Autor del sticker
-  soloMiChat: true,             // true = solo responde en tu propio chat ("Tú")
-  numeroParaCodigo: '',         // Número para vinculación por código (ej: '51999999999')
-  debug: false,                 // Mostrar logs detallados en consola
-  maxSegundos: 300,             // Duración máxima de video para stickers estándar
-  audioStickerSegundos: 300,    // Segundos de audio incluidos en stickers con sonido
-  calidadSticker: 40,           // Calidad de compresión WebP
-  modoAspecto: 'aspect'         // 'aspect' (natural), 'crop' (1:1), 'full' (con márgenes)
+  prefijo: '.',               // Prefijo de comandos
+  pack: 'Citeva',             // Nombre del paquete de stickers
+  autor: 'Citeva',            // Autor del sticker
+  soloMiChat: true,           // true = solo responde en tu chat personal
+  numeroParaCodigo: '',       // Número para vincular por código (ej: '51999999999')
+  debug: false,               // Logs detallados en consola
+  enviarAudio: true,          // Enviar audio del video después del sticker (.s)
+  maxSegundos: 300,           // Duración máxima de video (segundos)
+  audioStickerSegundos: 300,  // Máximo de audio en Sound Stickers (segundos)
+  calidadSticker: 40,         // Calidad WebP (0-100, menor = más liviano)
+  modoAspecto: 'aspect'       // 'aspect' | 'crop' | 'full'
 }
 ```
 
 ---
 
-## 🧩 Compatibilidad con Baileys
+## 🏗️ Estructura del Proyecto
 
-Actualmente, Baileys está actualizado a **7.0.0-rc14**. El módulo `utils/sound-sticker.js` provee la capa de protocolo para la codificación y decodificación de mensajes `Message.134` (Sound Stickers de WhatsApp), permitiendo enviar y reproducir audio sincronizado en clientes oficiales de Android e iOS.
+```
+bot-stickers/
+├── index.js              # Punto de entrada, conexión con Baileys
+├── config.js             # Configuración del bot
+├── setup.js              # Detección de FFmpeg (sistema o ffmpeg-static)
+├── comandos/
+│   ├── sticker.js        # .s — crear stickers
+│   ├── mix.js            # .mix — Sound Stickers
+│   ├── audio.js          # .audio — extraer/descargar audio
+│   ├── video.js          # .video — descargar/convertir video
+│   ├── mute.js           # .mute — silenciar video
+│   ├── separar.js        # .separar — separar video y audio
+│   ├── cv.js             # .cv — cambiar velocidad
+│   ├── vimg.js           # .vimg — foto + audio → video
+│   ├── vaudio.js         # .vaudio — fusionar audio en video
+│   ├── adub.js           # .adub — insertar audio en punto/rango
+│   ├── vs.js             # .vs — extraer Sound Sticker a MP4
+│   └── help.js           # .help — menú de ayuda
+└── utils/
+    ├── sticker-maker.js  # Creador de stickers (node-webpmux + FFmpeg)
+    └── sound-sticker.js  # Protocolo Sound Sticker (campo 26/134)
+```
+
+---
+
+## 🧩 Notas Técnicas
+
+- **Sin dependencias nativas:** Se eliminaron `sharp` y `wa-sticker-formatter` para garantizar compatibilidad con Termux ARM64. Los stickers se crean con FFmpeg + `node-webpmux` (100% JavaScript puro).
+- **Sound Stickers:** Baileys no decodifica el campo 26 (`AudioMessage`) de `StickerMessage` ni el campo 134 de `Message`. El módulo `utils/sound-sticker.js` parchea `StickerMessage.decode` para extraer y cachear el audio automáticamente.
+- **FFmpeg:** `setup.js` prioriza el FFmpeg del sistema (`ffmpeg` en PATH) sobre `ffmpeg-static`. En Termux, se debe instalar desde `pkg install ffmpeg`.
 
 ---
 

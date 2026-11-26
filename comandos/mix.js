@@ -3,7 +3,6 @@ import {
   generateWAMessage,
   prepareWAMessageMedia
 } from '@whiskeysockets/baileys'
-import { Exif } from 'wa-sticker-formatter'
 import ffmpegPath from 'ffmpeg-static'
 import { spawn } from 'child_process'
 import fs from 'fs'
@@ -11,6 +10,7 @@ import path from 'path'
 import os from 'os'
 import config from '../config.js'
 import { instalarParcheStickerConAudio, marcarStickerConAudio, guardarAudioEnCache } from '../utils/sound-sticker.js'
+import { agregarExifAWebp } from '../utils/sticker-maker.js'
 
 export const nombre = ['mix', 'sa', 'sticker-audio']
 
@@ -109,12 +109,9 @@ async function convertirVideoAStickerWebp(buffer, duracion, calidadInicial = 40,
         const rawWebp = fs.readFileSync(out)
         // Si entra dentro del tamaño máximo o si es el último intento disponible
         if (rawWebp.length <= MAX_STICKER_SIZE || i === tiers.length - 1) {
-          const exif = new Exif({
-            pack: config.pack || 'Citeva',
-            author: config.autor || 'Citeva',
+          resultadoFinal = await agregarExifAWebp(rawWebp, {
             categories: ['⭐', '🎵', '😀']
           })
-          resultadoFinal = await exif.add(rawWebp)
           break
         }
       }

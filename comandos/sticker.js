@@ -1,11 +1,11 @@
 import { downloadMediaMessage } from '@whiskeysockets/baileys'
-import { Sticker, StickerTypes, Exif } from 'wa-sticker-formatter'
 import ffmpegPath from 'ffmpeg-static'
 import { spawn } from 'child_process'
 import fs from 'fs'
 import path from 'path'
 import os from 'os'
 import config from '../config.js'
+import { agregarExifAWebp, crearStickerDeImagen } from '../utils/sticker-maker.js'
 
 export const nombre = ['s', 'sticker']
 
@@ -101,12 +101,9 @@ async function convertirVideoASticker(buffer, duracion, modoAspecto = 'aspect') 
       if (exito) {
         const rawWebp = fs.readFileSync(out)
         if (rawWebp.length <= MAX_STICKER_SIZE || i === tiers.length - 1) {
-          const exif = new Exif({
-            pack: config.pack || 'Citeva',
-            author: config.autor || 'Citeva',
+          resultadoFinal = await agregarExifAWebp(rawWebp, {
             categories: ['⭐', '😀', '😊']
           })
-          resultadoFinal = await exif.add(rawWebp)
           break
         }
       }
@@ -199,19 +196,11 @@ export async function ejecutar(sock, msg) {
       stickerBuffer = await convertirVideoASticker(buffer, duracion, modoAspecto)
       if (!stickerBuffer) throw new Error('Fallo al convertir video a sticker')
     } else {
-      // 2) Para imágenes: usa wa-sticker-formatter respetando el modo de aspecto
-      let stickerType = StickerTypes.DEFAULT
-      if (modoAspecto === 'crop') stickerType = StickerTypes.CROPPED
-      else if (modoAspecto === 'full') stickerType = StickerTypes.FULL
-
-      const sticker = new Sticker(buffer, {
-        pack: config.pack || 'Citeva',
-        author: config.autor || 'Citeva',
-        type: stickerType,
-        quality: 70,
+      // 2) Para imágenes: conversión directa con FFmpeg + node-webpmux (compatible Termux ARM64)
+      stickerBuffer = await crearStickerDeImagen(buffer, modoAspecto, {
         categories: ['⭐', '😀', '😊']
       })
-      stickerBuffer = await sticker.build()
+      if (!stickerBuffer) throw new Error('Fallo al convertir imagen a sticker')
     }
 
     await sock.sendMessage(jid, {

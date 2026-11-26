@@ -1,18 +1,25 @@
 // Debe importarse PRIMERO.
-import ffmpegPath from 'ffmpeg-static'
 import { execSync } from 'child_process'
 import fs from 'fs'
 
+let ffmpegPath = null
+try {
+  const mod = await import('ffmpeg-static')
+  ffmpegPath = mod.default || mod
+} catch {}
+
 // Prioriza el ffmpeg del sistema (Termux o Linux) si está disponible,
 // ya que cuenta con soporte completo de códecs nativos (como decodificación de webp animado).
-// Si no existe, usa la ruta provista por ffmpeg-static.
+// Si no existe, usa la ruta provista por ffmpeg-static (si estuviese disponible).
 function resolverFFmpeg() {
   if (process.env.FFMPEG_PATH) return process.env.FFMPEG_PATH
   try {
     execSync('ffmpeg -version', { stdio: 'ignore' })
     return 'ffmpeg'
   } catch {}
-  if (ffmpegPath && fs.existsSync(ffmpegPath)) return ffmpegPath
+  if (ffmpegPath && typeof ffmpegPath === 'string' && fs.existsSync(ffmpegPath)) {
+    return ffmpegPath
+  }
   return 'ffmpeg'
 }
 
