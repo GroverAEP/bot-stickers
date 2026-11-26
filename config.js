@@ -1,7 +1,7 @@
 export default {
   prefijo: '.',
-  pack: 'Citeva',
-  autor: 'Citeva',
+  // La atribución de los stickers está fijada internamente como "Citeva".
+  // No se configura aquí para preservar la identidad del creador.
   // true = el bot SOLO responde en tu chat personal (el chat contigo mismo "Tú").
   // Ignora grupos y chats de otras personas.
   soloMiChat: true,

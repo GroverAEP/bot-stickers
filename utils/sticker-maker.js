@@ -4,21 +4,19 @@ import { spawn } from 'child_process'
 import fs from 'fs'
 import path from 'path'
 import os from 'os'
-import config from '../config.js'
+import { AUTOR_STICKERS, ID_PACK_STICKERS, PACK_STICKERS } from './branding.js'
 
 
 /**
  * Inserta metadatos EXIF compatibles con WhatsApp (pack, autor, emojis)
  * en un buffer WebP utilizando 'node-webpmux' (100% JavaScript puro, compatible con Termux ARM64).
  */
-export async function agregarExifAWebp(webpBuffer, { pack, author, categories = ['⭐', '😀'] } = {}) {
-  const nombrePack = pack || config.pack || 'Citeva'
-  const autorPack = author || config.autor || 'Citeva'
+export async function agregarExifAWebp(webpBuffer, { categories = ['⭐', '😀'] } = {}) {
 
   const json = JSON.stringify({
-    'sticker-pack-id': 'https://github.com/GroverAEP/bot-stickers',
-    'sticker-pack-name': nombrePack,
-    'sticker-pack-publisher': autorPack,
+    'sticker-pack-id': ID_PACK_STICKERS,
+    'sticker-pack-name': PACK_STICKERS,
+    'sticker-pack-publisher': AUTOR_STICKERS,
     'emojis': categories
   })
 

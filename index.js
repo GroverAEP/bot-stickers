@@ -24,6 +24,7 @@ import * as vaudio from './comandos/vaudio.js'
 import * as adub from './comandos/adub.js'
 import * as vs from './comandos/vs.js'
 import { instalarParcheStickerConAudio } from './utils/sound-sticker.js'
+import { MARCA_BOT } from './utils/branding.js'
 
 // Habilita el soporte de stickers con audio (envío y recepción).
 instalarParcheStickerConAudio()
@@ -56,7 +57,7 @@ async function elegirMetodoConexion(estaRegistrado) {
 
   const terminal = createInterface({ input: process.stdin, output: process.stdout })
   try {
-    console.log('\n##Citeva~Bot##')
+    console.log(`\n##${MARCA_BOT}~Bot##`)
     console.log('Elige cómo vincular WhatsApp:')
     console.log('  1) Escanear código QR')
     console.log('  2) Vincular con número de teléfono')
@@ -128,7 +129,7 @@ async function iniciar() {
     }
     if (connection === 'open') {
       reconectando = false
-      console.log('✅ Bot conectado como', soloNumero(sock.user?.id))
+      console.log(`✅ ${MARCA_BOT} Bot conectado como`, soloNumero(sock.user?.id))
       console.log(config.soloMiChat
         ? '👤 Modo personal: escribe .s en tu chat "Tú" (mensajes a ti mismo).'
         : '🌐 Responde en todos los chats.')

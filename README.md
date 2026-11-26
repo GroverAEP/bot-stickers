@@ -163,6 +163,9 @@ export default {
 }
 ```
 
+> [!NOTE]
+> Los metadatos de cada sticker (paquete y autor) están fijados como **Citeva** dentro del bot, por lo que no se modifican desde `config.js`.
+
 ---
 
 ## 🏗️ Estructura del Proyecto
