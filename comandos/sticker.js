@@ -1,5 +1,5 @@
 import { downloadMediaMessage } from '@whiskeysockets/baileys'
-import ffmpegPath from 'ffmpeg-static'
+import { FFMPEG_PATH as FFMPEG } from '../setup.js'
 import { spawn } from 'child_process'
 import fs from 'fs'
 import path from 'path'
@@ -9,7 +9,6 @@ import { agregarExifAWebp, crearStickerDeImagen } from '../utils/sticker-maker.j
 
 export const nombre = ['s', 'sticker']
 
-const FFMPEG = process.env.FFMPEG_PATH || ffmpegPath || 'ffmpeg'
 
 /**
  * Obtiene la expresión de escalado de FFmpeg según el modo de aspecto:

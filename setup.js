@@ -1,29 +1,18 @@
-// Debe importarse PRIMERO.
 import { execSync } from 'child_process'
-import fs from 'fs'
 
-let ffmpegPath = null
-try {
-  const mod = await import('ffmpeg-static')
-  ffmpegPath = mod.default || mod
-} catch {}
-
-// Prioriza el ffmpeg del sistema (Termux o Linux) si está disponible,
-// ya que cuenta con soporte completo de códecs nativos (como decodificación de webp animado).
-// Si no existe, usa la ruta provista por ffmpeg-static (si estuviese disponible).
+// En Termux, FFmpeg se instala con `pkg install ffmpeg`. Evitamos ffmpeg-static:
+// no distribuye binarios Android y su postinstall suele fallar en ARM64.
 function resolverFFmpeg() {
   if (process.env.FFMPEG_PATH) return process.env.FFMPEG_PATH
   try {
     execSync('ffmpeg -version', { stdio: 'ignore' })
     return 'ffmpeg'
   } catch {}
-  if (ffmpegPath && typeof ffmpegPath === 'string' && fs.existsSync(ffmpegPath)) {
-    return ffmpegPath
-  }
-  return 'ffmpeg'
+  throw new Error('FFmpeg no está disponible. En Termux ejecuta: pkg install ffmpeg')
 }
 
-process.env.FFMPEG_PATH = resolverFFmpeg()
+export const FFMPEG_PATH = resolverFFmpeg()
+process.env.FFMPEG_PATH = FFMPEG_PATH
 
 // libsignal imprime "Bad MAC / Failed to decrypt / Session error" con console.*;
 // son mensajes viejos que no se pueden descifrar y no afectan al bot. Se silencian.

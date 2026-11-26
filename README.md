@@ -81,12 +81,15 @@ pip install -U yt-dlp
 > [!NOTE]
 > `ffmpeg` se instala desde los repos de Termux. El bot lo detecta automáticamente. `yt-dlp` es opcional (solo necesario para descargas desde enlaces).
 
+> [!NOTE]
+> La instalación omite los *peer dependencies* opcionales de Baileys, incluido `sharp`, que no tiene binario compatible con Android/Termux ARM64. También evita scripts de terceros: el bot no los necesita.
+
 ### 4. Clonar e instalar
 
 ```bash
 git clone https://github.com/GroverAEP/bot-stickers.git
 cd bot-stickers
-npm install
+npm ci --ignore-scripts --omit=peer
 ```
 
 ### 5. Configurar (opcional)
@@ -115,9 +118,9 @@ Escanea el código QR en **WhatsApp > Dispositivos vinculados > Vincular un disp
 
 ### Requisitos
 
-- [Node.js](https://nodejs.org/) v18+
+- [Node.js](https://nodejs.org/) v20+
 - [Git](https://git-scm.com/)
-- [FFmpeg](https://ffmpeg.org/) (incluido automáticamente vía `ffmpeg-static`, o instálalo en el sistema)
+- [FFmpeg](https://ffmpeg.org/) instalado en el sistema
 - [yt-dlp](https://github.com/yt-dlp/yt-dlp) (opcional, para descargas desde enlaces)
 
 ### Pasos
@@ -125,7 +128,7 @@ Escanea el código QR en **WhatsApp > Dispositivos vinculados > Vincular un disp
 ```bash
 git clone https://github.com/GroverAEP/bot-stickers.git
 cd bot-stickers
-npm install
+npm ci --ignore-scripts --omit=peer
 npm start
 ```
 
@@ -166,7 +169,7 @@ export default {
 bot-stickers/
 ├── index.js              # Punto de entrada, conexión con Baileys
 ├── config.js             # Configuración del bot
-├── setup.js              # Detección de FFmpeg (sistema o ffmpeg-static)
+├── setup.js              # Verificación de FFmpeg del sistema
 ├── comandos/
 │   ├── sticker.js        # .s — crear stickers
 │   ├── mix.js            # .mix — Sound Stickers
@@ -191,7 +194,7 @@ bot-stickers/
 
 - **Sin dependencias nativas:** Se eliminaron `sharp` y `wa-sticker-formatter` para garantizar compatibilidad con Termux ARM64. Los stickers se crean con FFmpeg + `node-webpmux` (100% JavaScript puro).
 - **Sound Stickers:** Baileys no decodifica el campo 26 (`AudioMessage`) de `StickerMessage` ni el campo 134 de `Message`. El módulo `utils/sound-sticker.js` parchea `StickerMessage.decode` para extraer y cachear el audio automáticamente.
-- **FFmpeg:** `setup.js` prioriza el FFmpeg del sistema (`ffmpeg` en PATH) sobre `ffmpeg-static`. En Termux, se debe instalar desde `pkg install ffmpeg`.
+- **FFmpeg:** el bot usa exclusivamente el FFmpeg del sistema (`ffmpeg` en PATH). En Termux, instálalo con `pkg install ffmpeg`; esto evita binarios precompilados incompatibles con Android ARM64.
 
 ---
 

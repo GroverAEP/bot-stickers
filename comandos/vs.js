@@ -1,5 +1,5 @@
 import { downloadMediaMessage } from '@whiskeysockets/baileys'
-import ffmpegPath from 'ffmpeg-static'
+import { FFMPEG_PATH as FFMPEG } from '../setup.js'
 import { spawn } from 'child_process'
 import fs from 'fs'
 import path from 'path'
@@ -9,7 +9,6 @@ import { descargarAudioDeSticker } from '../utils/sound-sticker.js'
 
 export const nombre = ['vs', 'vsa', 'desmix', 'unmix', 'stickervideo', 'svideo', 'sacarvideo']
 
-const FFMPEG = process.env.FFMPEG_PATH || ffmpegPath || 'ffmpeg'
 
 /**
  * Convierte un sticker WebP (animado o estático) y su pista de audio opcional a un video MP4 estándar.

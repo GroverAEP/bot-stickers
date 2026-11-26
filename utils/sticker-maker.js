@@ -1,12 +1,11 @@
 import webpmux from 'node-webpmux'
-import ffmpegPath from 'ffmpeg-static'
+import { FFMPEG_PATH as FFMPEG } from '../setup.js'
 import { spawn } from 'child_process'
 import fs from 'fs'
 import path from 'path'
 import os from 'os'
 import config from '../config.js'
 
-const FFMPEG = process.env.FFMPEG_PATH || ffmpegPath || 'ffmpeg'
 
 /**
  * Inserta metadatos EXIF compatibles con WhatsApp (pack, autor, emojis)

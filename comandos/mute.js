@@ -1,5 +1,5 @@
 import { downloadMediaMessage } from '@whiskeysockets/baileys'
-import ffmpegPath from 'ffmpeg-static'
+import { FFMPEG_PATH as FFMPEG } from '../setup.js'
 import { spawn } from 'child_process'
 import fs from 'fs'
 import path from 'path'
@@ -8,7 +8,6 @@ import config from '../config.js'
 
 export const nombre = ['mute', 'silenciar', 'sin-audio', 'sinaudio', 'quitar-audio']
 
-const FFMPEG = process.env.FFMPEG_PATH || ffmpegPath || 'ffmpeg'
 
 /**
  * Elimina la pista de audio de un video dejando solo el video mudo.

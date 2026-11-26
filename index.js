@@ -92,13 +92,14 @@ async function iniciar() {
     }
     if (connection === 'close') {
       const code = lastDisconnect?.error?.output?.statusCode
+      const motivo = lastDisconnect?.error?.message || 'sin detalle'
       if (code === DisconnectReason.loggedOut) {
         console.log('Sesión cerrada. Ejecuta: npm run reset  y luego  npm start')
         process.exit(0)
       }
       if (reconectando) return
       reconectando = true
-      console.log('Reconectando...')
+      console.log(`Conexión cerrada (código: ${code ?? 'desconocido'}; motivo: ${motivo}). Reconectando...`)
       setTimeout(() => iniciar().catch(console.error), 2000)
     }
   })
