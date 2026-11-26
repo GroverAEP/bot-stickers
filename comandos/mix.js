@@ -37,7 +37,7 @@ function obtenerFiltroEscala(modo, scale) {
  * Adapta resolución y calidad para el límite de tamaño, sin reducir la tasa de
  * cuadros: así el movimiento se mantiene estable en videos largos.
  */
-async function convertirVideoAStickerWebp(buffer, duracion, calidadInicial = 40, modoAspecto = 'aspect') {
+async function convertirVideoAStickerWebp(buffer, duracion, calidadInicial = 40, modoAspecto = 'aspect', usarVisualizador = false) {
   const id = Date.now() + '_' + Math.random().toString(36).slice(2, 7)
   const inp = path.join(os.tmpdir(), `mix_vid_in_${id}.mp4`)
   fs.writeFileSync(inp, buffer)
@@ -68,12 +68,21 @@ async function convertirVideoAStickerWebp(buffer, duracion, calidadInicial = 40,
       const out = path.join(os.tmpdir(), `mix_vid_out_${id}_${i}.webp`)
       temporales.push(out)
 
-      const vf = `fps=${fps}:round=near,${obtenerFiltroEscala(modoAspecto, tier.scale)}`
+      const filtroVideo = `fps=${fps}:round=near,${obtenerFiltroEscala(modoAspecto, tier.scale)}`
+      const filtros = usarVisualizador
+        ? [
+            '-filter_complex',
+            `[0:v]${filtroVideo},format=rgba[video];` +
+            '[0:a]showspectrum=s=256x64:mode=combined:color=rainbow:scale=log:slide=scroll,format=rgba[visualizador];' +
+            '[video][visualizador]overlay=W-w-8:H-h-8:shortest=1[sticker]',
+            '-map', '[sticker]'
+          ]
+        : ['-vf', filtroVideo]
       const args = [
         '-y', '-nostdin',
         '-i', inp,
         '-t', String(duracion),
-        '-vf', vf,
+        ...filtros,
         '-vcodec', 'libwebp',
         '-lossless', '0',
         '-compression_level', '6',
@@ -168,8 +177,11 @@ function extraerAudioOpus(buffer, segundos) {
   })
 }
 
-export async function ejecutar(sock, msg) {
+export async function ejecutar(sock, msg, opciones = {}) {
   instalarParcheStickerConAudio()
+
+  const usarVisualizador = opciones.visualizador === true
+  const comando = usarVisualizador ? `${config.prefijo}mixcolor` : `${config.prefijo}mix`
 
   const jid = msg.key.remoteJid
   const texto = msg.message?.conversation
@@ -199,15 +211,17 @@ export async function ejecutar(sock, msg) {
 
   if (!media) {
     return sock.sendMessage(jid, {
-      text: `Envía o responde a un *video con audio* usando *${config.prefijo}mix*.\n\n` +
+      text: `Envía o responde a un *video con audio* usando *${comando}*.\n\n` +
         `Creo un sticker animado que reproduce el sonido del video (máx. ${maxSegundos} s de duración).\n` +
-        `_Opciones de aspecto: *${config.prefijo}mix* (aspecto natural), *${config.prefijo}mix crop* (recortado 1:1)._`
+        (usarVisualizador
+          ? '_Incluye un ecualizador multicolor sincronizado con el audio._'
+          : `_Opciones de aspecto: *${config.prefijo}mix* (aspecto natural), *${config.prefijo}mix crop* (recortado 1:1)._`)
     }, { quoted: msg })
   }
 
   if (!m.videoMessage) {
     return sock.sendMessage(jid, {
-      text: `*${config.prefijo}mix* necesita un video con audio. Para imágenes usa *${config.prefijo}s*.`
+      text: `*${comando}* necesita un video con audio. Para imágenes usa *${config.prefijo}s*.`
     }, { quoted: msg })
   }
 
@@ -232,7 +246,8 @@ export async function ejecutar(sock, msg) {
       buffer,
       duracionVideo,
       config.calidadSticker ?? 40,
-      modoAspecto
+      modoAspecto,
+      usarVisualizador
     )
 
     if (!stickerWebp) {

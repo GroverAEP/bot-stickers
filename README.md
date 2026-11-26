@@ -31,6 +31,7 @@ El prefijo por defecto es `.` (configurable en `config.js`).
 | :--- | :--- | :--- |
 | `.s` | `.sticker` | Convierte imagen, video o GIF a sticker. Modos: `aspect`, `crop`, `full`. |
 | `.mix` | `.sa`, `.sticker-audio` | Crea un **Sound Sticker** (sticker animado con sonido) a partir de un video. |
+| `.mixcolor` | `.mixc`, `.coloraudio` | Crea un Sound Sticker con un ecualizador multicolor que se anima con el audio. |
 
 ### 📥 Descargas y Edición
 
@@ -174,6 +175,7 @@ bot-stickers/
 ├── comandos/
 │   ├── sticker.js        # .s — crear stickers
 │   ├── mix.js            # .mix — Sound Stickers
+│   ├── mixcolor.js       # .mixcolor — Sound Sticker con ecualizador
 │   ├── audio.js          # .audio — extraer/descargar audio
 │   ├── video.js          # .video — descargar/convertir video
 │   ├── mute.js           # .mute — silenciar video

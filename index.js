@@ -12,6 +12,7 @@ import { createInterface } from 'node:readline/promises'
 import config from './config.js'
 import * as sticker from './comandos/sticker.js'
 import * as mix from './comandos/mix.js'
+import * as mixcolor from './comandos/mixcolor.js'
 import * as help from './comandos/help.js'
 import * as audio from './comandos/audio.js'
 import * as video from './comandos/video.js'
@@ -28,7 +29,7 @@ import { instalarParcheStickerConAudio } from './utils/sound-sticker.js'
 instalarParcheStickerConAudio()
 
 const comandos = new Map()
-for (const cmd of [sticker, mix, help, audio, video, mute, separar, cv, vimg, vaudio, adub, vs]) {
+for (const cmd of [sticker, mix, mixcolor, help, audio, video, mute, separar, cv, vimg, vaudio, adub, vs]) {
   for (const n of cmd.nombre) comandos.set(n, cmd)
 }
 

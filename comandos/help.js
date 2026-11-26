@@ -20,6 +20,10 @@ export async function ejecutar(sock, msg) {
 ┃   Crea un sticker animado *con sonido* (Sound Sticker).
 ┃   _Uso: ${p}mix (aspecto natural) o ${p}mix crop (recorte 1:1)._
 ┃
+┃ • *${p}mixcolor* ó *${p}mixc*
+┃   Crea un Sound Sticker con ecualizador multicolor sincronizado al audio.
+┃   _Uso: Responde a un video con audio usando ${p}mixcolor._
+┃
 ┣━━〔 📥 *Descargas y Medios* 〕━━
 ┃
 ┃ • *${p}audio* ó *${p}mp3*
