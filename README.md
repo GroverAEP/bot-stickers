@@ -54,6 +54,15 @@ El prefijo por defecto es `.` (configurable en `config.js`).
 | `.tovideo` | `.tomp4`, `.tovid` | Convierte un sticker WebP a video MP4; incluye el audio si es Sound Sticker. |
 | `.showme` | `.veruna`, `.veronce`, `.viewonce` | Recupera una imagen, video o audio de una sola visualización citado. |
 
+### 👁️ Uso de `.showme` y stickers desde citas
+
+1. En WhatsApp, **responde** a la imagen, video o audio de una sola visualización con `.showme`.
+2. El bot volverá a enviar el medio como archivo normal en el mismo chat.
+3. Para crear un sticker desde una imagen o video citado —incluido un medio de una sola visualización que aún esté disponible— responde con `.s`, `.s crop` o `.s full`.
+
+> [!IMPORTANT]
+> El bot solo puede recuperar medios que WhatsApp aún permita descargar desde la conversación. No puede restaurar contenido que ya no esté disponible en los servidores de WhatsApp.
+
 ### 🧠 IA / Voz
 
 | Comando | Alias | Descripción |
@@ -66,7 +75,7 @@ El prefijo por defecto es `.` (configurable en `config.js`).
 | `.decir <texto>` | `.tts`, `.hablar`, `.vozgen`, `.generarvoz` | Genera una nota de voz con un modelo TTS cuantizado de Hugging Face. |
 | `.vld <voz> <texto>` | `.vocaloid`, `.vozld` | Genera una nota de voz con un perfil de personaje (`miku` o `teto`). |
 
-> Responde al audio/video con el comando. Ejemplo: responde a una nota de voz con `.voz resumen`.
+> Responde al audio/video con el comando. `.voz` devuelve únicamente el texto reconocido. Ejemplo: responde a una nota de voz con `.voz` o `.voz resumen`.
 > Para generar voz: `.decir Hola, ¿cómo estás?` o responde a un texto con `.decir`.
 
 > [!NOTE]
