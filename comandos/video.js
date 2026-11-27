@@ -9,6 +9,7 @@ import config from '../config.js'
 export const nombre = ['video', 'v', 'mp4']
 
 const URL_REGEX = /https?:\/\/[^\s]+/i
+const MB = 1024 * 1024
 
 /**
  * Convierte un sticker WebP (animado o estático) a formato video MP4 estándar (H.264).
@@ -72,7 +73,6 @@ function descargarVideoUrl(url) {
       '--ffmpeg-location', FFMPEG,
       '-f', 'bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best',
       '--merge-output-format', 'mp4',
-      '--max-filesize', '60M',
       '--no-playlist',
       '-o', outTemplate,
       url
@@ -96,6 +96,72 @@ function descargarVideoUrl(url) {
       resolve(res)
     }
   })
+}
+
+function duracionVideo(ruta) {
+  return new Promise((resolve) => {
+    const ff = spawn(FFMPEG, ['-hide_banner', '-i', ruta], { stdio: ['ignore', 'ignore', 'pipe'] })
+    let salida = ''
+    ff.stderr.on('data', dato => { salida += dato.toString() })
+    ff.on('error', () => resolve(null))
+    ff.on('close', () => {
+      const match = salida.match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/)
+      if (!match) return resolve(null)
+      resolve(Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]))
+    })
+  })
+}
+
+/** Reduce un video solo como alternativa cuando WhatsApp rechaza el original. */
+async function optimizarParaWhatsApp(buffer) {
+  const id = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`
+  const entrada = path.join(os.tmpdir(), `video_in_${id}.mp4`)
+  const salida = path.join(os.tmpdir(), `video_out_${id}.mp4`)
+  fs.writeFileSync(entrada, buffer)
+
+  try {
+    const segundos = await duracionVideo(entrada)
+    if (!segundos || segundos <= 0) return null
+
+    // 1.9 GB deja margen para el límite habitual de 2 GB de WhatsApp.
+    const limiteMb = Math.max(10, Number(config.maxVideoWhatsAppMb) || 1900)
+    const bitrateTotal = Math.floor((limiteMb * MB * 8 * 0.94) / segundos)
+    const bitrateAudio = Math.min(128000, Math.max(48000, Math.floor(bitrateTotal * 0.08)))
+    const bitrateVideo = Math.max(120000, bitrateTotal - bitrateAudio)
+
+    const exito = await new Promise(resolve => {
+      const ff = spawn(FFMPEG, [
+        '-y', '-nostdin', '-i', entrada,
+        '-vf', "scale='min(iw,1280)':-2",
+        '-c:v', 'libx264', '-preset', 'veryfast', '-b:v', String(bitrateVideo),
+        '-maxrate', String(Math.floor(bitrateVideo * 1.1)), '-bufsize', String(bitrateVideo * 2),
+        '-c:a', 'aac', '-b:a', String(bitrateAudio),
+        '-movflags', '+faststart', salida
+      ], { stdio: ['ignore', 'ignore', 'ignore'] })
+      ff.on('error', () => resolve(false))
+      ff.on('close', code => resolve(code === 0 && fs.existsSync(salida) && fs.statSync(salida).size > 0))
+    })
+    return exito ? fs.readFileSync(salida) : null
+  } finally {
+    for (const archivo of [entrada, salida]) {
+      try { if (fs.existsSync(archivo)) fs.unlinkSync(archivo) } catch {}
+    }
+  }
+}
+
+async function enviarVideoConFallback(sock, jid, buffer, caption, quoted) {
+  try {
+    return await sock.sendMessage(jid, { video: buffer, mimetype: 'video/mp4', caption }, { quoted })
+  } catch (errorOriginal) {
+    console.warn('WhatsApp rechazó el video original; optimizando:', errorOriginal.message)
+    const optimizado = await optimizarParaWhatsApp(buffer)
+    if (!optimizado) throw errorOriginal
+    return sock.sendMessage(jid, {
+      video: optimizado,
+      mimetype: 'video/mp4',
+      caption: '🎬 Video optimizado automáticamente para WhatsApp'
+    }, { quoted })
+  }
 }
 
 export async function ejecutar(sock, msg) {
@@ -126,15 +192,11 @@ export async function ejecutar(sock, msg) {
       const videoBuffer = await descargarVideoUrl(url)
       if (!videoBuffer) {
         return sock.sendMessage(jid, {
-          text: '❌ No se pudo descargar el video del enlace. Verifica que sea público y menor a 60 MB.'
+          text: '❌ No se pudo descargar el video del enlace. Verifica que sea público y disponible.'
         }, { quoted: msg })
       }
 
-      return sock.sendMessage(jid, {
-        video: videoBuffer,
-        mimetype: 'video/mp4',
-        caption: '🎬 Video descargado con éxito'
-      }, { quoted: msg })
+      return enviarVideoConFallback(sock, jid, videoBuffer, '🎬 Video descargado con éxito', msg)
     } catch (err) {
       console.error('Error en descarga de video por URL:', err)
       return sock.sendMessage(jid, { text: '❌ Ocurrió un error al procesar el enlace de video.' }, { quoted: msg })

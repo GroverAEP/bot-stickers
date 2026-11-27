@@ -20,6 +20,9 @@ export default {
   enviarAudio: true,
   // Duración máxima del video (segundos)
   maxSegundos: 300,
+  // Solo se usa si WhatsApp rechaza un video descargado con .mp4/.video.
+  // El original se intenta enviar primero, sin límite de descarga.
+  maxVideoWhatsAppMb: 1900,
   // Segundos de audio que se incluyen en el sticker con sonido (.mix)
   audioStickerSegundos: 300,
   // Calidad del sticker con sonido (0-100). Más bajo = más liviano.

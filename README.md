@@ -42,7 +42,7 @@ El prefijo por defecto es `.` (configurable en `config.js`).
 | Comando | Alias | Descripción |
 | :--- | :--- | :--- |
 | `.audio` | `.mp3`, `.tomp3` | Extrae audio MP3 de un video o descarga desde un enlace. |
-| `.video` | `.v` | Descarga video desde URL o convierte sticker animado a MP4. |
+| `.video` | `.v`, `.mp4` | Descarga video desde URL sin límite de descarga o convierte sticker animado a MP4. Si WhatsApp rechaza el original, lo optimiza y reintenta. |
 | `.mute` | `.silenciar`, `.sin-audio` | Elimina la pista de audio de un video. |
 | `.separar` | `.split` | Separa un video en video mudo (MP4) + pista de audio (MP3). |
 | `.cv` | `.velocidad`, `.speed` | Cambia la velocidad del video y su audio (1.0x – 3.0x). |
@@ -198,6 +198,7 @@ export default {
   debug: false,               // Logs detallados en consola
   enviarAudio: true,          // Enviar audio del video después del sticker (.s)
   maxSegundos: 300,           // Duración máxima de video (segundos)
+  maxVideoWhatsAppMb: 1900,   // Límite usado solo al optimizar un video rechazado
   audioStickerSegundos: 300,  // Máximo de audio en Sound Stickers (segundos)
   calidadSticker: 40,         // Calidad WebP (0-100, menor = más liviano)
   fpsSticker: 12,             // FPS fijo de stickers animados (1-30)
