@@ -96,14 +96,22 @@ export async function ejecutar(sock, msg) {
 ┃   Genera una nota de voz con un perfil de personaje (Miku, Teto).
 ┃   _Uso: ${p}vld miku Hola, soy Miku._
 ┃
+┣━━〔 👥 *Acceso en grupos* 〕━━
+┃
+┃ • *${p}add_user @usuario*
+┃   Autoriza a un miembro a usar el bot en todos los grupos.
+┃
+┃ • *${p}delete_user @usuario*
+┃   Retira el acceso del miembro en todos los grupos.
+┃   _Solo el propietario puede usar estos comandos._
+┃
 ┣━━〔 ℹ️ *Información* 〕━━
 ┃
 ┃ • *${p}help* ó *${p}menu*
 ┃   Muestra esta lista de comandos.
 ┃
-┃ 🔒 *Acceso:* el propietario puede usar los comandos
-┃    en otros chats privados y en grupos. En grupos,
-┃    ningún otro miembro puede ejecutarlos.
+┃ 🔒 *Acceso:* por defecto solo el propietario usa el bot
+┃    en grupos. Autoriza usuarios con ${p}add_user @usuario.
 ┃
 ╰━━━━━━━━━━━━━━━━━━━━╯`
 

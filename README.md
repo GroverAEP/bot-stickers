@@ -81,6 +81,17 @@ El prefijo por defecto es `.` (configurable en `config.js`).
 > [!NOTE]
 > El propietario (la cuenta que ejecuta el bot) puede usar **cualquier comando** en **otros chats privados** y en **grupos**, pero en los grupos **ningún otro miembro** puede ejecutar comandos. Se controla con `permitirPropietarioEnOtrosChats` y `permitirPropietarioEnGrupos` en `config.js` (ambos `true` por defecto). Si los desactivas, los chats correspondientes se ignoran por completo.
 
+### 👥 Acceso para miembros en grupos
+
+La lista de miembros autorizados empieza vacía: por defecto, solo el propietario puede usar el bot en grupos. Dentro de cualquier grupo, el propietario puede mencionar o responder a un usuario:
+
+```text
+.add_user @usuario
+.delete_user @usuario
+```
+
+`add_user` autoriza al usuario en todos los grupos donde esté el bot. `delete_user` elimina ese acceso globalmente. La lista se guarda localmente en `data/usuarios-permitidos.json`; no se sube al repositorio.
+
 ### ℹ️ Información
 
 | Comando | Alias | Descripción |

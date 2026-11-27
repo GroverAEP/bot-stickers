@@ -29,15 +29,16 @@ import * as toimg from './comandos/toimg.js'
 import * as tovideo from './comandos/tovideo.js'
 import * as vld from './comandos/vld.js'
 import * as showme from './comandos/showme.js'
+import * as accesoGrupo from './comandos/acceso-grupo.js'
 import { instalarParcheStickerConAudio } from './utils/sound-sticker.js'
 import { MARCA_BOT } from './utils/branding.js'
-import { permitirComando } from './utils/acceso.js'
+import { permitirComando, usuarioPermitido } from './utils/acceso.js'
 
 // Habilita el soporte de stickers con audio (envío y recepción).
 instalarParcheStickerConAudio()
 
 const comandos = new Map()
-for (const cmd of [sticker, mix, mixcolor, help, audio, video, mute, separar, cv, vimg, vaudio, adub, vs, voz, decir, toimg, tovideo, vld, showme]) {
+for (const cmd of [sticker, mix, mixcolor, help, audio, video, mute, separar, cv, vimg, vaudio, adub, vs, voz, decir, toimg, tovideo, vld, showme, accesoGrupo]) {
   for (const n of cmd.nombre) comandos.set(n, cmd)
 }
 
@@ -201,6 +202,7 @@ async function iniciar() {
       const esPrivado = msg.key.remoteJid.endsWith('@s.whatsapp.net')
         || msg.key.remoteJid.endsWith('@lid')
       const esPropietario = !!msg.key.fromMe
+      const remitente = msg.key.participant || msg.key.remoteJid
 
       const permitido = permitirComando({
         soloMiChat: config.soloMiChat,
@@ -209,7 +211,8 @@ async function iniciar() {
         esPropio,
         esGrupo,
         esPrivado,
-        esPropietario
+        esPropietario,
+        esUsuarioPermitido: esGrupo && usuarioPermitido(remitente)
       })
       if (!permitido) continue
 

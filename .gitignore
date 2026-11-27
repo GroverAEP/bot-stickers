@@ -11,3 +11,6 @@ test_full.webp
 
 # Carpeta de pruebas local
 test/
+
+# Lista local y persistente de usuarios autorizados en grupos
+data/usuarios-permitidos.json
