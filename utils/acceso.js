@@ -8,7 +8,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 const ARCHIVO_USUARIOS = path.resolve('data', 'usuarios-permitidos.json')
-let usuariosPermitidos = null
+let accesosPorChat = null
 
 export function normalizarJid(jid = '') {
   const [usuario, servidor] = String(jid).split('@')
@@ -16,40 +16,57 @@ export function normalizarJid(jid = '') {
   return `${usuario.split(':')[0]}@${servidor}`
 }
 
-function cargarUsuarios() {
-  if (usuariosPermitidos) return usuariosPermitidos
+function cargarAccesos() {
+  if (accesosPorChat) return accesosPorChat
   try {
     const datos = JSON.parse(fs.readFileSync(ARCHIVO_USUARIOS, 'utf8'))
-    usuariosPermitidos = new Set((datos.usuarios || []).map(normalizarJid).filter(Boolean))
+    accesosPorChat = new Map(
+      Object.entries(datos.accesos || {}).map(([chat, usuarios]) => [
+        normalizarJid(chat),
+        new Set((usuarios || []).map(normalizarJid).filter(Boolean))
+      ]).filter(([chat]) => chat)
+    )
   } catch {
-    usuariosPermitidos = new Set()
+    accesosPorChat = new Map()
   }
-  return usuariosPermitidos
+  return accesosPorChat
 }
 
-function guardarUsuarios() {
+function guardarAccesos() {
   const carpeta = path.dirname(ARCHIVO_USUARIOS)
   fs.mkdirSync(carpeta, { recursive: true })
   const temporal = `${ARCHIVO_USUARIOS}.tmp`
-  fs.writeFileSync(temporal, JSON.stringify({ usuarios: [...cargarUsuarios()].sort() }, null, 2) + '\n')
+  const accesos = Object.fromEntries(
+    [...cargarAccesos()].map(([chat, usuarios]) => [chat, [...usuarios].sort()]).filter(([, usuarios]) => usuarios.length)
+  )
+  fs.writeFileSync(temporal, JSON.stringify({ accesos }, null, 2) + '\n')
   fs.renameSync(temporal, ARCHIVO_USUARIOS)
 }
 
-export function usuarioPermitido(jid) {
-  return cargarUsuarios().has(normalizarJid(jid))
+export function usuarioPermitidoEnChat(chatJid, usuarioJid) {
+  return cargarAccesos().get(normalizarJid(chatJid))?.has(normalizarJid(usuarioJid)) || false
 }
 
-export function agregarUsuarioPermitido(jid) {
+export function agregarUsuarioPermitido(chatJid, jid) {
+  const chat = normalizarJid(chatJid)
   const usuario = normalizarJid(jid)
-  if (!usuario) return false
-  cargarUsuarios().add(usuario)
-  guardarUsuarios()
+  if (!chat || !usuario) return false
+  const accesos = cargarAccesos()
+  const usuarios = accesos.get(chat) || new Set()
+  usuarios.add(usuario)
+  accesos.set(chat, usuarios)
+  guardarAccesos()
   return true
 }
 
-export function eliminarUsuarioPermitido(jid) {
-  const eliminado = cargarUsuarios().delete(normalizarJid(jid))
-  if (eliminado) guardarUsuarios()
+export function eliminarUsuarioPermitido(chatJid, jid) {
+  const chat = normalizarJid(chatJid)
+  const usuario = normalizarJid(jid)
+  const accesos = cargarAccesos()
+  const usuarios = accesos.get(chat)
+  const eliminado = usuarios?.delete(usuario) || false
+  if (usuarios?.size === 0) accesos.delete(chat)
+  if (eliminado) guardarAccesos()
   return eliminado
 }
 export function permitirComando({
@@ -72,10 +89,10 @@ export function permitirComando({
   const puedePropietarioPrivado = permitirPropietarioEnOtrosChats !== false
     && esPropietario
 
-  if (soloMiChat) return esPropio || puedePropietarioPrivado
+  if (soloMiChat) return esPropio || puedePropietarioPrivado || esUsuarioPermitido
 
   // Con soloMiChat desactivado se mantiene el comportamiento anterior:
   // se responde a otras personas en privado, pero el propietario solo si
   // la opción de propietario está activa.
-  return !esPropietario || puedePropietarioPrivado
+  return !esPropietario || puedePropietarioPrivado || esUsuarioPermitido
 }

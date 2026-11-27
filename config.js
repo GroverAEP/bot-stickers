@@ -11,8 +11,9 @@ export default {
   // true = el propietario puede usar CUALQUIER comando en grupos.
   // Nadie más puede ejecutar comandos en grupos. false = los grupos se ignoran.
   permitirPropietarioEnGrupos: true,
-  // La lista de usuarios autorizados para grupos inicia vacía. Se administra
-  // dentro de un grupo con .add_user @usuario y .delete_user @usuario.
+  // Los permisos de usuarios en grupos y chats privados inician vacíos.
+  // En grupos: .add_user @usuario / .delete_user @usuario.
+  // En chat privado: .add_user / .delete_user (sin mención).
   // Opcional: número usado solo si npm start se ejecuta sin terminal interactiva.
   // En Termux, el bot preguntará el método de vinculación al iniciar.
   numeroParaCodigo: '',

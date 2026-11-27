@@ -27,29 +27,33 @@ export async function ejecutar(sock, msg) {
     || ''
   const comando = texto.slice(config.prefijo.length).trim().split(/\s+/)[0].toLowerCase()
 
-  if (!jid.endsWith('@g.us')) {
-    return sock.sendMessage(jid, { text: `Este comando se usa dentro de un grupo. Menciona al usuario: *${config.prefijo}${comando} @usuario*.` }, { quoted: msg })
-  }
   if (!msg.key.fromMe) {
     return sock.sendMessage(jid, { text: '❌ Solo el propietario del bot puede administrar el acceso.' }, { quoted: msg })
   }
 
-  const usuario = normalizarJid(usuarioMencionado(msg))
+  const esGrupo = jid.endsWith('@g.us')
+  // En grupos se debe mencionar/responder al miembro. En un chat privado el
+  // destinatario del chat es el usuario que se autoriza o retira.
+  const usuario = normalizarJid(esGrupo ? usuarioMencionado(msg) : jid)
   if (!usuario) {
     return sock.sendMessage(jid, { text: `Menciona o responde al usuario. Ejemplo: *${config.prefijo}${comando} @usuario*.` }, { quoted: msg })
   }
 
   if (comando === 'add_user') {
-    agregarUsuarioPermitido(usuario)
+    agregarUsuarioPermitido(jid, usuario)
     return sock.sendMessage(jid, {
-      text: `✅ @${usuario.split('@')[0]} puede usar los comandos del bot en grupos.`,
+      text: esGrupo
+        ? `✅ @${usuario.split('@')[0]} puede usar los comandos del bot en este grupo.`
+        : '✅ Este contacto puede usar los comandos del bot en este chat privado.',
       mentions: [usuario]
     }, { quoted: msg })
   }
 
-  if (eliminarUsuarioPermitido(usuario)) {
+  if (eliminarUsuarioPermitido(jid, usuario)) {
     return sock.sendMessage(jid, {
-      text: `✅ Se retiró el acceso de @${usuario.split('@')[0]} en todos los grupos.`,
+      text: esGrupo
+        ? `✅ Se retiró el acceso de @${usuario.split('@')[0]} en este grupo.`
+        : '✅ Se retiró el acceso de este contacto en este chat privado.',
       mentions: [usuario]
     }, { quoted: msg })
   }

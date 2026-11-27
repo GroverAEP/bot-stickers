@@ -99,10 +99,11 @@ export async function ejecutar(sock, msg) {
 ┣━━〔 👥 *Acceso en grupos* 〕━━
 ┃
 ┃ • *${p}add_user @usuario*
-┃   Autoriza a un miembro a usar el bot en todos los grupos.
+┃   Autoriza a un miembro solo en este grupo.
 ┃
 ┃ • *${p}delete_user @usuario*
-┃   Retira el acceso del miembro en todos los grupos.
+┃   Retira el acceso del miembro solo en este grupo.
+┃   _En un chat privado usa ${p}add_user / ${p}delete_user sin mención._
 ┃   _Solo el propietario puede usar estos comandos._
 ┃
 ┣━━〔 ℹ️ *Información* 〕━━
@@ -111,7 +112,7 @@ export async function ejecutar(sock, msg) {
 ┃   Muestra esta lista de comandos.
 ┃
 ┃ 🔒 *Acceso:* por defecto solo el propietario usa el bot
-┃    en grupos. Autoriza usuarios con ${p}add_user @usuario.
+┃    en grupos. Autoriza usuarios por chat con ${p}add_user.
 ┃
 ╰━━━━━━━━━━━━━━━━━━━━╯`
 

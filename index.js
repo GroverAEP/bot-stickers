@@ -32,7 +32,7 @@ import * as showme from './comandos/showme.js'
 import * as accesoGrupo from './comandos/acceso-grupo.js'
 import { instalarParcheStickerConAudio } from './utils/sound-sticker.js'
 import { MARCA_BOT } from './utils/branding.js'
-import { permitirComando, usuarioPermitido } from './utils/acceso.js'
+import { permitirComando, usuarioPermitidoEnChat } from './utils/acceso.js'
 
 // Habilita el soporte de stickers con audio (envío y recepción).
 instalarParcheStickerConAudio()
@@ -212,7 +212,7 @@ async function iniciar() {
         esGrupo,
         esPrivado,
         esPropietario,
-        esUsuarioPermitido: esGrupo && usuarioPermitido(remitente)
+        esUsuarioPermitido: (esGrupo || esPrivado) && usuarioPermitidoEnChat(msg.key.remoteJid, remitente)
       })
       if (!permitido) continue
 

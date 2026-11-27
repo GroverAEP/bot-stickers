@@ -83,14 +83,22 @@ El prefijo por defecto es `.` (configurable en `config.js`).
 
 ### 👥 Acceso para miembros en grupos
 
-La lista de miembros autorizados empieza vacía: por defecto, solo el propietario puede usar el bot en grupos. Dentro de cualquier grupo, el propietario puede mencionar o responder a un usuario:
+Los permisos empiezan vacíos: por defecto, solo el propietario puede usar el bot. Dentro de un grupo, el propietario puede mencionar o responder a un miembro:
 
 ```text
 .add_user @usuario
 .delete_user @usuario
 ```
 
-`add_user` autoriza al usuario en todos los grupos donde esté el bot. `delete_user` elimina ese acceso globalmente. La lista se guarda localmente en `data/usuarios-permitidos.json`; no se sube al repositorio.
+El permiso queda limitado a **ese grupo**; no da acceso en otros grupos. `delete_user` solo retira el permiso en el grupo actual.
+
+Para autorizar a una persona en un chat privado, abre el chat con ella y envía tú mismo:
+
+```text
+.add_user
+```
+
+Para retirarle ese acceso en ese chat privado usa `.delete_user`. La lista se guarda localmente en `data/usuarios-permitidos.json`; no se sube al repositorio.
 
 ### ℹ️ Información
 
