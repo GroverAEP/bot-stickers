@@ -17,7 +17,15 @@ export async function ejecutar(sock, msg) {
 
   try {
     await sock.sendMessage(jid, { text: '⏳ Recuperando el contenido…' }, { quoted: msg })
-    const buffer = await downloadMediaMessage(target, 'buffer', {})
+    // La URL de mensajes "ver una vez" expira con frecuencia. Baileys pide al
+    // dispositivo que re-suban el medio ante un 404/410 y vuelve a descargarlo.
+    const contextoDescarga = typeof sock.updateMediaMessage === 'function'
+      ? {
+          reuploadRequest: mensaje => sock.updateMediaMessage(mensaje),
+          logger: { info: () => {} }
+        }
+      : undefined
+    const buffer = await downloadMediaMessage(target, 'buffer', {}, contextoDescarga)
     if (!buffer?.length) throw new Error('No se pudo descargar el medio')
 
     if (contenido.tipo === 'image') {

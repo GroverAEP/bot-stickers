@@ -20,7 +20,9 @@ export function contextoMedia(message = {}) {
 export function objetivoMedia(msg) {
   const contexto = contextoMedia(msg.message)
   if (!contexto?.quotedMessage) {
-    return { target: { ...msg, message: normalizarMedia(msg.message) }, contexto: null }
+    // Conserva el contenedor original (view-once/efímero); Baileys lo
+    // desenvuelve al descargar y lo necesita para solicitar una re-subida.
+    return { target: { ...msg, message: msg.message }, contexto: null }
   }
 
   return {
@@ -30,7 +32,9 @@ export function objetivoMedia(msg) {
         id: contexto.stanzaId,
         participant: contexto.participant
       },
-      message: normalizarMedia(contexto.quotedMessage)
+      // No normalizar aquí: downloadMediaMessage lo hace internamente y así
+      // updateMediaMessage conserva la referencia completa del mensaje.
+      message: contexto.quotedMessage
     },
     contexto
   }
