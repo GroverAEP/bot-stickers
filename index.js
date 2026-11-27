@@ -23,14 +23,21 @@ import * as vimg from './comandos/vimg.js'
 import * as vaudio from './comandos/vaudio.js'
 import * as adub from './comandos/adub.js'
 import * as vs from './comandos/vs.js'
+import * as voz from './comandos/voz.js'
+import * as decir from './comandos/decir.js'
+import * as toimg from './comandos/toimg.js'
+import * as tovideo from './comandos/tovideo.js'
+import * as vld from './comandos/vld.js'
+import * as showme from './comandos/showme.js'
 import { instalarParcheStickerConAudio } from './utils/sound-sticker.js'
 import { MARCA_BOT } from './utils/branding.js'
+import { permitirComando } from './utils/acceso.js'
 
 // Habilita el soporte de stickers con audio (envío y recepción).
 instalarParcheStickerConAudio()
 
 const comandos = new Map()
-for (const cmd of [sticker, mix, mixcolor, help, audio, video, mute, separar, cv, vimg, vaudio, adub, vs]) {
+for (const cmd of [sticker, mix, mixcolor, help, audio, video, mute, separar, cv, vimg, vaudio, adub, vs, voz, decir, toimg, tovideo, vld, showme]) {
   for (const n of cmd.nombre) comandos.set(n, cmd)
 }
 
@@ -171,21 +178,43 @@ async function iniciar() {
         console.log(`📩 chat=${msg.key.remoteJid} fromMe=${!!msg.key.fromMe} tipo=${Object.keys(msg.message)[0]} texto="${textoDebug.slice(0, 40)}" miChat=${esMiChat(sock, msg)}`)
       }
 
-      // Solo mi chat personal
-      if (config.soloMiChat) {
-        if (!esMiChat(sock, msg)) continue
-      } else if (msg.key.fromMe) continue
-
+      // Control de acceso.
+      // - `soloMiChat`: solo tu chat personal ("Tú").
+      // - `permitirPropietarioEnOtrosChats`: el propietario puede usar
+      //   cualquier comando en otros chats privados.
+      // - `permitirPropietarioEnGrupos`: el propietario puede usar comandos
+      //   en grupos; ningún otro miembro puede hacerlo.
       const texto =
         msg.message.conversation ||
         msg.message.extendedTextMessage?.text ||
         msg.message.imageMessage?.caption ||
         msg.message.videoMessage?.caption || ''
 
-      if (!texto.startsWith(config.prefijo)) continue
-      const nombreCmd = texto.slice(config.prefijo.length).trim().split(/\s+/)[0].toLowerCase()
-      const cmd = comandos.get(nombreCmd)
-      if (cmd) await cmd.ejecutar(sock, msg).catch(console.error)
+      const empiezaComando = texto.startsWith(config.prefijo)
+      const nombreCmd = empiezaComando
+        ? texto.slice(config.prefijo.length).trim().split(/\s+/)[0].toLowerCase()
+        : ''
+      const cmd = empiezaComando ? comandos.get(nombreCmd) : null
+
+      const esPropio = esMiChat(sock, msg)
+      const esGrupo = msg.key.remoteJid.endsWith('@g.us')
+      const esPrivado = msg.key.remoteJid.endsWith('@s.whatsapp.net')
+        || msg.key.remoteJid.endsWith('@lid')
+      const esPropietario = !!msg.key.fromMe
+
+      const permitido = permitirComando({
+        soloMiChat: config.soloMiChat,
+        permitirPropietarioEnOtrosChats: config.permitirPropietarioEnOtrosChats,
+        permitirPropietarioEnGrupos: config.permitirPropietarioEnGrupos,
+        esPropio,
+        esGrupo,
+        esPrivado,
+        esPropietario
+      })
+      if (!permitido) continue
+
+      if (!cmd) continue
+      await cmd.ejecutar(sock, msg).catch(console.error)
     }
   })
 }

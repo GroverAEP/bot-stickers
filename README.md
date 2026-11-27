@@ -3,7 +3,7 @@
 Bot personal multifuncional para WhatsApp basado en [@whiskeysockets/baileys](https://github.com/WhiskeySockets/Baileys). Diseñado para operar en modo privado (tu chat personal "Tú") o en grupos, con soporte nativo para **stickers con audio (Sound Stickers)**, stickers con relación de aspecto natural, descargas de medios (`yt-dlp`), edición de video y más.
 
 > [!NOTE]
-> Compatible con **PC (Linux/macOS/Windows)**, **VPS** y **Termux (Android ARM64)** sin dependencias nativas de C++.
+> Compatible con **PC (Linux/macOS/Windows)**, **VPS** y **Termux (Android ARM64)**. El núcleo (stickers y multimedia) funciona solo con Node.js + FFmpeg, sin dependencias nativas. El módulo opcional de IA (`.voz`) usa ONNX/Transformers.js.
 
 ---
 
@@ -17,7 +17,11 @@ Bot personal multifuncional para WhatsApp basado en [@whiskeysockets/baileys](ht
 - 🖼️ **Foto + Audio → Video** — Une una imagen con un audio para crear un MP4 (`.vimg`).
 - 🎞️ **Fusionar audio en video** — Reemplaza o mezcla el audio de un video (`.vaudio`), o inserta un segundo audio en un punto/rango específico (`.adub`).
 - 📤 **Extraer Sound Sticker** — Convierte un sticker con audio de vuelta a MP4 con sonido (`.vs`).
-- 📲 **Compatible con Termux** — Sin `sharp` ni módulos nativos. Solo FFmpeg + Node.js.
+- 🖼️🎬 **Sticker → Imagen/Video** — Convierte cualquier sticker a PNG (`.toimg`) o a MP4 incluyendo su audio si es Sound Sticker (`.tovideo`).
+- 🎙️ **Transcripción de voz con IA** — Transcribe notas de voz, audios o videos con Whisper cuantizado de Hugging Face y procesa el texto con modelos pequeños de Ollama (`.voz`).
+- 🗣️ **Generación de voz (TTS)** — Convierte texto en notas de voz con un modelo MMS/VITS cuantizado de Hugging Face (`.decir`).
+- 👁️ **Ver una vez** — Recupera imágenes, videos y audios de una sola visualización que estén disponibles en el chat (`.showme`).
+- 📲 **Compatible con Termux** — El núcleo de stickers usa solo FFmpeg + Node.js; la transcripción con IA es un módulo opcional.
 
 ---
 
@@ -46,6 +50,27 @@ El prefijo por defecto es `.` (configurable en `config.js`).
 | `.vaudio` | `.merge`, `.fusionar` | Fusiona o reemplaza el audio de un video. Usa `.vaudio mix` para mezclar. |
 | `.adub` | `.insertaraudio`, `.iaudio` | Inserta un segundo audio en un punto o rango del video. Ej: `.adub 5` o `.adub 5-15`. |
 | `.vs` | `.vsa`, `.desmix`, `.stickervideo` | Extrae un Sound Sticker a MP4 con audio. |
+| `.toimg` | `.toimage`, `.stickerimg` | Convierte un sticker WebP a imagen PNG (primer fotograma si es animado). |
+| `.tovideo` | `.tomp4`, `.tovid` | Convierte un sticker WebP a video MP4; incluye el audio si es Sound Sticker. |
+| `.showme` | `.veruna`, `.veronce`, `.viewonce` | Recupera una imagen, video o audio de una sola visualización citado. |
+
+### 🧠 IA / Voz
+
+| Comando | Alias | Descripción |
+| :--- | :--- | :--- |
+| `.voz` | `.stt`, `.transcribir`, `.ia` | Transcribe una nota de voz, audio, video o sticker con sonido y envía solo el texto reconocido. |
+| `.voz limpio` | — | Transcribe y corrige puntuación/ortografía con Ollama. |
+| `.voz resumen` | — | Transcribe y resume el contenido con Ollama. |
+| `.voz pregunta <texto>` | — | Responde una pregunta usando únicamente la transcripción. |
+| `.voz estado` | `.voz status`, `.voz motores` | Muestra el estado de Hugging Face y Ollama. |
+| `.decir <texto>` | `.tts`, `.hablar`, `.vozgen`, `.generarvoz` | Genera una nota de voz con un modelo TTS cuantizado de Hugging Face. |
+| `.vld <voz> <texto>` | `.vocaloid`, `.vozld` | Genera una nota de voz con un perfil de personaje (`miku` o `teto`). |
+
+> Responde al audio/video con el comando. Ejemplo: responde a una nota de voz con `.voz resumen`.
+> Para generar voz: `.decir Hola, ¿cómo estás?` o responde a un texto con `.decir`.
+
+> [!NOTE]
+> El propietario (la cuenta que ejecuta el bot) puede usar **cualquier comando** en **otros chats privados** y en **grupos**, pero en los grupos **ningún otro miembro** puede ejecutar comandos. Se controla con `permitirPropietarioEnOtrosChats` y `permitirPropietarioEnGrupos` en `config.js` (ambos `true` por defecto). Si los desactivas, los chats correspondientes se ignoran por completo.
 
 ### ℹ️ Información
 
@@ -85,6 +110,9 @@ pip install -U yt-dlp
 > [!NOTE]
 > La instalación omite los *peer dependencies* opcionales de Baileys, incluido `sharp`, que no tiene binario compatible con Android/Termux ARM64. También evita scripts de terceros: el bot no los necesita.
 
+> [!NOTE]
+> El comando `.voz` usa `@huggingface/transformers`, instalado como **dependencia opcional**. En Termux/ARM64 puede no existir binario de ONNX Runtime y npm la omitirá sin afectar al resto del bot. Para usar solo Ollama, apunta `ia.ollamaUrl` a un servidor Ollama accesible; la transcripción de voz requiere Hugging Face.
+
 ### 4. Clonar e instalar
 
 ```bash
@@ -123,6 +151,7 @@ Al iniciar, `##Citeva~Bot##` te pedirá elegir entre QR o número telefónico. S
 - [Git](https://git-scm.com/)
 - [FFmpeg](https://ffmpeg.org/) instalado en el sistema
 - [yt-dlp](https://github.com/yt-dlp/yt-dlp) (opcional, para descargas desde enlaces)
+- [Ollama](https://ollama.com/) (opcional, para `.voz limpio`, `.voz resumen` y `.voz pregunta`)
 
 ### Pasos
 
@@ -132,6 +161,10 @@ cd bot-stickers
 npm ci --ignore-scripts --omit=peer
 npm start
 ```
+
+> El motor de transcripción (`@huggingface/transformers`) se instala como dependencia opcional. Si usas `--omit=optional` y quieres el comando `.voz`, instálalo con `npm install @huggingface/transformers`. La primera transcripción descarga el modelo Whisper cuantizado (~77 MB para `whisper-base` q8) y la primera generación de voz descarga el modelo TTS (~37 MB para `mms-tts-spa` q8) en `~/.cache/bot-stickers/transformers`.
+>
+> Para Ollama: `ollama pull gemma3:1b` (o el modelo que configures en `ia.ollamaModelo`) y asegúrate de que `ollama serve` esté corriendo.
 
 Para limpiar la sesión y reconectar:
 
@@ -149,9 +182,9 @@ Edita `config.js` para personalizar el bot:
 ```javascript
 export default {
   prefijo: '.',               // Prefijo de comandos
-  pack: 'Citeva',             // Nombre del paquete de stickers
-  autor: 'Citeva',            // Autor del sticker
   soloMiChat: true,           // true = solo responde en tu chat personal
+  permitirPropietarioEnOtrosChats: true, // el dueño puede usar comandos en privados
+  permitirPropietarioEnGrupos: true,     // el dueño puede usar comandos en grupos (nadie más)
   numeroParaCodigo: '',       // Número para vincular por código (ej: '51999999999')
   debug: false,               // Logs detallados en consola
   enviarAudio: true,          // Enviar audio del video después del sticker (.s)
@@ -159,7 +192,23 @@ export default {
   audioStickerSegundos: 300,  // Máximo de audio en Sound Stickers (segundos)
   calidadSticker: 40,         // Calidad WebP (0-100, menor = más liviano)
   fpsSticker: 12,             // FPS fijo de stickers animados (1-30)
-  modoAspecto: 'aspect'       // 'aspect' | 'crop' | 'full'
+  modoAspecto: 'aspect',      // 'aspect' | 'crop' | 'full'
+
+  // Módulo de IA de audio/voz (.voz)
+  ia: {
+    hfModelo: 'Xenova/whisper-base', // Whisper cuantizado de Hugging Face
+    hfCuantizacion: 'q8',            // 'q8' | 'fp16' | 'fp32' | 'int8'
+    hfIdioma: 'es',                  // 'auto' para detectar el idioma
+    maxSegundos: 60,                 // Audio máximo que se procesa (1-600)
+    ollamaUrl: 'http://127.0.0.1:11434',
+    ollamaModelo: 'gemma3:1b',       // Modelo GGUF pequeño de Ollama (Q4_K_M)
+    ollamaTimeoutMs: 90000,
+    ttsModelo: 'Xenova/mms-tts-spa', // Voz (TTS) cuantizada de Hugging Face
+    ttsCuantizacion: 'q8',
+    ttsMaxCaracteres: 600,
+    ttsPtt: true,                    // true = nota de voz (PTT)
+    cacheDir: ''                     // Vacío = ~/.cache/bot-stickers/transformers
+  }
 }
 ```
 
@@ -188,18 +237,31 @@ bot-stickers/
 │   ├── vaudio.js         # .vaudio — fusionar audio en video
 │   ├── adub.js           # .adub — insertar audio en punto/rango
 │   ├── vs.js             # .vs — extraer Sound Sticker a MP4
+│   ├── toimg.js          # .toimg — sticker → imagen PNG
+│   ├── tovideo.js        # .tovideo — sticker → video MP4 (con audio)
+│   ├── voz.js            # .voz — transcripción y procesamiento con IA
+│   ├── decir.js          # .decir — generación de voz (TTS)
+│   ├── vld.js            # .vld — voces de personajes (Miku, Teto)
+│   ├── showme.js         # .showme — recuperar medios de una sola visualización
 │   └── help.js           # .help — menú de ayuda
 └── utils/
     ├── sticker-maker.js  # Creador de stickers (node-webpmux + FFmpeg)
-    └── sound-sticker.js  # Protocolo Sound Sticker (campo 26/134)
+    ├── sound-sticker.js  # Protocolo Sound Sticker (campo 26/134)
+    ├── sticker-convert.js # Conversión WebP → PNG/MP4
+    ├── ia-audio.js       # Hugging Face (Whisper/TTS) + Ollama
+    ├── media-message.js  # Citas y contenido multimedia normalizado
+    └── acceso.js         # Reglas de acceso por propietario/chat/grupo
 ```
 
 ---
 
 ## 🧩 Notas Técnicas
 
-- **Sin dependencias nativas:** Se eliminaron `sharp` y `wa-sticker-formatter` para garantizar compatibilidad con Termux ARM64. Los stickers se crean con FFmpeg + `node-webpmux` (100% JavaScript puro).
+- **Sin dependencias nativas (núcleo):** Se eliminaron `sharp` y `wa-sticker-formatter` para garantizar compatibilidad con Termux ARM64. Los stickers se crean con FFmpeg + `node-webpmux` (100% JavaScript puro). El módulo opcional `.voz` sí usa ONNX Runtime a través de `@huggingface/transformers`.
 - **Sound Stickers:** Baileys no decodifica el campo 26 (`AudioMessage`) de `StickerMessage` ni el campo 134 de `Message`. El módulo `utils/sound-sticker.js` parchea `StickerMessage.decode` para extraer y cachear el audio automáticamente.
+- **IA de audio/voz:** `utils/ia-audio.js` convierte el audio a PCM 16 kHz con FFmpeg, transcribe localmente con Whisper cuantizado (ONNX q8) de Hugging Face y envía el texto a Ollama (`/api/generate`) para limpiarlo, resumirlo o responder preguntas. Los modelos se descargan una sola vez y quedan cacheados.
+- **Generación de voz:** `.decir` usa un modelo TTS MMS/VITS cuantizado (`Xenova/mms-tts-spa`, ~37 MB) para crear el audio y FFmpeg lo convierte a OGG/Opus. Whisper solo se usa para transcribir, no para generar voz.
+- **Acceso en otros chats:** si `permitirPropietarioEnOtrosChats` es `true`, la cuenta propietaria puede usar cualquier comando en chats privados (`@s.whatsapp.net` o `@lid`). Si `permitirPropietarioEnGrupos` es `true`, puede usarlos también en grupos (`@g.us`), pero **solo el propietario**: los mensajes de otros miembros se ignoran. Si una opción está en `false`, ese tipo de chat se ignora por completo. La lógica está centralizada en `utils/acceso.js`.
 - **FFmpeg:** el bot usa exclusivamente el FFmpeg del sistema (`ffmpeg` en PATH). En Termux, instálalo con `pkg install ffmpeg`; esto evita binarios precompilados incompatibles con Android ARM64.
 
 ---

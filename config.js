@@ -5,6 +5,12 @@ export default {
   // true = el bot SOLO responde en tu chat personal (el chat contigo mismo "Tú").
   // Ignora grupos y chats de otras personas.
   soloMiChat: true,
+  // true = el propietario (la cuenta que ejecuta el bot) puede usar CUALQUIER
+  // comando en otros chats privados, nunca en grupos. false = solo tu chat "Tú".
+  permitirPropietarioEnOtrosChats: true,
+  // true = el propietario puede usar CUALQUIER comando en grupos.
+  // Nadie más puede ejecutar comandos en grupos. false = los grupos se ignoran.
+  permitirPropietarioEnGrupos: true,
   // Opcional: número usado solo si npm start se ejecuta sin terminal interactiva.
   // En Termux, el bot preguntará el método de vinculación al iniciar.
   numeroParaCodigo: '',
@@ -24,5 +30,47 @@ export default {
   // 'aspect' = mantiene la proporción real del video sin franjas vacías (ej: 512x292)
   // 'crop'   = recorta al centro a formato cuadrado 1:1 (512x512)
   // 'full'   = centra en cuadro 512x512 con márgenes transparentes
-  modoAspecto: 'aspect'
+  modoAspecto: 'aspect',
+
+  // ── Módulo nuevo: IA de audio/voz (.voz) ──────────────────────────
+  // Hugging Face (Transformers.js) transcribe localmente con un modelo
+  // Whisper cuantizado ONNX. Ollama procesa el texto con un modelo GGUF.
+  ia: {
+    // Modelos Whisper pequeños y cuantizados de Hugging Face.
+    // Alternativas: 'Xenova/whisper-tiny' (más liviano, ~41 MB),
+    // 'Xenova/whisper-small', 'Xenova/whisper-tiny.en' (solo inglés).
+    hfModelo: 'Xenova/whisper-base',
+    // 'q8' = 8 bits (whisper-base ≈ 77 MB). También: 'fp16', 'fp32', 'int8'.
+    hfCuantizacion: 'q8',
+    // Idioma para la transcripción ('auto' para detección automática).
+    hfIdioma: 'es',
+    // Segundos máximos de audio que se procesan (1-600).
+    maxSegundos: 60,
+    // Servidor local de Ollama.
+    ollamaUrl: 'http://127.0.0.1:11434',
+    // Modelos ligeros ya cuantizados (GGUF). Ejemplos:
+    // 'gemma3:1b' (815 MB, Q4_K_M), 'qwen2.5:0.5b' (397 MB, Q4_K_M),
+    // 'llama3.2:1b' (1.3 GB, Q8_0).
+    ollamaModelo: 'gemma3:1b',
+    // Tiempo máximo de espera de Ollama (ms).
+    ollamaTimeoutMs: 90000,
+    // Generación de voz (.decir). Modelos MMS-TTS cuantizados de Hugging Face.
+    // Español: 'Xenova/mms-tts-spa'. Inglés: 'Xenova/mms-tts-eng'.
+    // Otros idiomas: 'Xenova/mms-tts-por', '-fra', '-deu', '-ita', etc.
+    ttsModelo: 'Xenova/mms-tts-spa',
+    ttsCuantizacion: 'q8',
+    // Máximo de caracteres por nota de voz generada.
+    ttsMaxCaracteres: 600,
+    // true = envía el audio como nota de voz (PTT). false = audio normal.
+    ttsPtt: true,
+    // Perfiles de voz para el comando .vld (Miku, Teto, etc.).
+    // `modelo` vacío usa el TTS base + transformación de tono.
+    vld: {
+      miku: { tono: 5, velocidad: 1.05, agudos: 3, eco: 0.12 },
+      teto: { tono: 3, velocidad: 1.03, nasal: 2, agudos: 2, eco: 0.1 }
+    },
+    // Carpeta de caché de los modelos de Hugging Face.
+    // Vacío = ~/.cache/bot-stickers/transformers
+    cacheDir: ''
+  }
 }

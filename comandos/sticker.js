@@ -6,6 +6,7 @@ import path from 'path'
 import os from 'os'
 import config from '../config.js'
 import { agregarExifAWebp, crearStickerDeImagen } from '../utils/sticker-maker.js'
+import { objetivoMedia, obtenerMedia } from '../utils/media-message.js'
 
 export const nombre = ['s', 'sticker']
 
@@ -144,26 +145,18 @@ export async function ejecutar(sock, msg) {
   else if (/\b(full|f|completo)\b/i.test(texto)) modoAspecto = 'full'
   else if (/\b(aspect|a|aspecto)\b/i.test(texto)) modoAspecto = 'aspect'
 
-  const ctx = msg.message?.extendedTextMessage?.contextInfo
-    || msg.message?.imageMessage?.contextInfo
-    || msg.message?.videoMessage?.contextInfo
-  const quoted = ctx?.quotedMessage
-
-  // Usa el mensaje citado si existe; si no, el propio mensaje
-  const target = quoted
-    ? { key: { remoteJid: jid, id: ctx.stanzaId, participant: ctx.participant }, message: quoted }
-    : msg
-
-  const m = target.message
-  const media = m?.imageMessage || m?.videoMessage
-  if (!media) {
+  // Admite medios citados, incluso si eran de una sola visualización.
+  const { target } = objetivoMedia(msg)
+  const contenido = obtenerMedia(target.message)
+  if (!contenido || !['image', 'video'].includes(contenido.tipo)) {
     return sock.sendMessage(jid, {
       text: `Envía o responde a una imagen/video/gif con *${config.prefijo}s*\n\n` +
         `_Opciones: *${config.prefijo}s* (aspecto natural), *${config.prefijo}s crop* (recortado 1:1), *${config.prefijo}s full* (con márgenes)._`
     }, { quoted: msg })
   }
 
-  const esVideo = !!m.videoMessage
+  const { media } = contenido
+  const esVideo = contenido.tipo === 'video'
   const maxSegundos = config.maxSegundos || 300
   if (esVideo && Number(media.seconds || 0) > maxSegundos) {
     return sock.sendMessage(jid, {

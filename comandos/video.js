@@ -6,7 +6,7 @@ import path from 'path'
 import os from 'os'
 import config from '../config.js'
 
-export const nombre = ['video', 'v', 'mp4', 'tovideo']
+export const nombre = ['video', 'v', 'mp4']
 
 const URL_REGEX = /https?:\/\/[^\s]+/i
 

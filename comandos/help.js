@@ -64,10 +64,46 @@ export async function ejecutar(sock, msg) {
 ┃   Extrae el video y el audio original de un sticker con sonido (Sound Sticker).
 ┃   _Uso: Responde a un sticker con audio con ${p}vs_
 ┃
+┃ • *${p}toimg* ó *${p}toimage*
+┃   Convierte un sticker en imagen PNG (primer fotograma si es animado).
+┃   _Uso: Responde a un sticker con ${p}toimg_
+┃
+┃ • *${p}tovideo* ó *${p}tomp4*
+┃   Convierte un sticker en video MP4 (incluye el audio si es Sound Sticker).
+┃   _Uso: Responde a un sticker con ${p}tovideo_
+┃
+┃ • *${p}showme* ó *${p}veruna*
+┃   Recupera una imagen, video o audio de una sola visualización.
+┃   _Uso: Responde al contenido con ${p}showme_
+┃
+┣━━〔 🧠 *IA / Voz* 〕━━
+┃
+┃ • *${p}voz* ó *${p}stt*
+┃   Transcribe notas de voz, audios o videos con Hugging Face.
+┃   _Uso: Responde al audio con ${p}voz._
+┃
+┃ • *${p}voz limpio | resumen | pregunta <texto>*
+┃   Procesa la transcripción con un modelo pequeño de Ollama.
+┃
+┃ • *${p}voz estado*
+┃   Muestra el estado de Hugging Face y Ollama.
+┃
+┃ • *${p}decir* ó *${p}tts*
+┃   Genera una nota de voz a partir de texto (TTS).
+┃   _Uso: ${p}decir Hola, ¿cómo estás?_
+┃
+┃ • *${p}vld* ó *${p}vocaloid*
+┃   Genera una nota de voz con un perfil de personaje (Miku, Teto).
+┃   _Uso: ${p}vld miku Hola, soy Miku._
+┃
 ┣━━〔 ℹ️ *Información* 〕━━
 ┃
 ┃ • *${p}help* ó *${p}menu*
 ┃   Muestra esta lista de comandos.
+┃
+┃ 🔒 *Acceso:* el propietario puede usar los comandos
+┃    en otros chats privados y en grupos. En grupos,
+┃    ningún otro miembro puede ejecutarlos.
 ┃
 ╰━━━━━━━━━━━━━━━━━━━━╯`
 
