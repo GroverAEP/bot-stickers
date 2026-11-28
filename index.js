@@ -12,6 +12,7 @@ import { createInterface } from 'node:readline/promises'
 import config from './config.js'
 import * as sticker from './comandos/sticker.js'
 import * as mix from './comandos/mix.js'
+import * as mixlink from './comandos/mixlink.js'
 import * as mixcolor from './comandos/mixcolor.js'
 import * as help from './comandos/help.js'
 import * as audio from './comandos/audio.js'
@@ -29,16 +30,21 @@ import * as toimg from './comandos/toimg.js'
 import * as tovideo from './comandos/tovideo.js'
 import * as vld from './comandos/vld.js'
 import * as showme from './comandos/showme.js'
+import * as traducir from './comandos/traducir.js'
+import * as dado from './comandos/dado.js'
+import * as moneda from './comandos/moneda.js'
+import * as ppt from './comandos/ppt.js'
 import * as accesoGrupo from './comandos/acceso-grupo.js'
 import { instalarParcheStickerConAudio } from './utils/sound-sticker.js'
 import { MARCA_BOT } from './utils/branding.js'
 import { permitirComando, usuarioPermitidoEnChat } from './utils/acceso.js'
+import { registrarMedia } from './utils/ultimo-media.js'
 
 // Habilita el soporte de stickers con audio (envío y recepción).
 instalarParcheStickerConAudio()
 
 const comandos = new Map()
-for (const cmd of [sticker, mix, mixcolor, help, audio, video, mute, separar, cv, vimg, vaudio, adub, vs, voz, decir, toimg, tovideo, vld, showme, accesoGrupo]) {
+for (const cmd of [sticker, mix, mixlink, mixcolor, help, audio, video, mute, separar, cv, vimg, vaudio, adub, vs, voz, decir, toimg, tovideo, vld, showme, traducir, dado, moneda, ppt, accesoGrupo]) {
   for (const n of cmd.nombre) comandos.set(n, cmd)
 }
 
@@ -170,6 +176,9 @@ async function iniciar() {
       procesados.add(msg.key.id)
       if (procesados.size > 500) procesados.delete(procesados.values().next().value)
 
+      // Recuerda el último video/imagen del chat para comandos sin cita.
+      registrarMedia(msg)
+
       const textoDebug =
         msg.message.conversation ||
         msg.message.extendedTextMessage?.text ||
@@ -189,11 +198,13 @@ async function iniciar() {
         msg.message.conversation ||
         msg.message.extendedTextMessage?.text ||
         msg.message.imageMessage?.caption ||
-        msg.message.videoMessage?.caption || ''
+        msg.message.videoMessage?.caption ||
+        msg.message.documentMessage?.caption || ''
 
-      const empiezaComando = texto.startsWith(config.prefijo)
+      const textoComando = texto.trim()
+      const empiezaComando = textoComando.startsWith(config.prefijo)
       const nombreCmd = empiezaComando
-        ? texto.slice(config.prefijo.length).trim().split(/\s+/)[0].toLowerCase()
+        ? textoComando.slice(config.prefijo.length).trim().split(/\s+/)[0].toLowerCase()
         : ''
       const cmd = empiezaComando ? comandos.get(nombreCmd) : null
 

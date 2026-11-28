@@ -6,7 +6,16 @@ export async function ejecutar(sock, msg) {
   const jid = msg.key.remoteJid
   const p = config.prefijo
 
-  const texto = `╭━━━〔 *BOT DE WHATSAPP* 〕━━━╮
+  const logo = [
+    '```',
+    '╔══════════════════════╗',
+    '║      CITEVA-BOT      ║',
+    '╚══════════════════════╝',
+    '```'
+  ].join('\n')
+
+  const texto = `${logo}
+╭━━━〔 *BOT DE WHATSAPP* 〕━━━╮
 ┃
 ┃ 🤖 *COMANDOS DISPONIBLES*
 ┃
@@ -24,15 +33,19 @@ export async function ejecutar(sock, msg) {
 ┃   Crea un Sound Sticker con ecualizador multicolor sincronizado al audio.
 ┃   _Uso: Responde a un video con audio usando ${p}mixcolor._
 ┃
+┃ • *${p}mixlink* ó *${p}mixurl*
+┃   Crea un Sound Sticker a partir de un enlace de video (YouTube, TikTok, etc.).
+┃   _Uso: ${p}mixlink <link> (opciones: crop, full, aspect)._
+┃
 ┣━━〔 📥 *Descargas y Medios* 〕━━
 ┃
 ┃ • *${p}audio* ó *${p}mp3*
 ┃   1) Extrae el audio en MP3 de cualquier video.
-┃   2) Descarga audio de enlaces (YouTube, TikTok, etc.).
+┃   2) Descarga audio de enlaces (prioriza YouTube, TikTok, Instagram).
 ┃   _Uso: Responde a un video con ${p}audio o escribe ${p}audio <link>_
 ┃
-┃ • *${p}video* ó *${p}v*
-┃   1) Descarga video en MP4 desde enlaces (YouTube, TikTok, etc.).
+┃ • *${p}video* ó *${p}v* ó *${p}mp4*
+┃   1) Descarga video en MP4 desde enlaces (prioriza YouTube, TikTok, Instagram).
 ┃   2) Convierte stickers animados a video MP4 normal.
 ┃   _Uso: Responde a un sticker/video con ${p}video o escribe ${p}video <link>_
 ┃
@@ -95,6 +108,24 @@ export async function ejecutar(sock, msg) {
 ┃ • *${p}vld* ó *${p}vocaloid*
 ┃   Genera una nota de voz con un perfil de personaje (Miku, Teto).
 ┃   _Uso: ${p}vld miku Hola, soy Miku._
+┃
+┃ • *${p}traducir* ó *${p}tr*
+┃   Traduce texto entre español e inglés automáticamente.
+┃   _Uso: ${p}tr <texto>, ${p}tr en <texto> (a inglés) o ${p}tr es <texto> (a español)._
+┃
+┣━━〔 🎮 *Juegos* 〕━━
+┃
+┃ • *${p}dado* ó *${p}dice* [n]
+┃   Lanza 1 a 10 dados y suma el resultado.
+┃   _Uso: ${p}dado o ${p}dado 3_
+┃
+┃ • *${p}moneda* ó *${p}coin* [cara|cruz]
+┃   Lanza una moneda; opcionalmente apuesta cara o cruz.
+┃   _Uso: ${p}moneda o ${p}moneda cara_
+┃
+┃ • *${p}ppt* ó *${p}rps* [piedra|papel|tijera]
+┃   Juega piedra, papel o tijera contra el bot.
+┃   _Uso: ${p}ppt o ${p}ppt tijera_
 ┃
 ┣━━〔 👥 *Acceso en grupos* 〕━━
 ┃

@@ -1,5 +1,6 @@
 import {
   downloadMediaMessage,
+  downloadContentFromMessage,
   generateWAMessage,
   prepareWAMessageMedia
 } from '@whiskeysockets/baileys'
@@ -11,8 +12,34 @@ import os from 'os'
 import config from '../config.js'
 import { instalarParcheStickerConAudio, marcarStickerConAudio, guardarAudioEnCache } from '../utils/sound-sticker.js'
 import { agregarExifAWebp } from '../utils/sticker-maker.js'
+import { obtenerUltimoMedia } from '../utils/ultimo-media.js'
 
 export const nombre = ['mix', 'sa', 'sticker-audio']
+
+/** Extrae el video de un mensaje (video normal, nota de video o documento). */
+function obtenerVideo(m = {}) {
+  if (m.videoMessage) return m.videoMessage
+  if (m.ptvMessage) return m.ptvMessage
+  if (m.documentMessage && /^video\//i.test(m.documentMessage.mimetype || '')) return m.documentMessage
+  return null
+}
+
+/** Comprueba si el mensaje contiene una imagen (normal o documento). */
+function tieneImagen(m = {}) {
+  return !!(m.imageMessage || (m.documentMessage && /^image\//i.test(m.documentMessage.mimetype || '')))
+}
+
+/** Descarga el video, cubriendo también las notas de video (ptvMessage). */
+async function descargarVideo(target, video) {
+  const esPtv = !!target?.message?.ptvMessage && target.message.ptvMessage === video
+  if (esPtv) {
+    const stream = await downloadContentFromMessage(video, 'video')
+    const partes = []
+    for await (const parte of stream) partes.push(parte)
+    return Buffer.concat(partes)
+  }
+  return downloadMediaMessage(target, 'buffer', {})
+}
 
 
 /**
@@ -198,34 +225,46 @@ export async function ejecutar(sock, msg, opciones = {}) {
   const ctx = msg.message?.extendedTextMessage?.contextInfo
     || msg.message?.videoMessage?.contextInfo
     || msg.message?.imageMessage?.contextInfo
+    || msg.message?.documentMessage?.contextInfo
   const quoted = ctx?.quotedMessage
-
-  // Usa el mensaje citado si existe; si no, el propio mensaje
-  const target = quoted
-    ? { key: { remoteJid: jid, id: ctx.stanzaId, participant: ctx.participant }, message: quoted }
-    : msg
-
-  const m = target.message
-  const media = m?.videoMessage || m?.imageMessage
   const maxSegundos = config.maxSegundos || 300
 
-  if (!media) {
+  // 1) Video del propio mensaje (enviado con el comando como pie de foto).
+  let target = msg
+  let video = obtenerVideo(msg.message)
+
+  // 2) Video citado.
+  if (!video && quoted && obtenerVideo(quoted)) {
+    target = { key: { remoteJid: jid, id: ctx.stanzaId, participant: ctx.participant }, message: quoted }
+    video = obtenerVideo(quoted)
+  }
+
+  // 3) Último video enviado al chat (permite usar .mix sin citar).
+  if (!video) {
+    const ultimo = obtenerUltimoMedia(jid)
+    if (ultimo && obtenerVideo(ultimo.message)) {
+      target = { key: { remoteJid: jid, id: ultimo.key.id, participant: ultimo.key.participant }, message: ultimo.message }
+      video = obtenerVideo(ultimo.message)
+    }
+  }
+
+  if (!video) {
+    const hayImagen = tieneImagen(msg.message)
+      || (quoted && tieneImagen(quoted))
+      || tieneImagen(obtenerUltimoMedia(jid)?.message || {})
     return sock.sendMessage(jid, {
-      text: `Envía o responde a un *video con audio* usando *${comando}*.\n\n` +
-        `Creo un sticker animado que reproduce el sonido del video (máx. ${maxSegundos} s de duración).\n` +
-        (usarVisualizador
-          ? '_Incluye un ecualizador multicolor sincronizado con el audio._'
-          : `_Opciones de aspecto: *${config.prefijo}mix* (aspecto natural), *${config.prefijo}mix crop* (recortado 1:1)._`)
+      text: hayImagen
+        ? `*${comando}* necesita un video con audio. Para imágenes usa *${config.prefijo}s*.`
+        : `Envía un video con *${comando}* como pie de foto o responde a un video con audio.\n\n` +
+          `También puedes enviar el video y luego *${comando}* (sin citar) dentro de los próximos minutos.\n` +
+          `Creo un sticker animado que reproduce el sonido del video (máx. ${maxSegundos} s de duración).\n` +
+          (usarVisualizador
+            ? '_Incluye un ecualizador multicolor sincronizado con el audio._'
+            : `_Opciones de aspecto: *${config.prefijo}mix* (aspecto natural), *${config.prefijo}mix crop* (recortado 1:1)._`)
     }, { quoted: msg })
   }
 
-  if (!m.videoMessage) {
-    return sock.sendMessage(jid, {
-      text: `*${comando}* necesita un video con audio. Para imágenes usa *${config.prefijo}s*.`
-    }, { quoted: msg })
-  }
-
-  const segundosVideo = Number(media.seconds || 0)
+  const segundosVideo = Number(video.seconds || 0)
   if (segundosVideo > maxSegundos) {
     return sock.sendMessage(jid, {
       text: `El video debe durar máximo ${maxSegundos} segundos.`
@@ -233,7 +272,7 @@ export async function ejecutar(sock, msg, opciones = {}) {
   }
 
   try {
-    const buffer = await downloadMediaMessage(target, 'buffer', {})
+    const buffer = await descargarVideo(target, video)
 
     const duracionVideo = Math.min(segundosVideo || maxSegundos, maxSegundos)
     const duracionAudio = Math.min(

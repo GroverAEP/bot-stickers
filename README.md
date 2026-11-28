@@ -21,6 +21,10 @@ Bot personal multifuncional para WhatsApp basado en [@whiskeysockets/baileys](ht
 - 🎙️ **Transcripción de voz con IA** — Transcribe notas de voz, audios o videos con Whisper cuantizado de Hugging Face y procesa el texto con modelos pequeños de Ollama (`.voz`).
 - 🗣️ **Generación de voz (TTS)** — Convierte texto en notas de voz con un modelo MMS/VITS cuantizado de Hugging Face (`.decir`).
 - 👁️ **Ver una vez** — Recupera imágenes, videos y audios de una sola visualización que estén disponibles en el chat (`.showme`).
+- 🎵 **Sound Sticker desde enlace** — Descarga un video de YouTube/TikTok/Instagram y lo convierte en sticker con audio (`.mixlink`).
+- 🌐 **Traducción ES ↔ EN** — Traduce texto entre español e inglés, con dirección automática o forzada (`.traducir`).
+- 🎮 **Juegos** — Dados, moneda y piedra-papel-tijera (`.dado`, `.moneda`, `.ppt`).
+- 🗄️ **Base de datos de usuarios y planes** — Esquema de grafo en Supabase para usuarios, roles, áreas, comandos y planes (ver [`supabase/`](supabase/)).
 - 📲 **Compatible con Termux** — El núcleo de stickers usa solo FFmpeg + Node.js; la transcripción con IA es un módulo opcional.
 
 ---
@@ -34,7 +38,8 @@ El prefijo por defecto es `.` (configurable en `config.js`).
 | Comando | Alias | Descripción |
 | :--- | :--- | :--- |
 | `.s` | `.sticker` | Convierte imagen, video o GIF a sticker. Modos: `aspect`, `crop`, `full`. |
-| `.mix` | `.sa`, `.sticker-audio` | Crea un **Sound Sticker** (sticker animado con sonido) a partir de un video. |
+| `.mix` | `.sa`, `.sticker-audio` | Crea un **Sound Sticker** a partir de un video. Funciona con el video como pie de foto, citando un video o enviando el video y luego `.mix` (sin citar). |
+| `.mixlink` | `.mixurl`, `.saurl` | Descarga un video de YouTube/TikTok/Instagram (o usa un video citado) y crea un **Sound Sticker**. |
 | `.mixcolor` | `.mixc`, `.coloraudio` | Crea un Sound Sticker con un ecualizador multicolor que se anima con el audio. |
 
 ### 📥 Descargas y Edición
@@ -62,6 +67,24 @@ El prefijo por defecto es `.` (configurable en `config.js`).
 
 > [!IMPORTANT]
 > El bot solo puede recuperar medios que WhatsApp aún permita descargar desde la conversación. No puede restaurar contenido que ya no esté disponible en los servidores de WhatsApp.
+
+### 🎮 Juegos
+
+| Comando | Alias | Descripción |
+| :--- | :--- | :--- |
+| `.dado [n]` | `.dice` | Lanza 1 a 10 dados y suma el resultado. |
+| `.moneda [cara\|cruz]` | `.coin`, `.caraocruz` | Lanza una moneda; con apuesta opcional. |
+| `.ppt [piedra\|papel\|tijera]` | `.rps`, `.piedrapapeltijera` | Juega piedra, papel o tijera contra el bot. |
+
+### 🌐 Traducción
+
+| Comando | Alias | Descripción |
+| :--- | :--- | :--- |
+| `.traducir <texto>` | `.tr`, `.translate` | Detecta el idioma y traduce ES→EN o EN→ES automáticamente. |
+| `.traducir en <texto>` | `.tr en …` | Fuerza la traducción al inglés. |
+| `.traducir es <texto>` | `.tr es …` | Fuerza la traducción al español. |
+
+> También funciona respondiendo (citando) a un mensaje de texto con `.traducir`.
 
 ### 🧠 IA / Voz
 
@@ -246,6 +269,92 @@ export default {
 
 ---
 
+## 🗄️ Base de datos (Supabase)
+
+El proyecto incluye un esquema listo para **Supabase (PostgreSQL)** que administra **usuarios, roles, áreas de comandos y planes** con una estructura de **grafo**.
+
+### Archivos
+
+| Archivo | Contenido |
+| :--- | :--- |
+| `supabase/schema.sql` | Tablas, aristas del grafo, funciones de validación, vistas y RLS. |
+| `supabase/seed.sql` | Áreas, comandos, roles, planes y aristas iniciales (idempotente). |
+
+### Cómo subirla a Supabase
+
+1. Crea un proyecto en [supabase.com](https://supabase.com).
+2. Abre **SQL Editor** y ejecuta, en este orden:
+   1. `supabase/schema.sql`
+   2. `supabase/seed.sql`
+3. O usa la CLI:
+
+```bash
+supabase link --project-ref <tu-project-ref>
+supabase db push
+```
+
+### Modelo de grafo
+
+**Nodos:** `user`, `role`, `area`, `command`, `plan`.
+
+**Aristas** (`graph_edges`):
+
+| Relación | Desde → Hacia | Uso |
+| :--- | :--- | :--- |
+| `has_role` | `user → role` | Rol asignado al usuario. |
+| `subscribed_to` | `user → plan` | Plan activo del usuario. |
+| `grants_area` | `role → area` | Áreas que concede un rol. |
+| `grants_command` | `role → command` | Comando puntual concedido a un rol. |
+| `includes_role` | `plan → role` | Rol incluido por un plan. |
+| `includes_area` | `plan → area` | Área incluida por un plan. |
+| `includes_command` | `plan → command` | Comando puntual incluido por un plan. |
+| `contains` | `area → command` | Comandos que pertenecen a un área. |
+
+```
+user ──has_role──▶ role ──grants_area──▶ area ──contains──▶ command
+  │                                        ▲
+  └──subscribed_to──▶ plan ──includes_area─┘
+```
+
+### Tablas principales
+
+- **`areas`** — áreas de comandos (stickers, descargas, juegos, IA, traducción, acceso, info).
+- **`commands`** — comando (`code`, alias, área, `requires_media`, `owner_only`, `min_plan`).
+- **`roles`** — owner, admin, member, guest (con `priority`).
+- **`plans`** — free, pro, premium (con `rank`, `limits` y `validations` en JSONB).
+- **`app_users`** — usuarios vinculados a Supabase Auth (`auth_user_id`) o por teléfono.
+- **`graph_edges`** — todas las relaciones del grafo.
+
+### Validación de permisos
+
+```sql
+-- ¿Puede el usuario ejecutar `.mix`?
+select fn_user_can_run_command('<uuid-usuario>', 'mix');
+
+-- Todos los comandos disponibles para el usuario
+select * from fn_user_commands('<uuid-usuario>');
+
+-- Plan activo y un límite concreto
+select * from fn_user_plan('<uuid-usuario>');
+select fn_plan_limit('<uuid-usuario>', 'max_sticker_seconds');
+```
+
+Reglas aplicadas por `fn_user_can_run_command`:
+
+1. El comando debe estar `enabled`.
+2. Si es `owner_only`, el usuario necesita rol `owner` o `admin`.
+3. Si tiene `min_plan`, el `rank` del plan del usuario debe ser suficiente.
+4. Debe existir un camino en el grafo usuario → rol/plan → área/comando.
+
+### Planes y validaciones
+
+Los planes guardan `limits` (por ejemplo `max_sticker_seconds`, `max_downloads_day`) y `validations` (por ejemplo `require_active_subscription`) en JSONB, para que puedas agregar reglas sin cambiar el esquema.
+
+> [!NOTE]
+> Esta base de datos es una capa de administración independiente. El bot actual sigue usando `config.js` y `data/usuarios-permitidos.json` para el control de acceso local; puedes conectar Supabase más adelante sin cambiar los comandos.
+
+---
+
 ## 🏗️ Estructura del Proyecto
 
 ```
@@ -255,7 +364,8 @@ bot-stickers/
 ├── setup.js              # Verificación de FFmpeg del sistema
 ├── comandos/
 │   ├── sticker.js        # .s — crear stickers
-│   ├── mix.js            # .mix — Sound Stickers
+│   ├── mix.js            # .mix — Sound Stickers (con o sin cita)
+│   ├── mixlink.js        # .mixlink — Sound Sticker desde enlace/video
 │   ├── mixcolor.js       # .mixcolor — Sound Sticker con ecualizador
 │   ├── audio.js          # .audio — extraer/descargar audio
 │   ├── video.js          # .video — descargar/convertir video
@@ -268,6 +378,10 @@ bot-stickers/
 │   ├── vs.js             # .vs — extraer Sound Sticker a MP4
 │   ├── toimg.js          # .toimg — sticker → imagen PNG
 │   ├── tovideo.js        # .tovideo — sticker → video MP4 (con audio)
+│   ├── traducir.js       # .traducir — traducción ES ↔ EN
+│   ├── dado.js           # .dado — dados
+│   ├── moneda.js         # .moneda — moneda
+│   ├── ppt.js            # .ppt — piedra, papel o tijera
 │   ├── voz.js            # .voz — transcripción y procesamiento con IA
 │   ├── decir.js          # .decir — generación de voz (TTS)
 │   ├── vld.js            # .vld — voces de personajes (Miku, Teto)
@@ -278,8 +392,13 @@ bot-stickers/
     ├── sound-sticker.js  # Protocolo Sound Sticker (campo 26/134)
     ├── sticker-convert.js # Conversión WebP → PNG/MP4
     ├── ia-audio.js       # Hugging Face (Whisper/TTS) + Ollama
+    ├── descargas.js      # Descarga robusta con yt-dlp (YouTube/TikTok/IG)
     ├── media-message.js  # Citas y contenido multimedia normalizado
+    ├── ultimo-media.js   # Caché del último video/imagen por chat
     └── acceso.js         # Reglas de acceso por propietario/chat/grupo
+└── supabase/
+    ├── schema.sql        # Esquema de grafo (usuarios, roles, áreas, comandos, planes)
+    └── seed.sql          # Datos iniciales (áreas, comandos, roles, planes, aristas)
 ```
 
 ---

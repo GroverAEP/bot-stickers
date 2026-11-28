@@ -5,6 +5,7 @@ import fs from 'fs'
 import path from 'path'
 import os from 'os'
 import config from '../config.js'
+import { descargarVideoUrl } from '../utils/descargas.js'
 
 export const nombre = ['video', 'v', 'mp4']
 
@@ -57,44 +58,6 @@ function stickerAMp4(buffer) {
       try { if (fs.existsSync(f)) fs.unlinkSync(f) } catch {}
     }
     resolve(result)
-  })
-}
-
-/**
- * Descarga video desde un enlace (YouTube, TikTok, etc.) en MP4 usando yt-dlp.
- */
-function descargarVideoUrl(url) {
-  return new Promise((resolve) => {
-    const id = Date.now() + '_' + Math.random().toString(36).slice(2, 7)
-    const outTemplate = path.join(os.tmpdir(), `ytdl_vid_${id}.%(ext)s`)
-    const finalMp4 = path.join(os.tmpdir(), `ytdl_vid_${id}.mp4`)
-
-    const args = [
-      '--ffmpeg-location', FFMPEG,
-      '-f', 'bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best',
-      '--merge-output-format', 'mp4',
-      '--no-playlist',
-      '-o', outTemplate,
-      url
-    ]
-
-    const ytdl = spawn('yt-dlp', args, { stdio: ['ignore', 'ignore', 'ignore'] })
-
-    ytdl.on('error', () => limpiar(null))
-    ytdl.on('close', (code) => {
-      let result = null
-      try {
-        if (code === 0 && fs.existsSync(finalMp4) && fs.statSync(finalMp4).size > 0) {
-          result = fs.readFileSync(finalMp4)
-        }
-      } catch {}
-      limpiar(result)
-    })
-
-    function limpiar(res) {
-      try { if (fs.existsSync(finalMp4)) fs.unlinkSync(finalMp4) } catch {}
-      resolve(res)
-    }
   })
 }
 

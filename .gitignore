@@ -14,3 +14,8 @@ test/
 
 # Lista local y persistente de usuarios autorizados en grupos
 data/usuarios-permitidos.json
+
+# Archivos temporales / de pruebas locales
+confi_error.txt
+config_error.txt
+sticker/

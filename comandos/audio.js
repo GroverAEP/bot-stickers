@@ -5,6 +5,7 @@ import fs from 'fs'
 import path from 'path'
 import os from 'os'
 import config from '../config.js'
+import { descargarAudioUrl } from '../utils/descargas.js'
 
 export const nombre = ['audio', 'mp3', 'tomp3', 'a']
 
@@ -44,46 +45,6 @@ function extraerAudioMp3(buffer) {
       for (const f of [inp, out]) {
         try { if (fs.existsSync(f)) fs.unlinkSync(f) } catch {}
       }
-      resolve(res)
-    }
-  })
-}
-
-/**
- * Descarga el audio de un enlace (YouTube, TikTok, etc.) en MP3 usando yt-dlp.
- */
-function descargarAudioUrl(url) {
-  return new Promise((resolve) => {
-    const id = Date.now() + '_' + Math.random().toString(36).slice(2, 7)
-    const outTemplate = path.join(os.tmpdir(), `ytdl_audio_${id}.%(ext)s`)
-    const finalMp3 = path.join(os.tmpdir(), `ytdl_audio_${id}.mp3`)
-
-    const args = [
-      '--ffmpeg-location', FFMPEG,
-      '-x',
-      '--audio-format', 'mp3',
-      '--audio-quality', '4',
-      '--max-filesize', '60M',
-      '--no-playlist',
-      '-o', outTemplate,
-      url
-    ]
-
-    const ytdl = spawn('yt-dlp', args, { stdio: ['ignore', 'ignore', 'ignore'] })
-
-    ytdl.on('error', () => limpiar(null))
-    ytdl.on('close', (code) => {
-      let result = null
-      try {
-        if (code === 0 && fs.existsSync(finalMp3) && fs.statSync(finalMp3).size > 0) {
-          result = fs.readFileSync(finalMp3)
-        }
-      } catch {}
-      limpiar(result)
-    })
-
-    function limpiar(res) {
-      try { if (fs.existsSync(finalMp3)) fs.unlinkSync(finalMp3) } catch {}
       resolve(res)
     }
   })
