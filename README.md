@@ -10,8 +10,10 @@ Bot personal multifuncional para WhatsApp basado en [@whiskeysockets/baileys](ht
 ## ✨ Características Principales
 
 - 🎵 **Sound Stickers** — Crea stickers animados de hasta 5 minutos con audio embebido reproducible en WhatsApp.
+- ✂️ **Partir Video en 2 Stickers con Audio** — Divide un video temporalmente (`.mixsplit`) en 2 stickers consecutivos con sus audios sincronizados (Parte 1 y 2).
+- 🖼️ **Partir Video Horizontal [Izq / Der]** — Divide un video horizontalmente (`.mixlr`) en 2 stickers [Izquierda ◀ | ▶ Derecha] con audio, formando el video completo al unirse.
 - 📐 **Relación de aspecto inteligente** — Modo `aspect` (proporción natural), `crop` (1:1) o `full` (con márgenes).
-- 📥 **Descargas multimedia** — Extrae MP3 de videos o descarga audio/video desde enlaces (YouTube, TikTok, Instagram, etc.) vía `yt-dlp`.
+- 🍪 **Descargas con Cookies de Navegador** — Extrae audio/video desde enlaces de YouTube, TikTok, Instagram con `yt-dlp` usando cookies de tu navegador local o `cookies.txt` para evitar bloqueos.
 - 🔇 **Silenciar / Separar** — Elimina el audio de un video (`.mute`) o sepáralo en video mudo + MP3 (`.separar`).
 - ⚡ **Control de velocidad** — Modifica la velocidad de videos entre 1.0x y 3.0x (`.cv`).
 - 🖼️ **Foto + Audio → Video** — Une una imagen con un audio para crear un MP4 (`.vimg`).
@@ -40,6 +42,8 @@ El prefijo por defecto es `.` (configurable en `config.js`).
 | :--- | :--- | :--- |
 | `.s` | `.sticker` | Convierte imagen, video o GIF a sticker. Modos: `aspect`, `crop`, `full`. |
 | `.mix` | `.sa`, `.sticker-audio` | Crea un **Sound Sticker** a partir de un video. Funciona con el video como pie de foto, citando un video o enviando el video y luego `.mix` (sin citar). |
+| `.mixsplit` | `.mix2`, `.partir`, `.splitmix` | Divide un video temporalmente a la mitad en **2 stickers animados con audio** (Parte 1 y Parte 2). |
+| `.mixlr` | `.mixh`, `.partirlr`, `.mitades` | Divide un video horizontalmente en **2 stickers [Izquierda ◀ \| ▶ Derecha] con sonido**, que al unirse forman el video completo. |
 | `.mixlink` | `.mixurl`, `.saurl` | Descarga un video de YouTube/TikTok/Instagram (o usa un video citado) y crea un **Sound Sticker**. |
 | `.mixcolor` | `.mixc`, `.coloraudio` | Crea un Sound Sticker con un ecualizador multicolor que se anima con el audio. |
 
@@ -295,6 +299,7 @@ export default {
   calidadSticker: 40,         // Calidad WebP (0-100, menor = más liviano)
   fpsSticker: 12,             // FPS fijo de stickers animados (1-30)
   modoAspecto: 'aspect',      // 'aspect' | 'crop' | 'full'
+  navegadorCookies: '',       // 'firefox' | 'chrome' | '' (vacío = auto-detectar o usar cookies.txt)
 
   // Módulo de IA de audio/voz (.voz)
   ia: {
@@ -415,6 +420,8 @@ bot-stickers/
 ├── comandos/
 │   ├── sticker.js        # .s — crear stickers
 │   ├── mix.js            # .mix — Sound Stickers (con o sin cita)
+│   ├── mixsplit.js       # .mixsplit — partir video por tiempo en 2 stickers con audio
+│   ├── mixlr.js          # .mixlr — partir video horizontalmente [Izq / Der] con audio
 │   ├── mixlink.js        # .mixlink — Sound Sticker desde enlace/video
 │   ├── mixcolor.js       # .mixcolor — Sound Sticker con ecualizador
 │   ├── audio.js          # .audio — extraer/descargar audio
@@ -444,6 +451,7 @@ bot-stickers/
     ├── sticker-maker.js  # Creador de stickers (node-webpmux + FFmpeg)
     ├── sound-sticker.js  # Protocolo Sound Sticker (campo 26/134)
     ├── sticker-convert.js # Conversión WebP → PNG/MP4
+    ├── logger.js         # Consola visual estética ANSI en tiempo real
     ├── ia-audio.js       # Hugging Face (Whisper/TTS) + Ollama
     ├── descargas.js      # Descarga robusta con yt-dlp (YouTube/TikTok/IG)
     ├── media-message.js  # Citas y contenido multimedia normalizado
