@@ -117,6 +117,14 @@ Los permisos empiezan vacíos: por defecto, solo el propietario puede usar el bo
 
 El permiso queda limitado a **ese grupo**; no da acceso en otros grupos. `delete_user` solo retira el permiso en el grupo actual.
 
+Para quitar el acceso a **todos** los usuarios autorizados de un chat:
+
+```text
+.quitar_todos
+```
+
+(Solo el propietario. Alias: `.clear_users`, `.limpiar_accesos`.)
+
 Para autorizar a una persona en un chat privado, abre el chat con ella y envía tú mismo:
 
 ```text
@@ -137,7 +145,7 @@ Funcionamiento:
 
 1. El bot crea una **encuesta nativa de WhatsApp** con opciones **Sí** y **No**.
 2. Mientras la encuesta siga abierta **no se puede abrir otra** en ese grupo; los intentos se ignoran **sin responder**.
-3. Al alcanzar **15 votos "Sí"**, el bot expulsa inmediatamente al usuario y cierra la votación.
+3. Al alcanzar el número de votos "Sí" configurado (por defecto **15**, o el **50% del grupo** si tiene menos miembros), el bot expulsa inmediatamente al usuario y cierra la votación.
 4. No se puede votar para expulsar al propio bot ni a otro administrador.
 5. Solo funciona en grupos donde el bot tenga permisos de administrador.
 
@@ -152,6 +160,7 @@ Los valores se guardan por grupo en `data/ajustes.json` (en un chat privado conf
 .ajustes                # Ver ajustes actuales
 .ajustes votos 20       # Votos "Sí" necesarios (1-100)
 .ajustes minutos 30     # Cierre automático en minutos (0 = sin límite)
+.ajustes minutos 15s    # O en segundos (mínimo 15)
 .ajustes avisos si      # Anunciar progreso de la votación
 .ajustes reset          # Restablecer valores por defecto
 ```
@@ -425,6 +434,7 @@ bot-stickers/
 │   ├── ppt.js            # .ppt — piedra, papel o tijera
 │   ├── kick.js           # .kick — encuesta para expulsar del grupo
 │   ├── ajustes.js        # .ajustes — configuración de .kick
+│   ├── quitar-todos.js   # .quitar_todos — quita todos los accesos
 │   ├── voz.js            # .voz — transcripción y procesamiento con IA
 │   ├── decir.js          # .decir — generación de voz (TTS)
 │   ├── vld.js            # .vld — voces de personajes (Miku, Teto)

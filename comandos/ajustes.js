@@ -131,17 +131,38 @@ export async function ejecutar(sock, msg) {
     }, { quoted: msg })
   }
 
-  if (['minutos', 'tiempo', 'duracion', 'duración'].includes(sub)) {
-    const numero = /^\d+$/.test(valor) ? Number(valor) : NaN
-    if (!Number.isInteger(numero) || numero < 0 || numero > 1440) {
+  if (['minutos', 'tiempo', 'duracion', 'duración', 'segundos'].includes(sub)) {
+    const match = valor.match(/^(\d+(?:\.\d+)?)(s|m|min)?$/i)
+    if (!match) {
       return sock.sendMessage(jid, {
-        text: `❌ Indica un número entero entre *0* y *1440* minutos.\n` +
-          `Ejemplo: *${p}ajustes minutos 30* (0 = sin límite)`
+        text: `❌ Formato inválido. Usa minutos o segundos.\n` +
+          `Ejemplos: *${p}ajustes minutos 30*, *${p}ajustes minutos 15s*, *${p}ajustes minutos 0* (sin límite)`
+      }, { quoted: msg })
+    }
+
+    let numero = Number(match[1])
+    const unidad = (match[2] || 'm').toLowerCase()
+    if (unidad === 's') numero = numero / 60
+
+    if (!Number.isFinite(numero) || numero < 0 || numero > 1440) {
+      return sock.sendMessage(jid, {
+        text: `❌ El tiempo debe estar entre *0* y *1440 minutos* (o *15* y *86400* segundos).\n` +
+          `Ejemplo: *${p}ajustes minutos 15s* (mínimo 15 segundos)`
+      }, { quoted: msg })
+    }
+
+    if (numero > 0 && numero < 0.25) {
+      return sock.sendMessage(jid, {
+        text: `❌ El mínimo es *15 segundos* (0.25 minutos).\n` +
+          `Ejemplo: *${p}ajustes minutos 15s*`
       }, { quoted: msg })
     }
 
     const ajustes = guardarAjustes(jid, { minutos: numero }, opciones)
-    const texto = ajustes.minutos === 0 ? 'sin límite' : `${ajustes.minutos} min`
+    const segundos = Math.round(ajustes.minutos * 60)
+    const texto = ajustes.minutos === 0
+      ? 'sin límite'
+      : (segundos < 60 ? `${segundos} s` : `${ajustes.minutos} min`)
     return sock.sendMessage(jid, {
       text: `✅ Cierre automático: *${texto}* (${alcance}).`
     }, { quoted: msg })

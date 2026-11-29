@@ -1,58 +1,98 @@
-import { downloadMediaMessage } from '@whiskeysockets/baileys'
-import config from '../config.js'
-import { objetivoMedia, obtenerMedia } from '../utils/media-message.js'
+import {
+  normalizeMessageContent,
+  downloadMediaMessage
+} from '@whiskeysockets/baileys'
+import { logViewOnce } from '../utils/logger.js'
 
 export const nombre = ['showme', 'veruna', 'veronce', 'viewonce']
 
+// ---------- Caché de mensajes ver una vez ----------
+const cacheVO = new Map() // id del mensaje -> datos
+const TTL = 60 * 60 * 1000 // 1 hora
+const noopLogger = { info() {}, error() {}, warn() {}, debug() {}, trace() {}, child() { return noopLogger } }
+
+/**
+ * Se llama desde index.js por CADA mensaje que entra, antes de procesar comandos.
+ */
+export async function guardarViewOnce(sock, msg) {
+  try {
+    if (!msg?.message) return
+
+
+      // 👇 PEGA AQUÍ el bloque de depuración
+    const verInfo = (obj) => JSON.stringify(obj, (k, v) => {
+      if (v?.type === 'Buffer' || v instanceof Uint8Array) return `[bytes:${v.length ?? v.data?.length}]`
+      if (typeof v === 'string' && v.length > 120) return v.slice(0, 120) + '…'
+      return v
+    }, 2)
+
+    const tipos = Object.keys(msg.message)
+    if (tipos.some(t => /viewOnce/i.test(t)) || JSON.stringify(msg.message).includes('"viewOnce":true')) {
+      console.log('🔎 LLEGÓ UN VER UNA VEZ')
+      console.log('key:', verInfo(msg.key))
+      console.log('message:', verInfo(msg.message))
+    }
+
+
+
+
+    const raw = msg.message
+    const esVO = Boolean(
+      raw.viewOnceMessage ||
+      raw.viewOnceMessageV2 ||
+      raw.viewOnceMessageV2Extension ||
+      raw.ephemeralMessage?.message?.viewOnceMessage ||
+      raw.ephemeralMessage?.message?.viewOnceMessageV2 ||
+      raw.ephemeralMessage?.message?.viewOnceMessageV2Extension
+    )
+
+    //console.log(raw)
+    //console.log(esVO)
+
+    const c = normalizeMessageContent(raw)
+    const media = c?.imageMessage || c?.videoMessage || c?.audioMessage
+    if (!esVO && !media?.viewOnce) return
+
+    const kind = c?.imageMessage ? 'image' : c?.videoMessage ? 'video' : 'audio'
+    const buffer = await downloadMediaMessage(msg, 'buffer', {}, {
+      reuploadRequest: m => sock.updateMediaMessage(m),
+      logger: noopLogger
+    })
+    if (!buffer?.length) return
+
+    const senderJid = msg.key.participantAlt || msg.key.remoteJidAlt || msg.key.participant || msg.key.remoteJid || ''
+    cacheVO.set(id, {
+      buffer,
+      kind,
+      caption: (media?.caption || '').trim(),
+      mimetype: media?.mimetype,
+      ptt: Boolean(media?.ptt),
+      sender: senderJid,
+      timestamp: Number(msg.messageTimestamp) || Math.floor(Date.now() / 1000)
+    })
+    setTimeout(() => cacheVO.delete(id), TTL)
+    logViewOnce({ id, tipo: kind, autor: senderJid.split('@')[0].split(':')[0] })
+  } catch (e) {
+    console.error('No se pudo guardar el ver una vez:', e.message)
+  }
+}
+
+// ---------- Comando .showme ----------
 export async function ejecutar(sock, msg) {
   const jid = msg.key.remoteJid
-  const { target } = objetivoMedia(msg)
+  const msgContent = normalizeMessageContent(msg.message)
+  const contextInfo = msgContent?.extendedTextMessage?.contextInfo
+    || msgContent?.imageMessage?.contextInfo
+    || msgContent?.videoMessage?.contextInfo
+    
 
-  // Si se responde a un mensaje "ver una vez", el medio viaja en el citado;
-  // si no, se intenta leer el propio mensaje (por si es el medio directo).
-  const contenido = obtenerMedia(target.message) || obtenerMedia(msg.message)
+    
+    console.log('vi:', contextInfo)
 
-  if (!contenido) {
-    return sock.sendMessage(jid, {
-      text: `Responde a una imagen, video o audio de una sola visualización con *${config.prefijo}showme*.`
-    }, { quoted: msg })
-  }
+    console.log('🔎 stanzaId:', contextInfo?.stanzaId)
+    console.log('🔎 quotedMessage:', JSON.stringify(contextInfo?.quotedMessage, (k, v) =>
+      (v?.type === 'Buffer' ? `[bytes:${v.data?.length}]` : v), 2))
+    console.log('🔎 en caché:', cacheVO.has(contextInfo?.stanzaId), 'ids:', [...cacheVO.keys()])
 
-  try {
-    // La URL de los mensajes "ver una vez" expira rápido. Baileys pide al
-    // dispositivo que re-suba el medio ante un 404/410 y vuelve a descargarlo.
-    const contextoDescarga = typeof sock.updateMediaMessage === 'function'
-      ? {
-          reuploadRequest: mensaje => sock.updateMediaMessage(mensaje),
-          logger: { info: () => {} }
-        }
-      : undefined
-    const buffer = await downloadMediaMessage(target, 'buffer', {}, contextoDescarga)
-    if (!buffer?.length) throw new Error('No se pudo descargar el medio')
 
-    const mimetype = contenido.media.mimetype || ''
-
-    if (contenido.tipo === 'image') {
-      return sock.sendMessage(jid, {
-        image: buffer,
-        mimetype: mimetype || 'image/jpeg'
-      }, { quoted: msg })
-    }
-    if (contenido.tipo === 'video') {
-      return sock.sendMessage(jid, {
-        video: buffer,
-        mimetype: mimetype || 'video/mp4'
-      }, { quoted: msg })
-    }
-    return sock.sendMessage(jid, {
-      audio: buffer,
-      mimetype: mimetype || 'audio/ogg; codecs=opus',
-      ptt: !!contenido.media.ptt
-    }, { quoted: msg })
-  } catch (err) {
-    console.error('Error en comando showme:', err)
-    return sock.sendMessage(jid, {
-      text: '❌ No pude recuperar ese contenido. Debe estar disponible en la conversación.'
-    }, { quoted: msg })
-  }
 }

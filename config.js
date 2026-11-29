@@ -44,6 +44,11 @@ export default {
   // 'full'   = centra en cuadro 512x512 con márgenes transparentes
   modoAspecto: 'aspect',
 
+  // Navegador para extraer cookies en descargas con yt-dlp (.video, .audio, .mixlink).
+  // Opciones: 'firefox', 'chrome', 'chromium', 'brave', 'edge' o '' (vacío para auto-detectar).
+  // También puedes colocar un archivo 'cookies.txt' en la carpeta raíz del bot.
+  navegadorCookies: '',
+
   // ── Módulo nuevo: IA de audio/voz (.voz) ──────────────────────────
   // Hugging Face (Transformers.js) transcribe localmente con un modelo
   // Whisper cuantizado ONNX. Ollama procesa el texto con un modelo GGUF.

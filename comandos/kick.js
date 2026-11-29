@@ -68,7 +68,10 @@ export async function ejecutar(sock, msg) {
 
   const ajustes = obtenerAjustes(jid)
   let umbral = ajustes.votos
-  const duracion = ajustes.minutos === 0 ? 'sin límite' : `${ajustes.minutos} min`
+  const duracionSeg = Math.round(ajustes.minutos * 60)
+  const duracion = ajustes.minutos === 0
+    ? 'sin límite'
+    : (duracionSeg < 60 ? `${duracionSeg} s` : `${ajustes.minutos} min`)
 
   let meta
   try {

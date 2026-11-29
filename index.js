@@ -12,6 +12,8 @@ import { createInterface } from 'node:readline/promises'
 import config from './config.js'
 import * as sticker from './comandos/sticker.js'
 import * as mix from './comandos/mix.js'
+import * as mixsplit from './comandos/mixsplit.js'
+import * as mixlr from './comandos/mixlr.js'
 import * as mixlink from './comandos/mixlink.js'
 import * as mixcolor from './comandos/mixcolor.js'
 import * as help from './comandos/help.js'
@@ -30,6 +32,7 @@ import * as toimg from './comandos/toimg.js'
 import * as tovideo from './comandos/tovideo.js'
 import * as vld from './comandos/vld.js'
 import * as showme from './comandos/showme.js'
+import { guardarViewOnce } from './comandos/showme.js'
 import * as traducir from './comandos/traducir.js'
 import * as dado from './comandos/dado.js'
 import * as moneda from './comandos/moneda.js'
@@ -43,14 +46,30 @@ import { MARCA_BOT } from './utils/branding.js'
 import { permitirComando, usuarioPermitidoEnChat } from './utils/acceso.js'
 import { registrarMedia } from './utils/ultimo-media.js'
 import { procesarVotoEncuesta } from './utils/encuestas.js'
+import {
+  logBanner,
+  logConectado,
+  logDesconectado,
+  logComando,
+  logMensajeDebug,
+  logError
+} from './utils/logger.js'
 
 // Habilita el soporte de stickers con audio (envío y recepción).
 instalarParcheStickerConAudio()
 
 const comandos = new Map()
-for (const cmd of [sticker, mix, mixlink, mixcolor, help, audio, video, mute, separar, cv, vimg, vaudio, adub, vs, voz, decir, toimg, tovideo, vld, showme, traducir, dado, moneda, ppt, kick, ajustes, quitarTodos, accesoGrupo]) {
+for (const cmd of [sticker, mix, mixsplit, mixlr, mixlink, mixcolor, help, audio, video, mute, separar, cv, vimg, vaudio, adub, vs, voz, decir, toimg, tovideo, vld, showme, traducir, dado, moneda, ppt, kick, ajustes, quitarTodos, accesoGrupo]) {
   for (const n of cmd.nombre) comandos.set(n, cmd)
 }
+
+// Presentación estética inicial en consola
+logBanner({
+  marca: MARCA_BOT,
+  prefijo: config.prefijo,
+  comandosCount: new Set(comandos.values()).size,
+  soloMiChat: config.soloMiChat
+})
 
 const soloNumero = (jid = '') => jid.split('@')[0].split(':')[0]
 const procesados = new Set()
@@ -152,27 +171,24 @@ async function iniciar() {
 
   sock.ev.on('connection.update', ({ connection, lastDisconnect, qr }) => {
     if (qr && metodoConexion.tipo === 'qr') {
-      console.log('\nEscanea este QR en WhatsApp > Dispositivos vinculados:\n')
+      console.log('\nEscanea este código QR en WhatsApp > Dispositivos vinculados:\n')
       qrcode.generate(qr, { small: true })
     }
     if (connection === 'open') {
       reconectando = false
-      console.log(`✅ ${MARCA_BOT} Bot conectado como`, soloNumero(sock.user?.id))
-      console.log(config.soloMiChat
-        ? '👤 Modo personal: escribe .s en tu chat "Tú" (mensajes a ti mismo).'
-        : '🌐 Responde en todos los chats.')
+      logConectado(soloNumero(sock.user?.id), config.soloMiChat)
     }
     if (connection === 'close') {
       const code = lastDisconnect?.error?.output?.statusCode
       const motivo = lastDisconnect?.error?.message || 'sin detalle'
       if (code === DisconnectReason.loggedOut) {
-        console.log('Sesión cerrada. Ejecuta: npm run reset  y luego  npm start')
+        logError('Sesión cerrada', 'Ejecuta: npm run reset y luego npm start')
         process.exit(0)
       }
       if (reconectando) return
       reconectando = true
-      console.log(`Conexión cerrada (código: ${code ?? 'desconocido'}; motivo: ${motivo}). Reconectando...`)
-      setTimeout(() => iniciar().catch(console.error), 2000)
+      logDesconectado(code, motivo)
+      setTimeout(() => iniciar().catch(err => logError('Reconexión', err)), 2000)
     }
   })
 
@@ -181,6 +197,12 @@ async function iniciar() {
     for (const msg of messages) {
       if (!msg?.message || !msg.key?.remoteJid) continue
       if (msg.key.remoteJid === 'status@broadcast') continue
+
+      // Guarda los mensajes de "ver una vez" en caché al instante antes de que expiren
+      guardarViewOnce(sock, msg).catch(err => {
+        if (config.debug) logError('Guardar View-Once', err)
+      })
+
       msg.message = normalizeMessageContent(msg.message) || msg.message
 
       // Ignora mensajes viejos (historial) y repetidos
@@ -201,16 +223,27 @@ async function iniciar() {
         msg.message.extendedTextMessage?.text ||
         msg.message.imageMessage?.caption ||
         msg.message.videoMessage?.caption || ''
+
+      const esPropio = esMiChat(sock, msg)
+      const esGrupo = msg.key.remoteJid.endsWith('@g.us')
+      const esPrivado = msg.key.remoteJid.endsWith('@s.whatsapp.net')
+        || msg.key.remoteJid.endsWith('@lid')
+      const esPropietario = esPropietarioDelBot(msg)
+      const remitente = msg.key.participantAlt || msg.key.participant || msg.key.remoteJid
+
       if (config.debug) {
-        console.log(`📩 chat=${msg.key.remoteJid} fromMe=${!!msg.key.fromMe} tipo=${Object.keys(msg.message)[0]} texto="${textoDebug.slice(0, 40)}" miChat=${esMiChat(sock, msg)}`)
+        const tipoMsg = Object.keys(msg.message || {})[0] || 'desconocido'
+        logMensajeDebug({
+          chat: msg.key.remoteJid,
+          tipo: tipoMsg,
+          autor: soloNumero(remitente),
+          texto: textoDebug,
+          miChat: esPropio,
+          esGrupo
+        })
       }
 
       // Control de acceso.
-      // - `soloMiChat`: solo tu chat personal ("Tú").
-      // - `permitirPropietarioEnOtrosChats`: el propietario puede usar
-      //   cualquier comando en otros chats privados.
-      // - `permitirPropietarioEnGrupos`: el propietario puede usar comandos
-      //   en grupos; ningún otro miembro puede hacerlo.
       const texto =
         msg.message.conversation ||
         msg.message.extendedTextMessage?.text ||
@@ -225,13 +258,6 @@ async function iniciar() {
         : ''
       const cmd = empiezaComando ? comandos.get(nombreCmd) : null
 
-      const esPropio = esMiChat(sock, msg)
-      const esGrupo = msg.key.remoteJid.endsWith('@g.us')
-      const esPrivado = msg.key.remoteJid.endsWith('@s.whatsapp.net')
-        || msg.key.remoteJid.endsWith('@lid')
-      const esPropietario = esPropietarioDelBot(msg)
-      const remitente = msg.key.participant || msg.key.remoteJid
-
       const permitido = permitirComando({
         soloMiChat: config.soloMiChat,
         permitirPropietarioEnOtrosChats: config.permitirPropietarioEnOtrosChats,
@@ -245,7 +271,31 @@ async function iniciar() {
       if (!permitido) continue
 
       if (!cmd) continue
-      await cmd.ejecutar(sock, msg).catch(console.error)
+
+      const tInicio = Date.now()
+      const autorNumero = soloNumero(remitente)
+
+      try {
+        await cmd.ejecutar(sock, msg)
+        const duracion = Date.now() - tInicio
+        logComando({
+          cmd: nombreCmd,
+          autor: autorNumero,
+          chat: msg.key.remoteJid,
+          esGrupo,
+          tiempoMs: duracion
+        })
+      } catch (errCmd) {
+        const duracion = Date.now() - tInicio
+        logComando({
+          cmd: nombreCmd,
+          autor: autorNumero,
+          chat: msg.key.remoteJid,
+          esGrupo,
+          tiempoMs: duracion,
+          error: errCmd
+        })
+      }
     }
   })
 }

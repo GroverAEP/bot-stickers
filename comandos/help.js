@@ -29,6 +29,14 @@ export async function ejecutar(sock, msg) {
 ┃   Crea un sticker animado *con sonido* (Sound Sticker).
 ┃   _Uso: ${p}mix (aspecto natural) o ${p}mix crop (recorte 1:1)._
 ┃
+┃ • *${p}mixsplit* ó *${p}mix2* ó *${p}partir*
+┃   Parte un video a la mitad en 2 stickers animados con sonido (Parte 1 y 2).
+┃   _Uso: Responde a un video con ${p}mixsplit (o ${p}mixsplit crop)._
+┃
+┃ • *${p}mixlr* ó *${p}mixh* ó *${p}partirlr*
+┃   Parte un video horizontalmente en 2 stickers [Izquierda ◀ | ▶ Derecha] con sonido.
+┃   _Uso: Responde a un video con ${p}mixlr. Al juntarse forman el video original._
+┃
 ┃ • *${p}mixcolor* ó *${p}mixc*
 ┃   Crea un Sound Sticker con ecualizador multicolor sincronizado al audio.
 ┃   _Uso: Responde a un video con audio usando ${p}mixcolor._
@@ -146,7 +154,7 @@ export async function ejecutar(sock, msg) {
 ┃   Configura las encuestas de expulsión de este grupo.
 ┃   _En privado configura los valores globales._
 ┃   • ${p}ajustes votos <1-100>
-┃   • ${p}ajustes minutos <0-1440>  (0 = sin límite)
+┃   • ${p}ajustes minutos <0-1440m|15-86400s>  (0 = sin límite)
 ┃   • ${p}ajustes avisos <si|no>
 ┃   • ${p}ajustes reset
 ┃
