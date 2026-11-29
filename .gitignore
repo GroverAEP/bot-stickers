@@ -18,6 +18,8 @@ data/usuarios-permitidos.json
 data/ajustes.json
 # Contador oculto de expulsiones por usuario
 data/kick-contador.json
+# Voces de Fish Audio por chat
+data/fish-voz.json
 
 # Archivos temporales / de pruebas locales
 confi_error.txt

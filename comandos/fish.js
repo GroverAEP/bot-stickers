@@ -1,0 +1,90 @@
+import config from '../config.js'
+import {
+  cargarConfig, sintetizar, buscarVoces, obtenerModelo,
+  aOggOpus, vozDelChat, guardarVozDelChat
+} from '../utils/fishaudio.js'
+
+export const nombre = ['fish', 'fishaudio', 'fa']
+
+const AYUDA = `🐟 *Fish Audio*
+• .fish <texto> — genera una nota de voz
+• .fish buscar <nombre> — busca voces
+• .fish voz <id> — fija la voz de este chat
+• .fish voz reset — vuelve a la voz por defecto`
+
+function textoDe(msg) {
+  return msg.message?.conversation
+    || msg.message?.extendedTextMessage?.text
+    || msg.message?.imageMessage?.caption
+    || msg.message?.videoMessage?.caption
+    || msg.message?.documentMessage?.caption
+    || ''
+}
+
+function textoCitado(msg) {
+  const m = msg.message ?? {}
+  const ctx = (m.extendedTextMessage ?? m.imageMessage ?? m.videoMessage)?.contextInfo
+  const q = ctx?.quotedMessage
+  return q?.conversation ?? q?.extendedTextMessage?.text ??
+         q?.imageMessage?.caption ?? q?.videoMessage?.caption ?? ''
+}
+
+export async function ejecutar(sock, msg) {
+  const chatId = msg.key.remoteJid
+  const texto = textoDe(msg).trim()
+  const sinPrefijo = texto.startsWith(config.prefijo) ? texto.slice(config.prefijo.length).trim() : texto
+  const partes = sinPrefijo.split(/\s+/).filter(Boolean).slice(1)
+  const responder = (t) => sock.sendMessage(chatId, { text: t }, { quoted: msg })
+
+  const cfg = await cargarConfig()
+
+  try {
+    const sub = (partes[0] ?? '').toLowerCase()
+
+    if (sub === 'buscar') {
+      const consulta = partes.slice(1).join(' ')
+      const voces = await buscarVoces(consulta, { cfg })
+      if (!voces.length) return responder('No encontré voces con ese nombre.')
+      const lista = voces.map((v, i) =>
+        `${i + 1}. *${v.titulo}*${v.idiomas.length ? ` (${v.idiomas.join(', ')})` : ''}\n   ${v.id}`
+      ).join('\n')
+      return responder(`🎙️ Voces${consulta ? ` para "${consulta}"` : ' populares'}:\n\n${lista}\n\nUsa: .fish voz <id>`)
+    }
+
+    if (sub === 'voz') {
+      const id = partes[1]
+      if (!id) {
+        const actual = (await vozDelChat(chatId)) ?? cfg.voz
+        return responder(actual ? `Voz actual: ${actual}` : 'Usando la voz por defecto de Fish Audio.')
+      }
+      if (id === 'reset') {
+        await guardarVozDelChat(chatId, null)
+        return responder('✅ Voz restablecida a la por defecto.')
+      }
+      const modelo = await obtenerModelo(id, cfg)
+      if (!modelo) return responder('❌ No existe una voz con ese ID.')
+      await guardarVozDelChat(chatId, id)
+      return responder(`✅ Voz fijada: *${modelo.titulo}*`)
+    }
+
+    const textoFinal = (partes.join(' ').trim() || textoCitado(msg)).trim()
+    if (!textoFinal) return responder(AYUDA)
+    if (textoFinal.length > cfg.maxCaracteres) {
+      return responder(`❌ Texto muy largo (${textoFinal.length}/${cfg.maxCaracteres} caracteres).`)
+    }
+
+    await sock.sendPresenceUpdate?.('recording', chatId).catch(() => {})
+    const voz = (await vozDelChat(chatId)) ?? cfg.voz
+    const mp3 = await sintetizar(textoFinal, { voz, cfg })
+
+    try {
+      const ogg = await aOggOpus(mp3)
+      await sock.sendMessage(chatId,
+        { audio: ogg, mimetype: 'audio/ogg; codecs=opus', ptt: cfg.ptt }, { quoted: msg })
+    } catch {
+      await sock.sendMessage(chatId, { audio: mp3, mimetype: 'audio/mpeg', ptt: false }, { quoted: msg })
+    }
+  } catch (e) {
+    await responder(`❌ ${e.message}`)
+  }
+}

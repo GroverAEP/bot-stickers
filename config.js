@@ -88,6 +88,18 @@ export default {
     },
     // Carpeta de caché de los modelos de Hugging Face.
     // Vacío = ~/.cache/bot-stickers/transformers
-    cacheDir: ''
+    cacheDir: '',
+    // Fish Audio: genera notas de voz con modelos de la Voice Library.
+    // La API key se lee de FISH_API_KEY si está vacía.
+    fish: {
+      apiKey: '',
+      modelo: 's2.1-pro',       // s2.1-pro | s2.1-pro-free | s2-pro | drama-3
+      voz: '',                   // reference_id por defecto
+      idioma: '',                // '' = auto. Ej: 'es-MX'
+      latency: 'balanced',       // 'balanced' (rápido) | 'normal' (más estable)
+      velocidad: 1,              // 0.5 – 2.0
+      maxCaracteres: 1000,
+      ptt: true                  // true = nota de voz
+    }
   }
 }

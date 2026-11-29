@@ -39,6 +39,7 @@ import * as moneda from './comandos/moneda.js'
 import * as ppt from './comandos/ppt.js'
 import * as kick from './comandos/kick.js'
 import * as ajustes from './comandos/ajustes.js'
+import * as fish from './comandos/fish.js'
 import * as quitarTodos from './comandos/quitar-todos.js'
 import * as accesoGrupo from './comandos/acceso-grupo.js'
 import { instalarParcheStickerConAudio } from './utils/sound-sticker.js'
@@ -59,7 +60,7 @@ import {
 instalarParcheStickerConAudio()
 
 const comandos = new Map()
-for (const cmd of [sticker, mix, mixsplit, mixlr, mixlink, mixcolor, help, audio, video, mute, separar, cv, vimg, vaudio, adub, vs, voz, decir, toimg, tovideo, vld, showme, traducir, dado, moneda, ppt, kick, ajustes, quitarTodos, accesoGrupo]) {
+for (const cmd of [sticker, mix, mixsplit, mixlr, mixlink, mixcolor, help, audio, video, mute, separar, cv, vimg, vaudio, adub, vs, voz, decir, toimg, tovideo, vld, showme, traducir, dado, moneda, ppt, kick, ajustes, quitarTodos, fish, accesoGrupo]) {
   for (const n of cmd.nombre) comandos.set(n, cmd)
 }
 

@@ -117,6 +117,10 @@ export async function ejecutar(sock, msg) {
 ┃   Genera una nota de voz con un perfil de personaje (Miku, Teto).
 ┃   _Uso: ${p}vld miku Hola, soy Miku._
 ┃
+┃ • *${p}fish* ó *${p}fa*
+┃   Genera una nota de voz con Fish Audio (Voice Library).
+┃   _Uso: ${p}fish <texto>, ${p}fish buscar <nombre>, ${p}fish voz <id>._
+┃
 ┃ • *${p}traducir* ó *${p}tr*
 ┃   Traduce texto entre español e inglés automáticamente.
 ┃   _Uso: ${p}tr <texto>, ${p}tr en <texto> (a inglés) o ${p}tr es <texto> (a español)._
