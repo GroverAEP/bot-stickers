@@ -17,6 +17,12 @@ export default {
   // Opcional: número usado solo si npm start se ejecuta sin terminal interactiva.
   // En Termux, el bot preguntará el método de vinculación al iniciar.
   numeroParaCodigo: '',
+  // Número del propietario (opcional), con código de país y sin "+".
+  // Sirve para reconocer al dueño cuando el bot corre con OTRA cuenta de
+  // WhatsApp (por ejemplo, en un servidor). Ej: '51999999999'.
+  // Vacío = solo se reconoce al dueño por los mensajes enviados desde el
+  // propio dispositivo del bot (fromMe).
+  propietario: '',
   // Muestra en consola cada mensaje recibido (útil para diagnosticar). Ponlo en false cuando todo funcione.
   debug: true,
   // Enviar el audio del video después del sticker (solo comando .s)

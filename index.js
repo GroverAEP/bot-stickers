@@ -34,17 +34,21 @@ import * as traducir from './comandos/traducir.js'
 import * as dado from './comandos/dado.js'
 import * as moneda from './comandos/moneda.js'
 import * as ppt from './comandos/ppt.js'
+import * as kick from './comandos/kick.js'
+import * as ajustes from './comandos/ajustes.js'
+import * as quitarTodos from './comandos/quitar-todos.js'
 import * as accesoGrupo from './comandos/acceso-grupo.js'
 import { instalarParcheStickerConAudio } from './utils/sound-sticker.js'
 import { MARCA_BOT } from './utils/branding.js'
 import { permitirComando, usuarioPermitidoEnChat } from './utils/acceso.js'
 import { registrarMedia } from './utils/ultimo-media.js'
+import { procesarVotoEncuesta } from './utils/encuestas.js'
 
 // Habilita el soporte de stickers con audio (envío y recepción).
 instalarParcheStickerConAudio()
 
 const comandos = new Map()
-for (const cmd of [sticker, mix, mixlink, mixcolor, help, audio, video, mute, separar, cv, vimg, vaudio, adub, vs, voz, decir, toimg, tovideo, vld, showme, traducir, dado, moneda, ppt, accesoGrupo]) {
+for (const cmd of [sticker, mix, mixlink, mixcolor, help, audio, video, mute, separar, cv, vimg, vaudio, adub, vs, voz, decir, toimg, tovideo, vld, showme, traducir, dado, moneda, ppt, kick, ajustes, quitarTodos, accesoGrupo]) {
   for (const n of cmd.nombre) comandos.set(n, cmd)
 }
 
@@ -57,6 +61,16 @@ let metodoConexion = null
 function normalizarNumero(numero = '') {
   const limpio = numero.replace(/\D/g, '')
   return /^\d{8,15}$/.test(limpio) ? limpio : null
+}
+
+// Reconoce al propietario por mensajes propios (fromMe) o por el número
+// configurado en `config.propietario` (útil cuando el bot usa otra cuenta).
+function esPropietarioDelBot(msg = {}) {
+  if (msg.key?.fromMe) return true
+  const propio = normalizarNumero(config.propietario)
+  if (!propio) return false
+  const remitente = msg.key?.participant || msg.key?.remoteJid || ''
+  return soloNumero(remitente) === propio
 }
 
 async function elegirMetodoConexion(estaRegistrado) {
@@ -179,6 +193,9 @@ async function iniciar() {
       // Recuerda el último video/imagen del chat para comandos sin cita.
       registrarMedia(msg)
 
+      // Procesa votos de encuestas de expulsión (no dependen del control de acceso).
+      if (await procesarVotoEncuesta(sock, msg).catch(() => false)) continue
+
       const textoDebug =
         msg.message.conversation ||
         msg.message.extendedTextMessage?.text ||
@@ -212,7 +229,7 @@ async function iniciar() {
       const esGrupo = msg.key.remoteJid.endsWith('@g.us')
       const esPrivado = msg.key.remoteJid.endsWith('@s.whatsapp.net')
         || msg.key.remoteJid.endsWith('@lid')
-      const esPropietario = !!msg.key.fromMe
+      const esPropietario = esPropietarioDelBot(msg)
       const remitente = msg.key.participant || msg.key.remoteJid
 
       const permitido = permitirComando({

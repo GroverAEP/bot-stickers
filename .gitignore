@@ -14,6 +14,10 @@ test/
 
 # Lista local y persistente de usuarios autorizados en grupos
 data/usuarios-permitidos.json
+# Ajustes locales de .kick por grupo
+data/ajustes.json
+# Contador oculto de expulsiones por usuario
+data/kick-contador.json
 
 # Archivos temporales / de pruebas locales
 confi_error.txt

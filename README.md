@@ -24,6 +24,7 @@ Bot personal multifuncional para WhatsApp basado en [@whiskeysockets/baileys](ht
 - 🎵 **Sound Sticker desde enlace** — Descarga un video de YouTube/TikTok/Instagram y lo convierte en sticker con audio (`.mixlink`).
 - 🌐 **Traducción ES ↔ EN** — Traduce texto entre español e inglés, con dirección automática o forzada (`.traducir`).
 - 🎮 **Juegos** — Dados, moneda y piedra-papel-tijera (`.dado`, `.moneda`, `.ppt`).
+- 🗳️ **Administración de grupos** — Encuestas de expulsión con `.kick` (15 votos "Sí" y una sola encuesta abierta por grupo).
 - 🗄️ **Base de datos de usuarios y planes** — Esquema de grafo en Supabase para usuarios, roles, áreas, comandos y planes (ver [`supabase/`](supabase/)).
 - 📲 **Compatible con Termux** — El núcleo de stickers usa solo FFmpeg + Node.js; la transcripción con IA es un módulo opcional.
 
@@ -58,6 +59,7 @@ El prefijo por defecto es `.` (configurable en `config.js`).
 | `.toimg` | `.toimage`, `.stickerimg` | Convierte un sticker WebP a imagen PNG (primer fotograma si es animado). |
 | `.tovideo` | `.tomp4`, `.tovid` | Convierte un sticker WebP a video MP4; incluye el audio si es Sound Sticker. |
 | `.showme` | `.veruna`, `.veronce`, `.viewonce` | Recupera una imagen, video o audio de una sola visualización citado. |
+| `.kick @usuario` | `.expulsar`, `.ban` | Abre una encuesta (Sí/No) para expulsar a un miembro. Requiere que el bot sea administrador; con 15 votos "Sí" se expulsa. |
 
 ### 👁️ Uso de `.showme` y stickers desde citas
 
@@ -122,6 +124,44 @@ Para autorizar a una persona en un chat privado, abre el chat con ella y envía 
 ```
 
 Para retirarle ese acceso en ese chat privado usa `.delete_user`. La lista se guarda localmente en `data/usuarios-permitidos.json`; no se sube al repositorio.
+
+### 🗳️ Expulsión por votación (`.kick`)
+
+Cuando el bot es **administrador** del grupo, puede iniciar una votación para expulsar a un miembro:
+
+```text
+.kick @usuario
+```
+
+Funcionamiento:
+
+1. El bot crea una **encuesta nativa de WhatsApp** con opciones **Sí** y **No**.
+2. Mientras la encuesta siga abierta **no se puede abrir otra** en ese grupo; los intentos se ignoran **sin responder**.
+3. Al alcanzar **15 votos "Sí"**, el bot expulsa inmediatamente al usuario y cierra la votación.
+4. No se puede votar para expulsar al propio bot ni a otro administrador.
+5. Solo funciona en grupos donde el bot tenga permisos de administrador.
+
+> [!NOTE]
+> El límite actual es de **15 votos "Sí"** (configurable con `.ajustes` o en `utils/encuestas.js` mediante `UMBRAL_SI`). El estado de las encuestas vive en memoria, por lo que se reinicia al reiniciar el bot.
+
+### ⚙️ Ajustes de `.kick` (`.ajustes`)
+
+Los valores se guardan por grupo en `data/ajustes.json` (en un chat privado configuran los valores globales):
+
+```text
+.ajustes                # Ver ajustes actuales
+.ajustes votos 20       # Votos "Sí" necesarios (1-100)
+.ajustes minutos 30     # Cierre automático en minutos (0 = sin límite)
+.ajustes avisos si      # Anunciar progreso de la votación
+.ajustes reset          # Restablecer valores por defecto
+```
+
+- `minutos` cierra la encuesta automáticamente si no se alcanza el umbral.
+- `avisos` anuncia el progreso cada 5 votos y cuando falta 1 voto.
+- Solo el propietario o un administrador del grupo puede cambiar los ajustes.
+
+> [!IMPORTANT]
+> El **propietario** puede usar `.kick` en cualquier grupo (según `permitirPropietarioEnGrupos`). Si el bot corre con una cuenta distinta a la del dueño, configura `propietario` en `config.js` con su número para que sea reconocido. En todos los casos, el bot **debe ser administrador** del grupo para poder expulsar.
 
 ### ℹ️ Información
 
@@ -237,6 +277,7 @@ export default {
   permitirPropietarioEnOtrosChats: true, // el dueño puede usar comandos en privados
   permitirPropietarioEnGrupos: true,     // el dueño puede usar comandos en grupos (nadie más)
   numeroParaCodigo: '',       // Número para vincular por código (ej: '51999999999')
+  propietario: '',            // Número del dueño si el bot usa otra cuenta (ej: '51999999999')
   debug: false,               // Logs detallados en consola
   enviarAudio: true,          // Enviar audio del video después del sticker (.s)
   maxSegundos: 300,           // Duración máxima de video (segundos)
@@ -382,6 +423,8 @@ bot-stickers/
 │   ├── dado.js           # .dado — dados
 │   ├── moneda.js         # .moneda — moneda
 │   ├── ppt.js            # .ppt — piedra, papel o tijera
+│   ├── kick.js           # .kick — encuesta para expulsar del grupo
+│   ├── ajustes.js        # .ajustes — configuración de .kick
 │   ├── voz.js            # .voz — transcripción y procesamiento con IA
 │   ├── decir.js          # .decir — generación de voz (TTS)
 │   ├── vld.js            # .vld — voces de personajes (Miku, Teto)
@@ -395,6 +438,8 @@ bot-stickers/
     ├── descargas.js      # Descarga robusta con yt-dlp (YouTube/TikTok/IG)
     ├── media-message.js  # Citas y contenido multimedia normalizado
     ├── ultimo-media.js   # Caché del último video/imagen por chat
+    ├── encuestas.js      # Encuestas de expulsión (.kick) y conteo de votos
+    ├── ajustes.js        # Ajustes persistentes de .kick
     └── acceso.js         # Reglas de acceso por propietario/chat/grupo
 └── supabase/
     ├── schema.sql        # Esquema de grafo (usuarios, roles, áreas, comandos, planes)

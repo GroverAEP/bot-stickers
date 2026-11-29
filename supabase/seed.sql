@@ -57,6 +57,7 @@ from (values
 
   ('access',    'add_user',    array[]::text[],                          'Autoriza un usuario en el chat/grupo',             false, true),
   ('access',    'delete_user', array[]::text[],                          'Retira el acceso de un usuario',                   false, true),
+  ('access',    'kick',        array['expulsar','ban']::text[],          'Encuesta para expulsar a un miembro del grupo',     false, true),
 
   ('info',      'help',     array['menu','ayuda','comandos']::text[],     'Muestra la lista de comandos',                     false, false)
 ) as v(area_code, code, aliases, description, requires_media, owner_only)

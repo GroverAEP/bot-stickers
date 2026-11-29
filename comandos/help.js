@@ -137,6 +137,19 @@ export async function ejecutar(sock, msg) {
 ┃   _En un chat privado usa ${p}add_user / ${p}delete_user sin mención._
 ┃   _Solo el propietario puede usar estos comandos._
 ┃
+┃ • *${p}kick @usuario*
+┃   Abre una encuesta (Sí/No) para expulsar a un miembro.
+┃   _El bot debe ser administrador. Al llegar al límite de votos "Sí" se expulsa._
+┃   _Solo puede haber una encuesta abierta por grupo._
+┃
+┃ • *${p}ajustes*
+┃   Configura las encuestas de expulsión de este grupo.
+┃   _En privado configura los valores globales._
+┃   • ${p}ajustes votos <1-100>
+┃   • ${p}ajustes minutos <0-1440>  (0 = sin límite)
+┃   • ${p}ajustes avisos <si|no>
+┃   • ${p}ajustes reset
+┃
 ┣━━〔 ℹ️ *Información* 〕━━
 ┃
 ┃ • *${p}help* ó *${p}menu*

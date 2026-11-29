@@ -69,6 +69,10 @@ export function eliminarUsuarioPermitido(chatJid, jid) {
   if (eliminado) guardarAccesos()
   return eliminado
 }
+
+export function listarUsuariosPermitidos(chatJid) {
+  return [...(cargarAccesos().get(normalizarJid(chatJid)) || [])]
+}
 export function permitirComando({
   soloMiChat = true,
   permitirPropietarioEnOtrosChats = true,

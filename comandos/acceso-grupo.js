@@ -4,6 +4,7 @@ import {
   eliminarUsuarioPermitido,
   normalizarJid
 } from '../utils/acceso.js'
+import { tienePermisoAddUser } from '../utils/kick-contador.js'
 
 export const nombre = ['add_user', 'delete_user']
 
@@ -18,8 +19,13 @@ function usuarioMencionado(msg) {
   return contexto?.mentionedJid?.[0] || contexto?.participant || ''
 }
 
+function soloNumero(jid = '') {
+  return String(jid).split('@')[0].split(':')[0].replace(/\\D/g, '')
+}
+
 export async function ejecutar(sock, msg) {
   const jid = msg.key.remoteJid
+  const remitente = msg.key.participant || msg.key.remoteJid
   const texto = msg.message?.conversation
     || msg.message?.extendedTextMessage?.text
     || msg.message?.imageMessage?.caption
@@ -27,8 +33,16 @@ export async function ejecutar(sock, msg) {
     || ''
   const comando = texto.slice(config.prefijo.length).trim().split(/\s+/)[0].toLowerCase()
 
-  if (!msg.key.fromMe) {
-    return sock.sendMessage(jid, { text: '❌ Solo el propietario del bot puede administrar el acceso.' }, { quoted: msg })
+  const esPropietario = msg.key.fromMe
+    || (config.propietario && soloNumero(config.propietario) === soloNumero(remitente))
+  const esAddUser = comando === 'add_user'
+  const puedeAdministrar = esPropietario
+    || (esAddUser && tienePermisoAddUser(jid, remitente))
+
+  if (!puedeAdministrar) {
+    return sock.sendMessage(jid, {
+      text: '❌ No tienes permiso para administrar el acceso en este chat.'
+    }, { quoted: msg })
   }
 
   const esGrupo = jid.endsWith('@g.us')
