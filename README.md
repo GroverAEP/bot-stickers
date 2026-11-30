@@ -142,6 +142,9 @@ Para autorizar a una persona en un chat privado, abre el chat con ella y envía 
 
 Para retirarle ese acceso en ese chat privado usa `.delete_user`. La lista se guarda localmente en `data/usuarios-permitidos.json`; no se sube al repositorio.
 
+> [!NOTE]
+> El acceso otorgado con `.add_user` ahora es **temporal**: dura **15 minutos** que empiezan a contar **desde el primer uso** del bot por ese usuario. Al expirar, se retira automáticamente. El propietario y los administradores pueden volver a otorgarlo cuando sea necesario.
+
 ### 🗳️ Expulsión por votación (`.kick`)
 
 Cuando el bot es **administrador** del grupo, puede iniciar una votación para expulsar a un miembro:
