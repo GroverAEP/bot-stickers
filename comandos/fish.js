@@ -10,7 +10,8 @@ const AYUDA = `🐟 *Fish Audio*
 • .fish <texto> — genera una nota de voz
 • .fish buscar <nombre> — busca voces
 • .fish voz <id> — fija la voz de este chat
-• .fish voz reset — vuelve a la voz por defecto`
+• .fish voz reset — vuelve a la voz por defecto
+• .fish info — muestra el modelo y la configuración actual`
 
 function textoDe(msg) {
   return msg.message?.conversation
@@ -49,6 +50,20 @@ export async function ejecutar(sock, msg) {
         `${i + 1}. *${v.titulo}*${v.idiomas.length ? ` (${v.idiomas.join(', ')})` : ''}\n   ${v.id}`
       ).join('\n')
       return responder(`🎙️ Voces${consulta ? ` para "${consulta}"` : ' populares'}:\n\n${lista}\n\nUsa: .fish voz <id>`)
+    }
+
+    if (['info', 'modelo', 'estado', 'status'].includes(sub)) {
+      const vozActual = (await vozDelChat(chatId)) ?? cfg.voz
+      return responder(
+        `🐟 *Fish Audio — configuración*\n\n` +
+        `• Modelo: *${cfg.modelo}*\n` +
+        `• Voz: *${vozActual || 'por defecto'}*\n` +
+        `• Idioma: *${cfg.idioma || 'auto'}*\n` +
+        `• Latencia: *${cfg.latency}*\n` +
+        `• Velocidad: *${cfg.velocidad}*\n` +
+        `• Máx. caracteres: *${cfg.maxCaracteres}*\n` +
+        `• API keys activas: *${cfg.apiKeys?.length || 0}*`
+      )
     }
 
     if (sub === 'voz') {
