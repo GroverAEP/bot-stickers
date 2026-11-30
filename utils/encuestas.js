@@ -12,7 +12,7 @@ import {
   normalizeMessageContent,
   updateMessageWithPollUpdate
 } from '@whiskeysockets/baileys'
-import { normalizarJid } from './acceso.js'
+import { normalizarJid, agregarUsuarioPermitido } from './acceso.js'
 import { registrarKick } from './kick-contador.js'
 
 /** Votos "Sí" necesarios para expulsar (límite actual). */
@@ -60,7 +60,8 @@ export async function crearEncuesta(sock, msg, {
   objetivo,
   umbral = UMBRAL_SI,
   duracionMin = 0,
-  avisos = false
+  avisos = false,
+  tipo = 'kick'
 }) {
   const jid = msg.key.remoteJid
   if (!jid || abiertas.has(jid)) return null
@@ -73,6 +74,7 @@ export async function crearEncuesta(sock, msg, {
     umbral,
     duracionMin,
     avisos,
+    tipo,
     iniciador: msg.key?.participant || msg.key?.remoteJid,
     votosSi: 0,
     ultimoAviso: -1,
@@ -92,9 +94,13 @@ export async function crearEncuesta(sock, msg, {
   abiertas.set(jid, estado)
 
   try {
+    const nombreEncuesta = tipo === 'acceso'
+      ? `¿Dar acceso a @${numero} en el grupo?`
+      : `¿Expulsar a @${numero} del grupo?`
+
     const enviado = await sock.sendMessage(jid, {
       poll: {
-        name: `¿Expulsar a @${numero} del grupo?`,
+        name: nombreEncuesta,
         values: ['Sí', 'No'],
         selectableCount: 1
       },
@@ -142,10 +148,14 @@ async function cerrarPorTiempo(sock, jid, estado) {
   detenerTemporizador(estado)
 
   const numero = estado.objetivo.split('@')[0]
+  const texto = estado.tipo === 'acceso'
+    ? `⏱️ La encuesta para dar acceso a @${numero} terminó por tiempo ` +
+      `(*${estado.votosSi}/${estado.umbral}* votos "Sí"). No se otorgó el acceso.`
+    : `⏱️ La encuesta para expulsar a @${numero} terminó por tiempo ` +
+      `(*${estado.votosSi}/${estado.umbral}* votos "Sí"). No se expulsó a nadie.`
   try {
     await sock.sendMessage(jid, {
-      text: `⏱️ La encuesta para expulsar a @${numero} terminó por tiempo ` +
-        `(*${estado.votosSi}/${estado.umbral}* votos "Sí"). No se expulsó a nadie.`,
+      text: texto,
       mentions: [estado.objetivo]
     })
   } catch (err) {
@@ -236,20 +246,36 @@ export async function procesarVotoEncuesta(sock, msg) {
       abiertas.delete(jid)
       const numero = estado.objetivo.split('@')[0]
 
-      try {
-        await sock.groupParticipantsUpdate(jid, [estado.objetivo], 'remove')
-        // Contador oculto: registra la expulsión para el usuario que inició la encuesta.
-        registrarKick(jid, estado.iniciador)
-        await sock.sendMessage(jid, {
-          text: `✅ Se alcanzaron *${estado.umbral}* votos "Sí". @${numero} fue eliminado del grupo.`,
-          mentions: [estado.objetivo]
-        })
-      } catch (err) {
-        console.error('Error al expulsar usuario tras la encuesta:', err)
-        await sock.sendMessage(jid, {
-          text: `⚠️ La encuesta alcanzó *${estado.umbral}* votos "Sí", pero no pude expulsar a @${numero}. ¿Sigo siendo administrador?`,
-          mentions: [estado.objetivo]
-        }).catch(() => {})
+      if (estado.tipo === 'acceso') {
+        try {
+          agregarUsuarioPermitido(jid, estado.objetivo)
+          await sock.sendMessage(jid, {
+            text: `✅ Se alcanzaron *${estado.umbral}* votos "Sí". @${numero} ahora puede usar los comandos del bot en este grupo.`,
+            mentions: [estado.objetivo]
+          })
+        } catch (err) {
+          console.error('Error al otorgar acceso tras la encuesta:', err)
+          await sock.sendMessage(jid, {
+            text: `⚠️ La encuesta alcanzó *${estado.umbral}* votos "Sí", pero no pude otorgar el acceso a @${numero}.`,
+            mentions: [estado.objetivo]
+          }).catch(() => {})
+        }
+      } else {
+        try {
+          await sock.groupParticipantsUpdate(jid, [estado.objetivo], 'remove')
+          // Contador oculto: registra la expulsión para el usuario que inició la encuesta.
+          registrarKick(jid, estado.iniciador)
+          await sock.sendMessage(jid, {
+            text: `✅ Se alcanzaron *${estado.umbral}* votos "Sí". @${numero} fue eliminado del grupo.`,
+            mentions: [estado.objetivo]
+          })
+        } catch (err) {
+          console.error('Error al expulsar usuario tras la encuesta:', err)
+          await sock.sendMessage(jid, {
+            text: `⚠️ La encuesta alcanzó *${estado.umbral}* votos "Sí", pero no pude expulsar a @${numero}. ¿Sigo siendo administrador?`,
+            mentions: [estado.objetivo]
+          }).catch(() => {})
+        }
       }
     } else {
       await anunciarProgreso(sock, jid, estado, votosSi)

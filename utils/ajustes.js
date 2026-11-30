@@ -13,9 +13,10 @@ import { normalizarJid } from './acceso.js'
 const RUTA = path.resolve('data', 'ajustes.json')
 
 export const AJUSTES_POR_DEFECTO = Object.freeze({
-  votos: 15,     // Votos "Sí" necesarios para expulsar (1-100)
-  minutos: 60,   // Cierre automático en minutos (0 = sin límite, 1-1440)
-  avisos: false  // Anunciar progreso de la votación en el grupo
+  votos: 15,          // Votos "Sí" necesarios (1-100)
+  minutos: 60,        // Cierre automático de .kick en minutos (0 = sin límite)
+  accesoMinutos: 60,  // Cierre automático de .autorizar en minutos (0 = sin límite)
+  avisos: false       // Anunciar progreso de la votación
 })
 
 let cache = null

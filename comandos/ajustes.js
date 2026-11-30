@@ -64,7 +64,8 @@ function ayuda(ajustes, alcance, prefijo) {
   const minutos = ajustes.minutos === 0 ? 'sin límite' : `${ajustes.minutos} min`
   return `⚙️ *Ajustes de .kick* — ${alcance}\n\n` +
     `• Votos "Sí" necesarios: *${ajustes.votos}*\n` +
-    `• Cierre automático: *${minutos}*\n` +
+    `• Cierre automático (.kick): *${minutos}*\n` +
+    `• Cierre de .autorizar: *${ajustes.accesoMinutos === 0 ? 'sin límite' : ajustes.accesoMinutos + ' min'}*\n` +
     `• Avisos de progreso: *${ajustes.avisos ? 'Sí' : 'No'}*\n\n` +
     `*Comandos:*\n` +
     `• ${prefijo}ajustes votos <1-100>\n` +
@@ -179,6 +180,26 @@ export async function ejecutar(sock, msg) {
       : (segundos < 60 ? `${segundos} s` : `${ajustes.minutos} min`)
     return sock.sendMessage(jid, {
       text: `✅ Cierre automático: *${texto}* (${alcance}).`
+    }, { quoted: msg })
+  }
+
+  if (['acceso_minutos', 'acceso_tiempo', 'acceso_duracion'].includes(sub)) {
+    const match = valor.match(/^(\\d+(?:\\.\\d+)?)$/)
+    if (!match) {
+      return sock.sendMessage(jid, {
+        text: `❌ Indica un número entero entre *0* y *1440* minutos.\nEjemplo: *${p}ajustes acceso_minutos 30* (0 = sin límite)`
+      }, { quoted: msg })
+    }
+    const numero = Number(match[1])
+    if (!Number.isInteger(numero) || numero < 0 || numero > 1440) {
+      return sock.sendMessage(jid, {
+        text: `❌ Indica un número entero entre *0* y *1440* minutos.\nEjemplo: *${p}ajustes acceso_minutos 30*`
+      }, { quoted: msg })
+    }
+    const ajustes = guardarAjustes(jid, { accesoMinutos: numero }, opciones)
+    const texto = ajustes.accesoMinutos === 0 ? 'sin límite' : `${ajustes.accesoMinutos} min`
+    return sock.sendMessage(jid, {
+      text: `✅ Cierre de .autorizar: *${texto}* (${alcance}).`
     }, { quoted: msg })
   }
 
