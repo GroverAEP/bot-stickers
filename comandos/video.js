@@ -6,6 +6,11 @@ import path from 'path'
 import os from 'os'
 import config from '../config.js'
 import { descargarVideoUrl } from '../utils/descargas.js'
+import {
+  buscarVideos,
+  guardarSeleccion,
+  resolverSeleccion
+} from '../utils/busquedas.js'
 
 export const nombre = ['video', 'v', 'mp4']
 
@@ -147,8 +152,36 @@ export async function ejecutar(sock, msg) {
 
   // 1) ¿Hay una URL en el mensaje o en el mensaje citado?
   const matchUrl = textoPropio.match(URL_REGEX) || textoCitado.match(URL_REGEX)
-  if (matchUrl) {
-    const url = matchUrl[0]
+
+  // 1b) Búsqueda por nombre o selección numérica de una búsqueda previa.
+  const soloTexto = textoPropio.trim()
+  const sinPrefijo = soloTexto.startsWith(p) ? soloTexto.slice(p.length).trim() : soloTexto
+  const consulta = sinPrefijo.split(/\s+/).filter(Boolean).slice(1).join(' ').trim()
+
+  let url = matchUrl?.[0] || ''
+  if (!url && consulta) {
+    if (/^\d+$/.test(consulta)) {
+      const seleccion = resolverSeleccion(jid, consulta)
+      if (seleccion) url = seleccion.url
+    }
+
+    if (!url) {
+      await sock.sendMessage(jid, { text: `🔎 Buscando video: *${consulta}*...` }, { quoted: msg })
+      const resultados = await buscarVideos(consulta, { limite: 5 })
+      if (!resultados.length) {
+        return sock.sendMessage(jid, {
+          text: `❌ No encontré resultados para *${consulta}*.`
+        }, { quoted: msg })
+      }
+      guardarSeleccion(jid, resultados)
+      url = resultados[0].url
+      await sock.sendMessage(jid, {
+        text: `🎬 Elegí: *${resultados[0].titulo}*${resultados[0].canal ? ` — ${resultados[0].canal}` : ''}\n${url}`
+      }, { quoted: msg })
+    }
+  }
+
+  if (url) {
     await sock.sendMessage(jid, { text: `⏳ Descargando video desde el enlace...` }, { quoted: msg })
 
     try {

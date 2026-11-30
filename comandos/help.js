@@ -49,13 +49,19 @@ export async function ejecutar(sock, msg) {
 ┃
 ┃ • *${p}audio* ó *${p}mp3*
 ┃   1) Extrae el audio en MP3 de cualquier video.
-┃   2) Descarga audio de enlaces (prioriza YouTube, TikTok, Instagram).
-┃   _Uso: Responde a un video con ${p}audio o escribe ${p}audio <link>_
+┃   2) Descarga audio de enlaces (YouTube, TikTok, Instagram, Facebook, etc.).
+┃   3) Busca por nombre y descarga el primer resultado.
+┃   _Uso: ${p}audio <link>, ${p}audio <nombre> o ${p}audio <número>_
 ┃
 ┃ • *${p}video* ó *${p}v* ó *${p}mp4*
-┃   1) Descarga video en MP4 desde enlaces (prioriza YouTube, TikTok, Instagram).
+┃   1) Descarga video en MP4 desde enlaces (YouTube, TikTok, Instagram, Facebook, etc.).
 ┃   2) Convierte stickers animados a video MP4 normal.
-┃   _Uso: Responde a un sticker/video con ${p}video o escribe ${p}video <link>_
+┃   3) Busca por nombre y descarga el primer resultado.
+┃   _Uso: ${p}video <link>, ${p}video <nombre> o ${p}video <número>_
+┃
+┃ • *${p}buscar* ó *${p}search*
+┃   Muestra las 5 primeras recomendaciones de YouTube para una búsqueda.
+┃   _Uso: ${p}buscar <texto> y luego ${p}mp3 <1-5> o ${p}mp4 <1-5>._
 ┃
 ┃ • *${p}mute* ó *${p}silenciar*
 ┃   Elimina por completo el audio de un video.
