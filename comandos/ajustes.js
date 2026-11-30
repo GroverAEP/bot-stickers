@@ -5,6 +5,14 @@ import {
   obtenerAjustes,
   restablecerAjustes
 } from '../utils/ajustes.js'
+import {
+  MAXIMO_KEYS,
+  agregarKey,
+  eliminarKeys,
+  enmascarar,
+  obtenerKeys
+} from '../utils/fish-keys.js'
+import { limpiarCache as limpiarCacheFish } from '../utils/fishaudio.js'
 
 export const nombre = ['ajustes', 'config']
 
@@ -183,6 +191,52 @@ export async function ejecutar(sock, msg) {
     return sock.sendMessage(jid, {
       text: `✅ Avisos de progreso: *${ajustes.avisos ? 'Sí' : 'No'}* (${alcance}).`
     }, { quoted: msg })
+  }
+
+  if (['fish_key', 'fishkey', 'fish'].includes(sub)) {
+    const accion = valor.toLowerCase()
+
+    if (!valor || ['list', 'lista', 'ver'].includes(accion)) {
+      const keys = obtenerKeys()
+      if (!keys.length) {
+        return sock.sendMessage(jid, {
+          text: `🐟 No hay API keys de Fish Audio guardadas (máximo ${MAXIMO_KEYS}).\n` +
+            `Agrégala con: *${p}ajustes fish_key <tu_key>*`
+        }, { quoted: msg })
+      }
+      const lista = keys.map((k, i) => `${i + 1}. ${enmascarar(k)}`).join('\n')
+      return sock.sendMessage(jid, {
+        text: `🐟 *API keys de Fish Audio* (${keys.length}/${MAXIMO_KEYS}):\n${lista}\n\n` +
+          `Agregar: *${p}ajustes fish_key <key>*\n` +
+          `Borrar todas: *${p}ajustes fish_key reset*`
+      }, { quoted: msg })
+    }
+
+    if (['reset', 'clear', 'borrar', 'limpiar'].includes(accion)) {
+      eliminarKeys()
+      limpiarCacheFish()
+      return sock.sendMessage(jid, {
+        text: `✅ Se borraron todas las API keys de Fish Audio.`
+      }, { quoted: msg })
+    }
+
+    const resultado = agregarKey(valor)
+    if (!resultado.ok) {
+      if (resultado.motivo === 'lleno') {
+        return sock.sendMessage(jid, {
+          text: `❌ Ya tienes ${MAXIMO_KEYS} API keys (máximo). Borra alguna con *${p}ajustes fish_key reset* primero.`
+        }, { quoted: msg })
+      }
+      return sock.sendMessage(jid, {
+        text: `❌ No se pudo guardar la key.`
+      }, { quoted: msg })
+    }
+
+    limpiarCacheFish()
+    const mensaje = resultado.duplicada
+      ? `ℹ️ Esa key ya estaba guardada.`
+      : `✅ API key de Fish Audio guardada (${resultado.total}/${MAXIMO_KEYS}).`
+    return sock.sendMessage(jid, { text: mensaje }, { quoted: msg })
   }
 
   return sock.sendMessage(jid, {

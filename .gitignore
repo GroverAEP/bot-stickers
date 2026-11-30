@@ -20,6 +20,8 @@ data/ajustes.json
 data/kick-contador.json
 # Voces de Fish Audio por chat
 data/fish-voz.json
+# API keys de Fish Audio (hasta 4)
+data/fish-keys.json
 
 # Archivos temporales / de pruebas locales
 confi_error.txt

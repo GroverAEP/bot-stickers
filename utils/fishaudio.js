@@ -5,8 +5,10 @@ import { mkdir, readFile, writeFile, unlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { randomUUID } from 'node:crypto'
+import { obtenerKeys } from './fish-keys.js'
 
 const API = 'https://api.fish.audio'
+const keysDesactivadas = new Set()
 
 const DEFAULTS = {
   apiKey: '',
@@ -34,11 +36,22 @@ export async function cargarConfig() {
   cache = {
     ...DEFAULTS,
     ...delBot,
-    ...(env.FISH_API_KEY && { apiKey: env.FISH_API_KEY }),
     ...(env.FISH_MODEL && { modelo: env.FISH_MODEL }),
     ...(env.FISH_VOICE_ID && { voz: env.FISH_VOICE_ID })
   }
+
+  // Hasta 4 API keys: env, config y las guardadas en data/fish-keys.json.
+  const keys = []
+  if (env.FISH_API_KEY) keys.push(env.FISH_API_KEY)
+  if (delBot.apiKey) keys.push(delBot.apiKey)
+  keys.push(...obtenerKeys())
+  cache.apiKeys = [...new Set(keys.map((k) => String(k).trim()).filter(Boolean))].slice(0, 4)
+  cache.apiKey = cache.apiKeys[0] || ''
   return cache
+}
+
+export function limpiarCache() {
+  cache = undefined
 }
 
 class FishError extends Error {
@@ -46,34 +59,60 @@ class FishError extends Error {
 }
 
 async function pedir(ruta, opciones = {}, cfg) {
-  if (!cfg.apiKey) {
-    throw new FishError('Falta la API key. Define FISH_API_KEY o config.fish.apiKey.', 401)
+  cfg ??= await cargarConfig()
+  const keys = (cfg.apiKeys && cfg.apiKeys.length ? cfg.apiKeys : (cfg.apiKey ? [cfg.apiKey] : []))
+  const activas = keys.filter((k) => !keysDesactivadas.has(k))
+
+  if (activas.length === 0) {
+    throw new FishError('No hay API keys disponibles de Fish Audio. Configura una con .ajustes fish_key <key>.', 401)
   }
-  const ctrl = new AbortController()
-  const t = setTimeout(() => ctrl.abort(), cfg.timeoutMs)
-  try {
-    const res = await fetch(API + ruta, {
-      ...opciones,
-      signal: ctrl.signal,
-      headers: { Authorization: `Bearer ${cfg.apiKey}`, ...opciones.headers }
-    })
-    if (!res.ok) {
-      let detalle = ''
-      try { const j = await res.json(); detalle = j.message || j.reason || '' } catch {}
-      const pista = {
-        401: 'API key inválida.',
-        402: 'Saldo insuficiente en Fish Audio.',
-        429: 'Demasiadas peticiones, intenta en unos segundos.'
-      }[res.status]
-      throw new FishError(`${pista ?? 'Error de Fish Audio'} (HTTP ${res.status}${detalle ? `: ${detalle}` : ''})`, res.status)
+
+  let ultimoError = null
+  for (const key of activas) {
+    const ctrl = new AbortController()
+    const t = setTimeout(() => ctrl.abort(), cfg.timeoutMs)
+    try {
+      const res = await fetch(API + ruta, {
+        ...opciones,
+        signal: ctrl.signal,
+        headers: { Authorization: `Bearer ${key}`, ...opciones.headers }
+      })
+      if (!res.ok) {
+        let detalle = ''
+        try { const j = await res.json(); detalle = j.message || j.reason || '' } catch {}
+        const pista = {
+          401: 'API key inválida.',
+          402: 'Saldo insuficiente en Fish Audio.',
+          429: 'Demasiadas peticiones, intenta en unos segundos.'
+        }[res.status]
+
+        // Desactiva la key si falla por autenticación/saldo/límite o error de servidor.
+        const desactivar = [401, 402, 429].includes(res.status) || res.status >= 500
+        const err = new FishError(`${pista ?? 'Error de Fish Audio'} (HTTP ${res.status}${detalle ? `: ${detalle}` : ''})`, res.status)
+        if (desactivar) {
+          keysDesactivadas.add(key)
+          ultimoError = err
+          continue
+        }
+        throw err
+      }
+      return res
+    } catch (e) {
+      if (e.name === 'AbortError') {
+        keysDesactivadas.add(key)
+        ultimoError = new FishError('Fish Audio tardó demasiado en responder.', 504)
+        continue
+      }
+      if (e instanceof FishError) throw e
+      keysDesactivadas.add(key)
+      ultimoError = e
+      continue
+    } finally {
+      clearTimeout(t)
     }
-    return res
-  } catch (e) {
-    if (e.name === 'AbortError') throw new FishError('Fish Audio tardó demasiado en responder.', 504)
-    throw e
-  } finally {
-    clearTimeout(t)
   }
+
+  throw ultimoError || new FishError('Todas las API keys de Fish Audio fallaron.', 401)
 }
 
 /** Texto → Buffer MP3. `voz` es el reference_id del modelo de voz. */
