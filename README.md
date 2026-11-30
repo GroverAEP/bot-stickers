@@ -66,6 +66,7 @@ El prefijo por defecto es `.` (configurable en `config.js`).
 | `.kick @usuario` | `.expulsar`, `.ban` | Abre una encuesta (Sí/No) para expulsar a un miembro. Requiere que el bot sea administrador; con 15 votos "Sí" se expulsa. |
 | `.autorizar @usuario` | `.grant`, `.votar_add` | Abre una encuesta (Sí/No) para dar acceso a los comandos del bot en el grupo. |
 | `.revision` | `.revisar`, `.solicitud` | Elige una solicitud pendiente al azar y abre una encuesta para aceptarla en el grupo. |
+| `.grant_top` | `.grant_random`, `.grant_likes`, `.top_grant` | Elige al azar uno de los 5 con más likes y ejecuta `.autorizar` para ese usuario. |
 | `.top` | `.likes`, `.ranking`, `.top5` | Muestra el top 5 de miembros con más likes (reacciones recibidas) en el grupo. |
 
 ### 👁️ Uso de `.showme` y stickers desde citas
