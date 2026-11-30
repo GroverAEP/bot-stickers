@@ -24,6 +24,8 @@ data/fish-voz.json
 data/fish-keys.json
 # Modelo seleccionado de Fish Audio
 data/fish-modelo.txt
+# Conteo de likes por reacciones en grupos
+data/likes.json
 
 # Archivos temporales / de pruebas locales
 confi_error.txt

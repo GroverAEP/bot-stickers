@@ -168,6 +168,9 @@ export async function ejecutar(sock, msg) {
 ┃   Elige al azar una solicitud pendiente y abre una encuesta (Sí/No) para aceptarla.
 ┃   _Duración configurable entre 1 y 15 minutos._
 ┃
+┃ • *${p}top* ó *${p}likes*
+┃   Muestra el top 5 de miembros con más likes (reacciones recibidas).
+┃
 ┃ • *${p}ajustes*
 ┃   Configura las encuestas de expulsión de este grupo.
 ┃   _En privado configura los valores globales._

@@ -66,6 +66,7 @@ El prefijo por defecto es `.` (configurable en `config.js`).
 | `.kick @usuario` | `.expulsar`, `.ban` | Abre una encuesta (Sí/No) para expulsar a un miembro. Requiere que el bot sea administrador; con 15 votos "Sí" se expulsa. |
 | `.autorizar @usuario` | `.grant`, `.votar_add` | Abre una encuesta (Sí/No) para dar acceso a los comandos del bot en el grupo. |
 | `.revision` | `.revisar`, `.solicitud` | Elige una solicitud pendiente al azar y abre una encuesta para aceptarla en el grupo. |
+| `.top` | `.likes`, `.ranking`, `.top5` | Muestra el top 5 de miembros con más likes (reacciones recibidas) en el grupo. |
 
 ### 👁️ Uso de `.showme` y stickers desde citas
 
@@ -191,6 +192,23 @@ Cuando el grupo tiene solicitudes pendientes para unirse, el bot puede elegir un
 3. Al alcanzar los votos "Sí" configurados, aprueba únicamente a ese usuario.
 4. Si el tiempo termina sin alcanzar el umbral, la solicitud sigue pendiente.
 5. Solo puede haber una encuesta abierta por grupo y requiere que el bot sea administrador.
+
+### 🏆 Top 5 de likes (`.top`)
+
+WhatsApp no tiene "me gusta" propios, así que el bot usa las **reacciones** a los mensajes como likes:
+
+```text
+.top
+```
+
+1. Cada vez que alguien reacciona con cualquier emoji al mensaje de un miembro, ese miembro suma un like.
+2. Si la persona retira su reacción, el like se descuenta.
+3. No se cuentan las reacciones a los mensajes del propio bot.
+4. El comando muestra los **5 miembros con más likes** del grupo.
+5. El conteo se guarda en `data/likes.json` y empieza desde que el bot está activo con esta función.
+
+> [!NOTE]
+> Las reacciones anteriores a la activación de esta función no se pueden recuperar. El conteo solo incluye las reacciones que el bot reciba desde ese momento.
 
 > [!IMPORTANT]
 > El **propietario** puede usar `.kick` en cualquier grupo (según `permitirPropietarioEnGrupos`). Si el bot corre con una cuenta distinta a la del dueño, configura `propietario` en `config.js` con su número para que sea reconocido. En todos los casos, el bot **debe ser administrador** del grupo para poder expulsar.
@@ -460,6 +478,7 @@ bot-stickers/
 │   ├── ppt.js            # .ppt — piedra, papel o tijera
 │   ├── kick.js           # .kick — encuesta para expulsar del grupo
 │   ├── revision.js       # .revision — encuesta para aceptar solicitudes pendientes
+│   ├── top.js            # .top — top 5 de likes por reacciones
 │   ├── ajustes.js        # .ajustes — configuración de .kick
 │   ├── quitar-todos.js   # .quitar_todos — quita todos los accesos
 │   ├── voz.js            # .voz — transcripción y procesamiento con IA

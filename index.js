@@ -41,6 +41,7 @@ import * as kick from './comandos/kick.js'
 import * as ajustes from './comandos/ajustes.js'
 import * as autorizar from './comandos/autorizar.js'
 import * as revision from './comandos/revision.js'
+import * as top from './comandos/top.js'
 import * as buscar from './comandos/buscar.js'
 import * as fish from './comandos/fish.js'
 import * as quitarTodos from './comandos/quitar-todos.js'
@@ -50,6 +51,7 @@ import { MARCA_BOT } from './utils/branding.js'
 import { permitirComando, usuarioPermitidoEnChat } from './utils/acceso.js'
 import { registrarMedia } from './utils/ultimo-media.js'
 import { procesarVotoEncuesta } from './utils/encuestas.js'
+import { procesarReaccionLikes } from './utils/likes.js'
 import {
   logBanner,
   logConectado,
@@ -63,7 +65,7 @@ import {
 instalarParcheStickerConAudio()
 
 const comandos = new Map()
-for (const cmd of [sticker, mix, mixsplit, mixlr, mixlink, mixcolor, help, audio, video, mute, separar, cv, vimg, vaudio, adub, vs, voz, decir, toimg, tovideo, vld, showme, traducir, dado, moneda, ppt, kick, autorizar, revision, buscar, ajustes, quitarTodos, fish, accesoGrupo]) {
+for (const cmd of [sticker, mix, mixsplit, mixlr, mixlink, mixcolor, help, audio, video, mute, separar, cv, vimg, vaudio, adub, vs, voz, decir, toimg, tovideo, vld, showme, traducir, dado, moneda, ppt, kick, autorizar, revision, top, buscar, ajustes, quitarTodos, fish, accesoGrupo]) {
   for (const n of cmd.nombre) comandos.set(n, cmd)
 }
 
@@ -218,6 +220,9 @@ async function iniciar() {
 
       // Recuerda el último video/imagen del chat para comandos sin cita.
       registrarMedia(msg)
+
+      // Cuenta las reacciones de los mensajes del grupo como "likes".
+      if (procesarReaccionLikes(msg)) continue
 
       // Procesa votos de encuestas de expulsión (no dependen del control de acceso).
       if (await procesarVotoEncuesta(sock, msg).catch(() => false)) continue
