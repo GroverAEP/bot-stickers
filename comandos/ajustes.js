@@ -66,10 +66,13 @@ function ayuda(ajustes, alcance, prefijo) {
     `• Votos "Sí" necesarios: *${ajustes.votos}*\n` +
     `• Cierre automático (.kick): *${minutos}*\n` +
     `• Cierre de .autorizar: *${ajustes.accesoMinutos === 0 ? 'sin límite' : ajustes.accesoMinutos + ' min'}*\n` +
+    `• Cierre de .revision: *${ajustes.revisionMinutos} min*\n` +
     `• Avisos de progreso: *${ajustes.avisos ? 'Sí' : 'No'}*\n\n` +
     `*Comandos:*\n` +
     `• ${prefijo}ajustes votos <1-100>\n` +
     `• ${prefijo}ajustes minutos <0-1440>\n` +
+    `• ${prefijo}ajustes acceso_minutos <0-1440>\n` +
+    `• ${prefijo}ajustes revision_minutos <1-15>\n` +
     `• ${prefijo}ajustes avisos <si|no>\n` +
     `• ${prefijo}ajustes reset\n\n` +
     `_0 minutos = la encuesta no se cierra automáticamente._`
@@ -184,7 +187,7 @@ export async function ejecutar(sock, msg) {
   }
 
   if (['acceso_minutos', 'acceso_tiempo', 'acceso_duracion'].includes(sub)) {
-    const match = valor.match(/^(\\d+(?:\\.\\d+)?)$/)
+    const match = valor.match(/^(\d+(?:\.\d+)?)$/)
     if (!match) {
       return sock.sendMessage(jid, {
         text: `❌ Indica un número entero entre *0* y *1440* minutos.\nEjemplo: *${p}ajustes acceso_minutos 30* (0 = sin límite)`
@@ -200,6 +203,24 @@ export async function ejecutar(sock, msg) {
     const texto = ajustes.accesoMinutos === 0 ? 'sin límite' : `${ajustes.accesoMinutos} min`
     return sock.sendMessage(jid, {
       text: `✅ Cierre de .autorizar: *${texto}* (${alcance}).`
+    }, { quoted: msg })
+  }
+
+  if (['revision_minutos', 'revision_tiempo', 'revision_duracion'].includes(sub)) {
+    if (!/^\d+$/.test(valor)) {
+      return sock.sendMessage(jid, {
+        text: `❌ Indica un número entero entre *1* y *15* minutos.\nEjemplo: *${p}ajustes revision_minutos 5*`
+      }, { quoted: msg })
+    }
+    const numero = Number(valor)
+    if (!Number.isInteger(numero) || numero < 1 || numero > 15) {
+      return sock.sendMessage(jid, {
+        text: `❌ El tiempo de .revision debe estar entre *1* y *15* minutos.\nEjemplo: *${p}ajustes revision_minutos 5*`
+      }, { quoted: msg })
+    }
+    const ajustes = guardarAjustes(jid, { revisionMinutos: numero }, opciones)
+    return sock.sendMessage(jid, {
+      text: `✅ Cierre de .revision: *${ajustes.revisionMinutos} min* (${alcance}).`
     }, { quoted: msg })
   }
 

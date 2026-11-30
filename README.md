@@ -64,6 +64,8 @@ El prefijo por defecto es `.` (configurable en `config.js`).
 | `.tovideo` | `.tomp4`, `.tovid` | Convierte un sticker WebP a video MP4; incluye el audio si es Sound Sticker. |
 | `.showme` | `.veruna`, `.veronce`, `.viewonce` | Recupera una imagen, video o audio de una sola visualización citado. |
 | `.kick @usuario` | `.expulsar`, `.ban` | Abre una encuesta (Sí/No) para expulsar a un miembro. Requiere que el bot sea administrador; con 15 votos "Sí" se expulsa. |
+| `.autorizar @usuario` | `.grant`, `.votar_add` | Abre una encuesta (Sí/No) para dar acceso a los comandos del bot en el grupo. |
+| `.revision` | `.revisar`, `.solicitud` | Elige una solicitud pendiente al azar y abre una encuesta para aceptarla en el grupo. |
 
 ### 👁️ Uso de `.showme` y stickers desde citas
 
@@ -166,12 +168,29 @@ Los valores se guardan por grupo en `data/ajustes.json` (en un chat privado conf
 .ajustes minutos 30     # Cierre automático en minutos (0 = sin límite)
 .ajustes minutos 15s    # O en segundos (mínimo 15)
 .ajustes avisos si      # Anunciar progreso de la votación
+.ajustes acceso_minutos 30  # Cierre de .autorizar (0 = sin límite)
+.ajustes revision_minutos 5 # Cierre de .revision (1-15 minutos)
 .ajustes reset          # Restablecer valores por defecto
 ```
 
 - `minutos` cierra la encuesta automáticamente si no se alcanza el umbral.
+- `revision_minutos` cierra la encuesta de `.revision` entre 1 y 15 minutos.
 - `avisos` anuncia el progreso cada 5 votos y cuando falta 1 voto.
 - Solo el propietario o un administrador del grupo puede cambiar los ajustes.
+
+### 📝 Revisión de solicitudes (`.revision`)
+
+Cuando el grupo tiene solicitudes pendientes para unirse, el bot puede elegir una al azar y abrir una encuesta para aceptarla:
+
+```text
+.revision
+```
+
+1. El bot lee la lista de solicitudes pendientes del grupo.
+2. Elige **una al azar** y abre una encuesta nativa con opciones **Sí** y **No**.
+3. Al alcanzar los votos "Sí" configurados, aprueba únicamente a ese usuario.
+4. Si el tiempo termina sin alcanzar el umbral, la solicitud sigue pendiente.
+5. Solo puede haber una encuesta abierta por grupo y requiere que el bot sea administrador.
 
 > [!IMPORTANT]
 > El **propietario** puede usar `.kick` en cualquier grupo (según `permitirPropietarioEnGrupos`). Si el bot corre con una cuenta distinta a la del dueño, configura `propietario` en `config.js` con su número para que sea reconocido. En todos los casos, el bot **debe ser administrador** del grupo para poder expulsar.
@@ -440,6 +459,7 @@ bot-stickers/
 │   ├── moneda.js         # .moneda — moneda
 │   ├── ppt.js            # .ppt — piedra, papel o tijera
 │   ├── kick.js           # .kick — encuesta para expulsar del grupo
+│   ├── revision.js       # .revision — encuesta para aceptar solicitudes pendientes
 │   ├── ajustes.js        # .ajustes — configuración de .kick
 │   ├── quitar-todos.js   # .quitar_todos — quita todos los accesos
 │   ├── voz.js            # .voz — transcripción y procesamiento con IA

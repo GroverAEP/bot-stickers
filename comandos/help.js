@@ -160,6 +160,14 @@ export async function ejecutar(sock, msg) {
 ┃   _El bot debe ser administrador. Al llegar al límite de votos "Sí" se expulsa._
 ┃   _Solo puede haber una encuesta abierta por grupo._
 ┃
+┃ • *${p}autorizar @usuario*
+┃   Abre una encuesta (Sí/No) para dar acceso a los comandos del bot.
+┃   _Al llegar al límite de votos "Sí" el usuario queda autorizado._
+┃
+┃ • *${p}revision*
+┃   Elige al azar una solicitud pendiente y abre una encuesta (Sí/No) para aceptarla.
+┃   _Duración configurable entre 1 y 15 minutos._
+┃
 ┃ • *${p}ajustes*
 ┃   Configura las encuestas de expulsión de este grupo.
 ┃   _En privado configura los valores globales._
@@ -169,6 +177,7 @@ export async function ejecutar(sock, msg) {
 ┃   • ${p}ajustes fish_key <key|list|reset>
 ┃   • ${p}ajustes fish_modelo <modelo|ver|reset>
 ┃   • ${p}ajustes acceso_minutos <0-1440>  (0 = sin límite)
+┃   • ${p}ajustes revision_minutos <1-15>
 ┃   • ${p}ajustes reset
 ┃
 ┣━━〔 ℹ️ *Información* 〕━━

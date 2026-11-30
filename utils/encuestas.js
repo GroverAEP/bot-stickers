@@ -96,7 +96,9 @@ export async function crearEncuesta(sock, msg, {
   try {
     const nombreEncuesta = tipo === 'acceso'
       ? `¿Dar acceso a @${numero} en el grupo?`
-      : `¿Expulsar a @${numero} del grupo?`
+      : tipo === 'revision'
+        ? `¿Aceptar a @${numero} en el grupo?`
+        : `¿Expulsar a @${numero} del grupo?`
 
     const enviado = await sock.sendMessage(jid, {
       poll: {
@@ -151,8 +153,11 @@ async function cerrarPorTiempo(sock, jid, estado) {
   const texto = estado.tipo === 'acceso'
     ? `⏱️ La encuesta para dar acceso a @${numero} terminó por tiempo ` +
       `(*${estado.votosSi}/${estado.umbral}* votos "Sí"). No se otorgó el acceso.`
-    : `⏱️ La encuesta para expulsar a @${numero} terminó por tiempo ` +
-      `(*${estado.votosSi}/${estado.umbral}* votos "Sí"). No se expulsó a nadie.`
+    : estado.tipo === 'revision'
+      ? `⏱️ La encuesta para aceptar a @${numero} terminó por tiempo ` +
+        `(*${estado.votosSi}/${estado.umbral}* votos "Sí"). La solicitud sigue pendiente.`
+      : `⏱️ La encuesta para expulsar a @${numero} terminó por tiempo ` +
+        `(*${estado.votosSi}/${estado.umbral}* votos "Sí"). No se expulsó a nadie.`
   try {
     await sock.sendMessage(jid, {
       text: texto,
@@ -246,7 +251,23 @@ export async function procesarVotoEncuesta(sock, msg) {
       abiertas.delete(jid)
       const numero = estado.objetivo.split('@')[0]
 
-      if (estado.tipo === 'acceso') {
+      if (estado.tipo === 'revision') {
+        try {
+          const res = await sock.groupRequestParticipantsUpdate(jid, [estado.objetivo], 'approve')
+          const aprobado = !Array.isArray(res) || res.length === 0 || res.some((r) => r.status === '200')
+          if (!aprobado) throw new Error('La solicitud no se pudo aprobar')
+          await sock.sendMessage(jid, {
+            text: `✅ Se alcanzaron *${estado.umbral}* votos "Sí". @${numero} fue aceptado en el grupo.`,
+            mentions: [estado.objetivo]
+          })
+        } catch (err) {
+          console.error('Error al aprobar solicitud tras la encuesta:', err)
+          await sock.sendMessage(jid, {
+            text: `⚠️ La encuesta alcanzó *${estado.umbral}* votos "Sí", pero no pude aceptar a @${numero}. ¿Sigo siendo administrador?`,
+            mentions: [estado.objetivo]
+          }).catch(() => {})
+        }
+      } else if (estado.tipo === 'acceso') {
         try {
           agregarUsuarioPermitido(jid, estado.objetivo)
           await sock.sendMessage(jid, {
