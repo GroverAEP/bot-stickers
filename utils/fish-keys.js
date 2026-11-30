@@ -39,7 +39,7 @@ export function agregarKey(key) {
   const actuales = cargar()
   if (actuales.includes(limpio)) return { ok: true, duplicada: true, total: actuales.length }
   if (actuales.length >= MAXIMO) return { ok: false, motivo: 'lleno', total: actuales.length }
-  actuales.push(limpió)
+  actuales.push(limpio)
   guardar(actuales)
   return { ok: true, total: actuales.length }
 }
