@@ -161,6 +161,7 @@ export async function ejecutar(sock, msg) {
 ┃   • ${p}ajustes minutos <0-1440m|15-86400s>  (0 = sin límite)
 ┃   • ${p}ajustes avisos <si|no>
 ┃   • ${p}ajustes fish_key <key|list|reset>
+┃   • ${p}ajustes fish_modelo <modelo|ver|reset>
 ┃   • ${p}ajustes reset
 ┃
 ┣━━〔 ℹ️ *Información* 〕━━

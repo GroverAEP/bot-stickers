@@ -22,6 +22,8 @@ data/kick-contador.json
 data/fish-voz.json
 # API keys de Fish Audio (hasta 4)
 data/fish-keys.json
+# Modelo seleccionado de Fish Audio
+data/fish-modelo.txt
 
 # Archivos temporales / de pruebas locales
 confi_error.txt

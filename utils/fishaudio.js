@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { obtenerKeys } from './fish-keys.js'
+import { obtenerModeloFish } from './fish-modelo.js'
 
 const API = 'https://api.fish.audio'
 const keysDesactivadas = new Set()
@@ -47,6 +48,9 @@ export async function cargarConfig() {
   keys.push(...obtenerKeys())
   cache.apiKeys = [...new Set(keys.map((k) => String(k).trim()).filter(Boolean))].slice(0, 4)
   cache.apiKey = cache.apiKeys[0] || ''
+  // Override del modelo seleccionado desde el bot (si existe).
+  const modeloOverride = obtenerModeloFish()
+  if (modeloOverride) cache.modelo = modeloOverride
   return cache
 }
 

@@ -13,6 +13,12 @@ import {
   obtenerKeys
 } from '../utils/fish-keys.js'
 import { limpiarCache as limpiarCacheFish } from '../utils/fishaudio.js'
+import {
+  MODELOS_VALIDOS,
+  guardarModeloFish,
+  obtenerModeloFish,
+  restablecerModeloFish
+} from '../utils/fish-modelo.js'
 
 export const nombre = ['ajustes', 'config']
 
@@ -237,6 +243,40 @@ export async function ejecutar(sock, msg) {
       ? `ℹ️ Esa key ya estaba guardada.`
       : `✅ API key de Fish Audio guardada (${resultado.total}/${MAXIMO_KEYS}).`
     return sock.sendMessage(jid, { text: mensaje }, { quoted: msg })
+  }
+
+  if (['fish_modelo', 'fish_model', 'fishmodel', 'modelo_fish'].includes(sub)) {
+    const accion = valor.toLowerCase()
+
+    if (!valor || ['ver', 'actual'].includes(accion)) {
+      const actual = obtenerModeloFish() || 's2.1-pro (por defecto)'
+      return sock.sendMessage(jid, {
+        text: `🐟 *Modelo de Fish Audio actual:* *${actual}*\n\n` +
+          `Modelos válidos: ${MODELOS_VALIDOS.join(', ')}\n` +
+          `Cambiar: *${p}ajustes fish_modelo <modelo>*\n` +
+          `Restablecer: *${p}ajustes fish_modelo reset*`
+      }, { quoted: msg })
+    }
+
+    if (['reset', 'default', 'defecto'].includes(accion)) {
+      restablecerModeloFish()
+      limpiarCacheFish()
+      return sock.sendMessage(jid, {
+        text: `✅ Modelo de Fish Audio restablecido al por defecto (s2.1-pro).`
+      }, { quoted: msg })
+    }
+
+    if (!MODELOS_VALIDOS.includes(valor)) {
+      return sock.sendMessage(jid, {
+        text: `❌ Modelo no válido. Opciones: ${MODELOS_VALIDOS.join(', ')}`
+      }, { quoted: msg })
+    }
+
+    guardarModeloFish(valor)
+    limpiarCacheFish()
+    return sock.sendMessage(jid, {
+      text: `✅ Modelo de Fish Audio cambiado a *${valor}*.`
+    }, { quoted: msg })
   }
 
   return sock.sendMessage(jid, {
