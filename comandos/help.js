@@ -171,6 +171,9 @@ export async function ejecutar(sock, msg) {
 ┃ • *${p}grant_top*
 ┃   Elige al azar uno de los 5 con más likes y abre la encuesta .autorizar.
 ┃
+┃ • *${p}cerrar*
+┃   Cierra manualmente la encuesta abierta en el grupo.
+┃   _Solo el propietario o un administrador._
 ┃ • *${p}top* ó *${p}likes*
 ┃   Muestra el top 5 de miembros con más likes (reacciones recibidas).
 ┃

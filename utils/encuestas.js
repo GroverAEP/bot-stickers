@@ -52,6 +52,15 @@ export function estadoEncuesta(jid) {
   return abiertas.get(jid) || null
 }
 
+/** Cierra manualmente la encuesta abierta en un grupo. Devuelve el estado cerrado o null. */
+export function cerrarEncuesta(jid) {
+  const estado = abiertas.get(jid)
+  if (!estado) return null
+  detenerTemporizador(estado)
+  abiertas.delete(jid)
+  return estado
+}
+
 /**
  * Crea y envía la encuesta de expulsión. Devuelve el WAMessage enviado o null
  * si ya había una encuesta abierta.

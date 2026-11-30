@@ -67,6 +67,7 @@ El prefijo por defecto es `.` (configurable en `config.js`).
 | `.autorizar @usuario` | `.grant`, `.votar_add` | Abre una encuesta (Sí/No) para dar acceso a los comandos del bot en el grupo. |
 | `.revision` | `.revisar`, `.solicitud` | Elige una solicitud pendiente al azar y abre una encuesta para aceptarla en el grupo. |
 | `.grant_top` | `.grant_random`, `.grant_likes`, `.top_grant` | Elige al azar uno de los 5 con más likes y ejecuta `.autorizar` para ese usuario. |
+| `.cerrar` | `.cerrar_encuesta`, `.close_poll`, `.cancelar_encuesta` | Cierra manualmente la encuesta abierta en el grupo (sin realizar acciones). |
 | `.top` | `.likes`, `.ranking`, `.top5` | Muestra el top 5 de miembros con más likes (reacciones recibidas) en el grupo. |
 
 ### 👁️ Uso de `.showme` y stickers desde citas
