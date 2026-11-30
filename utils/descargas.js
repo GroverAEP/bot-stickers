@@ -5,6 +5,17 @@ import path from 'path'
 import os from 'os'
 import config from '../config.js'
 
+// `--ffmpeg-location` solo debe pasarse si es una ruta real; si FFMPEG es
+// simplemente "ffmpeg" (en PATH), yt-dlp lo rompe al buscar el binario.
+function argumentosFfmpeg() {
+  try {
+    if (FFMPEG && (path.isAbsolute(FFMPEG) || fs.existsSync(FFMPEG))) {
+      return ['--ffmpeg-location', FFMPEG]
+    }
+  } catch {}
+  return []
+}
+
 /**
  * Detecta fuentes de cookies para yt-dlp:
  * 1) Archivo cookies.txt en la raíz del bot (útil para Termux / VPS).
@@ -81,7 +92,7 @@ function ejecutarYtDlpVideo(url, formatoArgs, cookieArgs = []) {
 
     const outTemplate = path.join(os.tmpdir(), `ytdl_vid_${id}.%(ext)s`)
     const args = [
-      '--ffmpeg-location', FFMPEG,
+      ...argumentosFfmpeg(),
       '--no-playlist',
       '--no-warnings',
       '--no-check-certificates',
@@ -117,16 +128,20 @@ function ejecutarYtDlpVideo(url, formatoArgs, cookieArgs = []) {
 /**
  * Descarga solo el audio de un enlace con yt-dlp y lo convierte a MP3.
  */
-export async function descargarAudioUrl(url, { maxMb = 60 } = {}) {
+export async function descargarAudioUrl(url, { maxMb = 80 } = {}) {
   const cookieArgs = detectarArgumentosCookies()
   const planes = [
     ...(cookieArgs.length > 0 ? [{ usarCookies: true }] : []),
     { usarCookies: false }
   ]
 
+  // Se intenta primero buena calidad y, si falla o pesa demasiado, se baja
+  // progresivamente la calidad para que la música siga siendo audible.
   const formatos = [
-    ['-f', 'ba/b'],
-    ['-f', 'b']
+    ['-f', 'ba/b', '--audio-quality', '5'],
+    ['-f', 'ba/b', '--audio-quality', '7'],
+    ['-f', 'bestaudio/best', '--audio-quality', '9'],
+    ['-f', 'worstaudio/worst', '--audio-quality', '9']
   ]
 
   for (const plan of planes) {
@@ -139,7 +154,7 @@ export async function descargarAudioUrl(url, { maxMb = 60 } = {}) {
   return null
 }
 
-function ejecutarYtDlpAudio(url, formatoArgs, cookieArgs = [], maxMb = 60) {
+function ejecutarYtDlpAudio(url, formatoArgs, cookieArgs = [], maxMb = 80) {
   return new Promise((resolve) => {
     const id = Date.now() + '_' + Math.random().toString(36).slice(2, 7)
     const finalMp3 = path.join(os.tmpdir(), `ytdl_audio_${id}.mp3`)
@@ -151,16 +166,15 @@ function ejecutarYtDlpAudio(url, formatoArgs, cookieArgs = [], maxMb = 60) {
 
     const outTemplate = path.join(os.tmpdir(), `ytdl_audio_${id}.%(ext)s`)
     const args = [
-      '--ffmpeg-location', FFMPEG,
+      ...argumentosFfmpeg(),
       '--no-playlist',
       '--no-warnings',
       '--no-check-certificates',
       '--geo-bypass',
-      '--retries', '3',
-      '--socket-timeout', '20',
+      '--retries', '5',
+      '--socket-timeout', '30',
       '-x',
       '--audio-format', 'mp3',
-      '--audio-quality', '4',
       '--max-filesize', `${maxMb}M`,
       '--user-agent', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
       ...cookieArgs,
