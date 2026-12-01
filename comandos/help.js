@@ -46,9 +46,10 @@ export async function ejecutar(sock, msg) {
 ┃   _Uso: ${p}mixlink <link> (opciones: crop, full, aspect)._
 ┃
 ┃ • *${p}ssa*
-┃   Guarda un sticker y luego lo fusiona con el audio de un audio o video citado.
-┃   _Uso: 1) cita un sticker con ${p}ssa. 2) responde a un audio/video con ${p}ssa._
+┃   Guarda un sticker o una imagen y luego lo fusiona con el audio de un audio o video citado.
+┃   _Uso: 1) cita un sticker o imagen con ${p}ssa. 2) responde a un audio/video con ${p}ssa._
 ┃   _Si el sticker dura más que el audio, se recorta a la duración del audio._
+┃   _La caché se limpia al crear el sound sticker para poder empezar otro._
 ┃
 ┃ • *${p}pack* ó *${p}packn*
 ┃   Crea un pack de hasta 15 stickers *sin audio* desde enlaces separados por "-".

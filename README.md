@@ -63,7 +63,7 @@ El prefijo por defecto es `.` (configurable en `config.js`).
 | `.mixlr` | `.mixh`, `.partirlr`, `.mitades` | Divide un video horizontalmente en **2 stickers [Izquierda ◀ \| ▶ Derecha] con sonido**, que al unirse forman el video completo. |
 | `.mixlink` | `.mixurl`, `.saurl` | Descarga un video de YouTube/TikTok/Instagram (o usa un video citado) y crea un **Sound Sticker**. |
 | `.mixcolor` | `.mixc`, `.coloraudio` | Crea un Sound Sticker con un ecualizador multicolor que se anima con el audio. |
-| `.ssa` | `.sticker-sound`, `.soundsticker` | Guarda un sticker en caché y luego lo fusiona con el audio de un audio o video citado para crear un Sound Sticker. Si el sticker dura más que el audio, se recorta a la duración del audio. |
+| `.ssa` | `.sticker-sound`, `.soundsticker` | Guarda un sticker o una imagen en caché y luego lo fusiona con el audio de un audio o video citado para crear un Sound Sticker. La caché se limpia al enviar el resultado. Si el sticker dura más que el audio, se recorta a la duración del audio. |
 | `.pack` / `.packn` | `.stickerpack`, `.spack` | Crea un **pack de stickers sin audio** (hasta 15) a partir de enlaces separados por `-`. Acepta imágenes directas y videos de YouTube, TikTok, Instagram, etc. |
 | `.packa` | `.packaudio`, `.packconaudio` | Crea hasta 15 **stickers con audio** extrayendo el sonido de los videos de los enlaces. Se envían como Sound Stickers individuales (WhatsApp no admite audio dentro de un pack nativo). |
 
@@ -83,13 +83,14 @@ El prefijo por defecto es `.` (configurable en `config.js`).
 #### Uso de `.ssa`
 
 ```text
-.ssa        # respondiendo o citando un sticker: lo guarda en caché
+.ssa        # respondiendo o citando un sticker o imagen: lo guarda en caché
 .ssa        # respondiendo a un audio o video: crea el sticker con su audio
 ```
 
-1. Cita o envía un sticker con `.ssa`; el bot lo guarda durante 30 minutos.
+1. Cita o envía un sticker o una imagen con `.ssa`; el bot lo guarda durante 30 minutos. Las imágenes se convierten automáticamente en sticker WebP estático.
 2. Responde a un audio o video con `.ssa`; el bot extrae el audio y lo fusiona con el sticker guardado.
 3. Si el sticker animado es más largo que el audio, se recorta automáticamente a la duración del audio. Si es más corto, el movimiento se repite hasta cubrir el audio.
+4. Al enviar el sound sticker, la caché de ese chat se limpia automáticamente para que puedas crear el siguiente sin reiniciar nada.
 
 ### 📥 Descargas y Edición
 
@@ -521,7 +522,7 @@ bot-stickers/
 │   ├── mixlr.js          # .mixlr — partir video horizontalmente [Izq / Der] con audio
 │   ├── mixlink.js        # .mixlink — Sound Sticker desde enlace/video
 │   ├── mixcolor.js       # .mixcolor — Sound Sticker con ecualizador
-│   ├── ssa.js            # .ssa — guardar sticker y fusionarlo con un audio
+│   ├── ssa.js            # .ssa — guarda sticker/imagen y lo fusiona con audio
 │   ├── pack.js           # .packn/.packa — packs con y sin audio desde enlaces
 │   ├── audio.js          # .audio — extraer/descargar audio
 │   ├── video.js          # .video — descargar/convertir video
