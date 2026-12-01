@@ -28,6 +28,8 @@ data/fish-modelo.txt
 data/ollama-modelo.txt
 data/ollama-url.txt
 data/ollama.pid
+# Chats con respuestas automáticas activadas
+data/auto-respuesta.json
 # Conteo de likes por reacciones en grupos
 data/likes.json
 

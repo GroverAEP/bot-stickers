@@ -39,6 +39,14 @@ export async function crearEstado(sock, jid, texto, quoted = null) {
         // Si el servidor no permite editar, se mantiene el mensaje original
         // para no llenar el chat con mensajes adicionales.
       }
+    },
+    async eliminar() {
+      if (!key) return
+      const clave = key
+      key = null
+      try {
+        await sock.sendMessage(jid, { delete: clave })
+      } catch {}
     }
   }
 }

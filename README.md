@@ -24,6 +24,8 @@ Bot personal multifuncional para WhatsApp basado en [@whiskeysockets/baileys](ht
 - 🖼️🎬 **Sticker → Imagen/Video** — Convierte cualquier sticker a PNG (`.toimg`) o a MP4 incluyendo su audio si es Sound Sticker (`.tovideo`).
 - 🎙️ **Transcripción de voz con IA** — Transcribe notas de voz, audios o videos con Whisper cuantizado de Hugging Face y procesa el texto con modelos pequeños de Ollama (`.voz`).
 - 🧠 **Ollama local en Termux** — Inicia/detiene el servidor, descarga modelos ligeros y conversa con ellos sin depender de la nube (`.ollama`, `.chat`).
+- 🔊 **IA que responde con voz** — Pregunta a Ollama y recibe la respuesta como nota de voz generada con Fish Audio (`.preguntar`).
+- 🤖 **Respuestas automáticas** — El propietario puede activar por chat respuestas a menciones y citas del bot, en texto o en audio (`.auto`).
 - 🗣️ **Generación de voz (TTS)** — Convierte texto en notas de voz con un modelo MMS/VITS cuantizado de Hugging Face (`.decir`).
 - 👁️ **Ver una vez** — Recupera imágenes, videos y audios de una sola visualización que estén disponibles en el chat (`.showme`).
 - 🎵 **Sound Sticker desde enlace** — Descarga un video de YouTube/TikTok/Instagram y lo convierte en sticker con audio (`.mixlink`).
@@ -185,6 +187,11 @@ El prefijo por defecto es `.` (configurable en `config.js`).
 | :--- | :--- | :--- |
 | `.voz` | `.stt`, `.transcribir`, `.ia` | Transcribe una nota de voz, audio, video o sticker con sonido y envía solo el texto reconocido. |
 | `.chat <texto>` | `.asistente`, `.charla` | Conversa con el modelo local de Ollama. Mantiene un historial corto por chat. Usa `.chat nuevo` para reiniciarlo. |
+| `.preguntar <pregunta>` | `.vozia`, `.audioia`, `.respuestavoz`, `.pensar` | Pregunta a Ollama y envía la respuesta como nota de voz con Fish Audio. Si Fish falla, responde en texto. |
+| `.auto on [texto\|voz]` | `.autorespuesta` | Activa respuestas automáticas a menciones y citas del bot en este chat. Por defecto usa voz. |
+| `.auto modo texto\|voz` | — | Cambia el formato de las respuestas automáticas sin desactivarlas. |
+| `.auto off` | — | Desactiva las respuestas automáticas en este chat. |
+| `.auto` | `.auto estado` | Muestra si las respuestas automáticas están activas y en qué formato. |
 | `.ollama estado` | `.llm estado` | Muestra si el servidor de Ollama está activo, el modelo seleccionado y los modelos instalados. |
 | `.ollama iniciar` | `.ollama start` | Ejecuta `ollama serve` en segundo plano (útil en Termux). |
 | `.ollama detener` | `.ollama stop` | Detiene el servidor local de Ollama. |
@@ -230,6 +237,36 @@ Luego, desde WhatsApp:
 - Los modelos recomendados para empezar son `qwen2.5:0.5b` (~400 MB) o `gemma3:270m` (~300 MB). En teléfonos con 4 GB o más de RAM libre puedes probar `gemma3:1b`.
 - El historial de `.chat` es por chat y vive en memoria; `.chat nuevo` lo reinicia.
 - Los comandos de administración (`iniciar`, `detener`, `instalar`, `usar`, `borrar`) solo los puede ejecutar el propietario.
+
+#### Respuestas con voz y automáticas
+
+`.preguntar` une Ollama y Fish Audio: el modelo local redacta la respuesta y Fish la convierte en nota de voz.
+
+```text
+.preguntar ¿Por qué el cielo es azul?
+.preguntar ¿Qué es Termux?
+```
+
+- Si no hay API key de Fish Audio o la síntesis falla, la respuesta se envía como texto.
+- La voz usada es la del chat (`fish voz <id>`); si no hay, se usa la voz por defecto de Fish.
+- Para que el audio no sea eterno, el modelo responde en una a cuatro frases.
+
+`.auto` permite que el bot conteste solo cuando lo mencionan con `@` o cuando citan un mensaje suyo:
+
+```text
+.auto on            # respuestas en nota de voz
+.auto on texto      # respuestas en texto
+.auto modo voz      # cambia el formato sin desactivarlo
+.auto off           # desactiva en este chat
+.auto               # muestra el estado
+```
+
+- La configuración es **por chat**: activarlo en un grupo no afecta a otros chats.
+- Solo el propietario puede activarlo, desactivarlo o cambiar el formato.
+- El estado se guarda en `data/auto-respuesta.json`.
+- Las respuestas automáticas no se disparan con mensajes propios ni con comandos, para evitar bucles.
+- En modo voz, si Fish Audio falla, la respuesta automática se envía como texto.
+
 
 > [!NOTE]
 > El propietario (la cuenta que ejecuta el bot) puede usar **cualquier comando** en **otros chats privados** y en **grupos**, pero en los grupos **ningún otro miembro** puede ejecutar comandos. Se controla con `permitirPropietarioEnOtrosChats` y `permitirPropietarioEnGrupos` en `config.js` (ambos `true` por defecto). Si los desactivas, los chats correspondientes se ignoran por completo.
@@ -623,6 +660,8 @@ bot-stickers/
 │   ├── voz.js            # .voz — transcripción y procesamiento con IA
 │   ├── ollama.js         # .ollama — servidor y modelos locales de Ollama
 │   ├── chat.js           # .chat — conversación con el modelo local
+│   ├── preguntar.js      # .preguntar — Ollama + Fish Audio en nota de voz
+│   ├── auto.js           # .auto — respuestas automáticas a menciones y citas
 │   ├── decir.js          # .decir — generación de voz (TTS)
 │   ├── vld.js            # .vld — voces de personajes (Miku, Teto)
 │   ├── showme.js         # .showme — recuperar medios de una sola visualización
@@ -635,6 +674,7 @@ bot-stickers/
     ├── logger.js         # Consola visual estética ANSI en tiempo real
     ├── ia-audio.js       # Hugging Face (Whisper/TTS) + Ollama
     ├── ollama.js         # Servidor Ollama, modelos y chat (/api/*)
+    ├── auto-respuesta.js # Detección de menciones/citas y respuesta automática
     ├── estado.js         # Edición de un único mensaje de progreso
     ├── descargas.js      # Descarga robusta con yt-dlp (YouTube/TikTok/IG)
     ├── media-message.js  # Citas y contenido multimedia normalizado
@@ -656,6 +696,7 @@ bot-stickers/
 - **Sound Stickers:** Baileys no decodifica el campo 26 (`AudioMessage`) de `StickerMessage` ni el campo 134 de `Message`. El módulo `utils/sound-sticker.js` parchea `StickerMessage.decode` para extraer y cachear el audio automáticamente.
 - **IA de audio/voz:** `utils/ia-audio.js` convierte el audio a PCM 16 kHz con FFmpeg, transcribe localmente con Whisper cuantizado (ONNX q8) de Hugging Face y envía el texto a Ollama (`/api/chat`) para limpiarlo, resumirlo o responder preguntas. Los modelos se descargan una sola vez y quedan cacheados.
 - **Ollama independiente:** `utils/ollama.js` administra `ollama serve` como proceso aparte (inicio, parada, logs y PID), descarga/elimina modelos vía `/api/pull` y `/api/delete`, y guarda el modelo/URL elegidos en `data/ollama-modelo.txt` y `data/ollama-url.txt`. Los comandos `.ollama` y `.chat` usan ese módulo; los cambios de modelo o servidor se aplican sin reiniciar el bot.
+- **Respuestas automáticas:** `utils/auto-respuesta.js` detecta menciones (`mentionedJid`) y citas cuyo autor es el bot, consulta a Ollama y responde en texto o con Fish Audio según `.auto`. El estado por chat vive en `data/auto-respuesta.json` y solo lo modifica el propietario.
 - **Generación de voz:** `.decir` usa un modelo TTS MMS/VITS cuantizado (`Xenova/mms-tts-spa`, ~37 MB) para crear el audio y FFmpeg lo convierte a OGG/Opus. Whisper solo se usa para transcribir, no para generar voz.
 - **Acceso en otros chats:** si `permitirPropietarioEnOtrosChats` es `true`, la cuenta propietaria puede usar cualquier comando en chats privados (`@s.whatsapp.net` o `@lid`). Si `permitirPropietarioEnGrupos` es `true`, puede usarlos también en grupos (`@g.us`), pero **solo el propietario**: los mensajes de otros miembros se ignoran. Además, un contacto autorizado con `.add_user` puede usar el bot en **su chat privado** aunque `soloMiChat` sea `true`; el permiso se evalúa antes que esa opción. La lógica está centralizada en `utils/acceso.js`.
 - **FFmpeg:** el bot usa exclusivamente el FFmpeg del sistema (`ffmpeg` en PATH). En Termux, instálalo con `pkg install ffmpeg`; esto evita binarios precompilados incompatibles con Android ARM64.

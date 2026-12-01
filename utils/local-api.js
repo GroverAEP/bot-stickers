@@ -226,6 +226,8 @@ const METADATA_COMANDOS = {
   voz: { area: 'IA / Voz', description: 'Transcribe audio y procesa con Ollama.', parameters: '[limpio|resumen|pregunta|estado]', example: '.voz resumen', mediaType: 'audio' },
   chat: { area: 'IA / Voz', description: 'Conversa con el modelo local de Ollama.', parameters: '<texto|nuevo|estado|modelo>', example: '.chat ¿Qué es Termux?', requiresArgs: true },
   ollama: { area: 'IA / Voz', description: 'Administra el servidor Ollama y sus modelos.', parameters: '<estado|iniciar|detener|modelos|instalar|usar|recomendar>', example: '.ollama estado' },
+  preguntar: { area: 'IA / Voz', description: 'Pregunta a Ollama y responde con una nota de voz de Fish Audio.', parameters: '<pregunta>', example: '.preguntar ¿Por qué el cielo es azul?', requiresArgs: true },
+  auto: { area: 'IA / Voz', description: 'Activa respuestas automáticas a menciones y citas del bot.', parameters: '<on [texto|voz]|off|modo texto|voz|estado>', example: '.auto on voz' },
   decir: { area: 'IA / Voz', description: 'Genera nota de voz desde texto.', parameters: '<texto>', example: '.decir Hola', requiresArgs: true },
   vld: { area: 'IA / Voz', description: 'Genera voz de personaje (miku/teto).', parameters: '<miku|teto> <texto>', example: '.vld miku Hola', requiresArgs: true },
   fish: { area: 'IA / Voz', description: 'Genera voz con Fish Audio.', parameters: '<texto|buscar|voz>', example: '.fish Hola', requiresArgs: true },

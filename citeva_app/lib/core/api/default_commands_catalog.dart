@@ -265,6 +265,23 @@ const List<CommandDef> kDefaultCitevaCommands = [
     example: '.ollama estado',
   ),
   CommandDef(
+    name: 'preguntar',
+    aliases: ['vozia', 'audioia', 'respuestavoz', 'pensar'],
+    area: CommandArea.aiVoice,
+    description: 'Pregunta a Ollama y recibe la respuesta como nota de voz de Fish Audio.',
+    parameters: '<pregunta>',
+    example: '.preguntar ¿Por qué el cielo es azul?',
+    requiresArgs: true,
+  ),
+  CommandDef(
+    name: 'auto',
+    aliases: ['autorespuesta', 'automencion', 'mencion', 'autochat'],
+    area: CommandArea.aiVoice,
+    description: 'Activa respuestas automáticas cuando mencionan o citan al bot.',
+    parameters: '<on [texto|voz]|off|modo texto|voz|estado>',
+    example: '.auto on voz',
+  ),
+  CommandDef(
     name: 'voz',
     aliases: ['stt', 'transcribir', 'ia'],
     area: CommandArea.aiVoice,

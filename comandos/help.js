@@ -148,6 +148,15 @@ export async function ejecutar(sock, msg) {
 ┃   _Uso: ${p}ollama estado, ${p}ollama iniciar, ${p}ollama instalar qwen2.5:0.5b._
 ┃   _En Termux: pkg install ollama_
 ┃
+┃ • *${p}preguntar* ó *${p}vozia*
+┃   Pregunta a Ollama y recibe la respuesta como nota de voz con Fish Audio.
+┃   _Uso: ${p}preguntar ¿Por qué el cielo es azul?_
+┃   _También puedes responder a un texto con ${p}preguntar._
+┃
+┃ • *${p}auto* ó *${p}autorespuesta*
+┃   Activa respuestas automáticas cuando mencionan o citan al bot (solo el propietario).
+┃   _Uso: ${p}auto on, ${p}auto on texto, ${p}auto modo voz, ${p}auto off._
+┃
 ┃ • *${p}voz* ó *${p}stt*
 ┃   Transcribe notas de voz, audios o videos con Hugging Face.
 ┃   _Uso: Responde al audio con ${p}voz._

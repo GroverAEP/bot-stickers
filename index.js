@@ -60,6 +60,8 @@ import * as rom from './comandos/rom.js'
 import * as calidad from './comandos/calidad.js'
 import * as ollama from './comandos/ollama.js'
 import * as chat from './comandos/chat.js'
+import * as preguntar from './comandos/preguntar.js'
+import * as auto from './comandos/auto.js'
 import { instalarParcheStickerConAudio } from './utils/sound-sticker.js'
 import { MARCA_BOT } from './utils/branding.js'
 import { permitirComando, usuarioPermitidoEnChat } from './utils/acceso.js'
@@ -76,6 +78,7 @@ import {
   logError
 } from './utils/logger.js'
 import { crearServidorLocal } from './utils/local-api.js'
+import { procesarAutoRespuesta } from './utils/auto-respuesta.js'
 
 // Habilita el soporte de stickers con audio (envío y recepción).
 instalarParcheStickerConAudio()
@@ -85,7 +88,7 @@ const ajustesIniciales = obtenerAjustes('')
 if (ajustesIniciales.atajo) config.prefijo = ajustesIniciales.atajo
 
 const comandos = new Map()
-for (const cmd of [sticker, mix, mixsplit, mixlr, mixlink, mixcolor, help, audio, video, mute, separar, cv, vimg, vaudio, adub, vs, voz, decir, toimg, tovideo, vld, showme, traducir, dado, moneda, ppt, kick, autorizar, revision, grantTop, cerrarEncuestaCmd, ssa, pack, cortar, dividir, girar, top, buscar, ajustes, quitarTodos, fish, accesoGrupo, rom, calidad, ollama, chat]) {
+for (const cmd of [sticker, mix, mixsplit, mixlr, mixlink, mixcolor, help, audio, video, mute, separar, cv, vimg, vaudio, adub, vs, voz, decir, toimg, tovideo, vld, showme, traducir, dado, moneda, ppt, kick, autorizar, revision, grantTop, cerrarEncuestaCmd, ssa, pack, cortar, dividir, girar, top, buscar, ajustes, quitarTodos, fish, accesoGrupo, rom, calidad, ollama, chat, preguntar, auto]) {
   for (const n of cmd.nombre) comandos.set(n, cmd)
 }
 
@@ -358,34 +361,43 @@ async function iniciar() {
         esPropietario,
         esUsuarioPermitido: (esGrupo || esPrivado) && usuarioPermitidoEnChat(msg.key.remoteJid, identidadesRemitente)
       })
-      if (!permitido) continue
+      if (cmd) {
+        if (!permitido) continue
 
-      if (!cmd) continue
+        const tInicio = Date.now()
+        const autorNumero = soloNumero(remitente)
 
-      const tInicio = Date.now()
-      const autorNumero = soloNumero(remitente)
+        try {
+          await cmd.ejecutar(sock, msg)
+          const duracion = Date.now() - tInicio
+          localApi.onCommandExecuted({ cmd: nombreCmd, duracion })
+          logComando({
+            cmd: nombreCmd,
+            autor: autorNumero,
+            chat: msg.key.remoteJid,
+            esGrupo,
+            tiempoMs: duracion
+          })
+        } catch (errCmd) {
+          const duracion = Date.now() - tInicio
+          localApi.onCommandExecuted({ cmd: nombreCmd, duracion, error: errCmd })
+          logComando({
+            cmd: nombreCmd,
+            autor: autorNumero,
+            chat: msg.key.remoteJid,
+            esGrupo,
+            tiempoMs: duracion,
+            error: errCmd
+          })
+        }
+        continue
+      }
 
-      try {
-        await cmd.ejecutar(sock, msg)
-        const duracion = Date.now() - tInicio
-        localApi.onCommandExecuted({ cmd: nombreCmd, duracion })
-        logComando({
-          cmd: nombreCmd,
-          autor: autorNumero,
-          chat: msg.key.remoteJid,
-          esGrupo,
-          tiempoMs: duracion
-        })
-      } catch (errCmd) {
-        const duracion = Date.now() - tInicio
-        localApi.onCommandExecuted({ cmd: nombreCmd, duracion, error: errCmd })
-        logComando({
-          cmd: nombreCmd,
-          autor: autorNumero,
-          chat: msg.key.remoteJid,
-          esGrupo,
-          tiempoMs: duracion,
-          error: errCmd
+      // Respuestas automáticas solo para texto que no sea un comando. El
+      // propietario las activa por chat con `.auto`.
+      if (!empiezaComando) {
+        await procesarAutoRespuesta(sock, msg, { prefijo: config.prefijo }).catch((err) => {
+          if (config.debug) logError('Respuesta automática', err)
         })
       }
     }
