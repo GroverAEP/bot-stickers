@@ -91,6 +91,18 @@ export async function ejecutar(sock, msg) {
 ┃   Acelera el video y su audio entre 1.0x y 3.0x.
 ┃   _Uso: Responde a un video con ${p}cv 1.2, ${p}cv 1.5, ${p}cv 2.0_
 ┃
+┃ • *${p}cortar* ó *${p}trim*
+┃   Recorta un video entre un segundo inicial y uno final.
+┃   _Uso: ${p}cortar <inicio> <fin> — ej: ${p}cortar 5 15, ${p}cortar 10, ${p}cortar 1:30 2:00_
+┃
+┃ • *${p}dividir* ó *${p}partes*
+┃   Divide un video en partes iguales (2 a 10).
+┃   _Uso: ${p}dividir 3 — envía el video con el comando o respóndelo._
+┃
+┃ • *${p}girar* ó *${p}rotar*
+┃   Gira o voltea un video: 90, 180, 270, espejo o vertical.
+┃   _Uso: ${p}girar 90, ${p}girar 270, ${p}girar espejo_
+┃
 ┃ • *${p}vimg* ó *${p}imgvideo*
 ┃   Crea un video MP4 combinando una imagen y un audio.
 ┃   _Uso: Envía imagen con ${p}vimg respondiendo a un audio, o ${p}vimg <enlace>_

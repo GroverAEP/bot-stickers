@@ -16,6 +16,7 @@ Bot personal multifuncional para WhatsApp basado en [@whiskeysockets/baileys](ht
 - 🍪 **Descargas con Cookies de Navegador** — Extrae audio/video desde enlaces de YouTube, TikTok, Instagram con `yt-dlp` usando cookies de tu navegador local o `cookies.txt` para evitar bloqueos.
 - 🔇 **Silenciar / Separar** — Elimina el audio de un video (`.mute`) o sepáralo en video mudo + MP3 (`.separar`).
 - ⚡ **Control de velocidad** — Modifica la velocidad de videos entre 1.0x y 3.0x (`.cv`).
+- ✂️ **Edición de video** — Recorta entre segundos (`.cortar`), divide en partes iguales (`.dividir`) y gira o voltea (`.girar`).
 - 🖼️ **Foto + Audio → Video** — Une una imagen con un audio para crear un MP4 (`.vimg`).
 - 🎞️ **Fusionar audio en video** — Reemplaza o mezcla el audio de un video (`.vaudio`), o inserta un segundo audio en un punto/rango específico (`.adub`).
 - 📤 **Extraer Sound Sticker** — Convierte un sticker con audio de vuelta a MP4 con sonido (`.vs`).
@@ -83,6 +84,9 @@ El prefijo por defecto es `.` (configurable en `config.js`).
 | `.mute` | `.silenciar`, `.sin-audio` | Elimina la pista de audio de un video. |
 | `.separar` | `.split` | Separa un video en video mudo (MP4) + pista de audio (MP3). |
 | `.cv` | `.velocidad`, `.speed` | Cambia la velocidad del video y su audio (1.0x – 3.0x). |
+| `.cortar` | `.trim`, `.clip` | Recorta un video entre dos segundos. Ej: `.cortar 5 15`, `.cortar 10` (hasta el final) o `.cortar 1:30 2:00`. |
+| `.dividir` | `.partes`, `.splitvideo` | Divide un video en 2–10 partes iguales. Ej: `.dividir 3`. |
+| `.girar` | `.rotar`, `.voltear`, `.flip` | Gira o voltea un video: 90°, 180°, 270°, espejo o vertical. Ej: `.girar 270`, `.girar espejo`. |
 | `.vimg` | `.imgvideo`, `.fotoaudio` | Une una foto y un audio para crear un video MP4. |
 | `.vaudio` | `.merge`, `.fusionar` | Fusiona o reemplaza el audio de un video. Usa `.vaudio mix` para mezclar. |
 | `.adub` | `.insertaraudio`, `.iaudio` | Inserta un segundo audio en un punto o rango del video. Ej: `.adub 5` o `.adub 5-15`. |
@@ -502,6 +506,9 @@ bot-stickers/
 │   ├── mute.js           # .mute — silenciar video
 │   ├── separar.js        # .separar — separar video y audio
 │   ├── cv.js             # .cv — cambiar velocidad
+│   ├── cortar.js         # .cortar — recortar video entre segundos
+│   ├── dividir.js        # .dividir — dividir video en partes iguales
+│   ├── girar.js          # .girar — rotar o voltear video
 │   ├── vimg.js           # .vimg — foto + audio → video
 │   ├── vaudio.js         # .vaudio — fusionar audio en video
 │   ├── adub.js           # .adub — insertar audio en punto/rango

@@ -117,7 +117,7 @@ async function optimizarParaWhatsApp(buffer) {
   }
 }
 
-async function enviarVideoConFallback(sock, jid, buffer, caption, quoted) {
+export async function enviarVideoConFallback(sock, jid, buffer, caption, quoted) {
   try {
     return await sock.sendMessage(jid, { video: buffer, mimetype: 'video/mp4', caption }, { quoted })
   } catch (errorOriginal) {

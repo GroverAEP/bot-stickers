@@ -46,6 +46,9 @@ import * as grantTop from './comandos/grant-top.js'
 import * as cerrarEncuestaCmd from './comandos/cerrar-encuesta.js'
 import * as ssa from './comandos/ssa.js'
 import * as pack from './comandos/pack.js'
+import * as cortar from './comandos/cortar.js'
+import * as dividir from './comandos/dividir.js'
+import * as girar from './comandos/girar.js'
 import * as top from './comandos/top.js'
 import * as buscar from './comandos/buscar.js'
 import * as fish from './comandos/fish.js'
@@ -75,7 +78,7 @@ const ajustesIniciales = obtenerAjustes('')
 if (ajustesIniciales.atajo) config.prefijo = ajustesIniciales.atajo
 
 const comandos = new Map()
-for (const cmd of [sticker, mix, mixsplit, mixlr, mixlink, mixcolor, help, audio, video, mute, separar, cv, vimg, vaudio, adub, vs, voz, decir, toimg, tovideo, vld, showme, traducir, dado, moneda, ppt, kick, autorizar, revision, grantTop, cerrarEncuestaCmd, ssa, pack, top, buscar, ajustes, quitarTodos, fish, accesoGrupo]) {
+for (const cmd of [sticker, mix, mixsplit, mixlr, mixlink, mixcolor, help, audio, video, mute, separar, cv, vimg, vaudio, adub, vs, voz, decir, toimg, tovideo, vld, showme, traducir, dado, moneda, ppt, kick, autorizar, revision, grantTop, cerrarEncuestaCmd, ssa, pack, cortar, dividir, girar, top, buscar, ajustes, quitarTodos, fish, accesoGrupo]) {
   for (const n of cmd.nombre) comandos.set(n, cmd)
 }
 
