@@ -3,6 +3,7 @@ import makeWASocket, {
   useMultiFileAuthState,
   DisconnectReason,
   fetchLatestBaileysVersion,
+  fetchLatestWaWebVersion,
   Browsers,
   normalizeMessageContent
 } from '@whiskeysockets/baileys'
@@ -155,7 +156,15 @@ async function iniciar() {
 
   const { state, saveCreds } = await useMultiFileAuthState('./sesion')
   if (!metodoConexion) metodoConexion = await elegirMetodoConexion(state.creds.registered)
-  const { version } = await fetchLatestBaileysVersion()
+  // La versión de Baileys puede quedar desfasada respecto a WhatsApp Web y
+  // provocar el error 405 "Connection Failure" antes de mostrar el QR.
+  // Se prioriza la versión real de WhatsApp Web y se usa Baileys como respaldo.
+  let version
+  try {
+    ({ version } = await fetchLatestWaWebVersion())
+  } catch {
+    ({ version } = await fetchLatestBaileysVersion())
+  }
 
   const sock = makeWASocket({
     version,
