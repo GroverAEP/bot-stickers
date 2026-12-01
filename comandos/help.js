@@ -139,6 +139,15 @@ export async function ejecutar(sock, msg) {
 ┃
 ┣━━〔 🧠 *IA / Voz* 〕━━
 ┃
+┃ • *${p}chat* ó *${p}asistente*
+┃   Conversa con el modelo local de Ollama. Mantiene un historial corto por chat.
+┃   _Uso: ${p}chat <texto>, ${p}chat nuevo, ${p}chat estado._
+┃
+┃ • *${p}ollama* ó *${p}llm*
+┃   Controla el servidor de Ollama y sus modelos (iniciar, detener, instalar, usar).
+┃   _Uso: ${p}ollama estado, ${p}ollama iniciar, ${p}ollama instalar qwen2.5:0.5b._
+┃   _En Termux: pkg install ollama_
+┃
 ┃ • *${p}voz* ó *${p}stt*
 ┃   Transcribe notas de voz, audios o videos con Hugging Face.
 ┃   _Uso: Responde al audio con ${p}voz._

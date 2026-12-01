@@ -13,6 +13,7 @@ import os from 'node:os'
 import path from 'node:path'
 import config from '../config.js'
 import { FFMPEG_PATH as FFMPEG } from '../setup.js'
+import { obtenerConfigOllama } from './ollama.js'
 
 const DEFAULTS = {
   hfModelo: 'Xenova/whisper-base',
@@ -40,12 +41,18 @@ export function obtenerConfigIA() {
   const cfg = config.ia || {}
   const cacheDir = cfg.cacheDir
     || path.join(os.homedir(), '.cache', 'bot-stickers', 'transformers')
+  const ollama = obtenerConfigOllama()
 
   return {
     ...DEFAULTS,
     ...cfg,
     cacheDir,
-    maxSegundos: Math.max(1, Math.min(600, Number(cfg.maxSegundos) || DEFAULTS.maxSegundos))
+    maxSegundos: Math.max(1, Math.min(600, Number(cfg.maxSegundos) || DEFAULTS.maxSegundos)),
+    // El modelo y la URL de Ollama pueden cambiarse en caliente con .ollama
+    // sin editar config.js ni reiniciar el bot.
+    ollamaUrl: ollama.url,
+    ollamaModelo: ollama.modelo,
+    ollamaTimeoutMs: ollama.timeoutMs
   }
 }
 

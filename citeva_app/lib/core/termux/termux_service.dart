@@ -64,8 +64,9 @@ class TermuxService {
     });
   }
 
-  /// Instala dependencias faltantes (Node, FFmpeg, Git, yt-dlp), clona/prepara
-  /// el repositorio y arranca el bot con el puente local en 127.0.0.1:3000.
+  /// Instala dependencias faltantes (Node, FFmpeg, Git, yt-dlp, Ollama),
+  /// clona/prepara el repositorio y arranca el bot con el puente local en
+  /// 127.0.0.1:3000.
   Future<void> installAndStartBot({
     String repoUrl = defaultRepoUrl,
     String folderName = defaultFolder,
@@ -80,6 +81,8 @@ if ! command -v node >/dev/null 2>&1 || ! command -v ffmpeg >/dev/null 2>&1 || !
   pkg install -y git nodejs-lts ffmpeg python
   pip install -U yt-dlp || true
 fi
+# Ollama es opcional: solo se instala si el paquete existe en el repositorio.
+command -v ollama >/dev/null 2>&1 || pkg install -y ollama >/dev/null 2>&1 || true
 cd "\$HOME"
 if [ ! -d "$safeFolder/.git" ]; then
   git clone "$safeRepo" "$safeFolder"

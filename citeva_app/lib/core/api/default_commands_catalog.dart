@@ -248,6 +248,23 @@ const List<CommandDef> kDefaultCitevaCommands = [
 
   // IA / Voz
   CommandDef(
+    name: 'chat',
+    aliases: ['asistente', 'charla'],
+    area: CommandArea.aiVoice,
+    description: 'Conversa con el modelo local de Ollama.',
+    parameters: '<texto|nuevo|estado|modelo>',
+    example: '.chat ¿Qué es Termux?',
+    requiresArgs: true,
+  ),
+  CommandDef(
+    name: 'ollama',
+    aliases: ['llm', 'modelo'],
+    area: CommandArea.aiVoice,
+    description: 'Administra el servidor local de Ollama y sus modelos.',
+    parameters: '<estado|iniciar|detener|modelos|instalar|usar|recomendar>',
+    example: '.ollama estado',
+  ),
+  CommandDef(
     name: 'voz',
     aliases: ['stt', 'transcribir', 'ia'],
     area: CommandArea.aiVoice,

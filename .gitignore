@@ -24,6 +24,10 @@ data/fish-voz.json
 data/fish-keys.json
 # Modelo seleccionado de Fish Audio
 data/fish-modelo.txt
+# Modelo, URL y PID local de Ollama
+data/ollama-modelo.txt
+data/ollama-url.txt
+data/ollama.pid
 # Conteo de likes por reacciones en grupos
 data/likes.json
 

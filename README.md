@@ -23,6 +23,7 @@ Bot personal multifuncional para WhatsApp basado en [@whiskeysockets/baileys](ht
 - 📤 **Extraer Sound Sticker** — Convierte un sticker con audio de vuelta a MP4 con sonido (`.vs`).
 - 🖼️🎬 **Sticker → Imagen/Video** — Convierte cualquier sticker a PNG (`.toimg`) o a MP4 incluyendo su audio si es Sound Sticker (`.tovideo`).
 - 🎙️ **Transcripción de voz con IA** — Transcribe notas de voz, audios o videos con Whisper cuantizado de Hugging Face y procesa el texto con modelos pequeños de Ollama (`.voz`).
+- 🧠 **Ollama local en Termux** — Inicia/detiene el servidor, descarga modelos ligeros y conversa con ellos sin depender de la nube (`.ollama`, `.chat`).
 - 🗣️ **Generación de voz (TTS)** — Convierte texto en notas de voz con un modelo MMS/VITS cuantizado de Hugging Face (`.decir`).
 - 👁️ **Ver una vez** — Recupera imágenes, videos y audios de una sola visualización que estén disponibles en el chat (`.showme`).
 - 🎵 **Sound Sticker desde enlace** — Descarga un video de YouTube/TikTok/Instagram y lo convierte en sticker con audio (`.mixlink`).
@@ -183,6 +184,18 @@ El prefijo por defecto es `.` (configurable en `config.js`).
 | Comando | Alias | Descripción |
 | :--- | :--- | :--- |
 | `.voz` | `.stt`, `.transcribir`, `.ia` | Transcribe una nota de voz, audio, video o sticker con sonido y envía solo el texto reconocido. |
+| `.chat <texto>` | `.asistente`, `.charla` | Conversa con el modelo local de Ollama. Mantiene un historial corto por chat. Usa `.chat nuevo` para reiniciarlo. |
+| `.ollama estado` | `.llm estado` | Muestra si el servidor de Ollama está activo, el modelo seleccionado y los modelos instalados. |
+| `.ollama iniciar` | `.ollama start` | Ejecuta `ollama serve` en segundo plano (útil en Termux). |
+| `.ollama detener` | `.ollama stop` | Detiene el servidor local de Ollama. |
+| `.ollama reiniciar` | `.ollama restart` | Reinicia el servidor de Ollama. |
+| `.ollama servidor <url>` | `.ollama url <url>` | Usa un Ollama remoto (por ejemplo, tu PC en la misma red). |
+| `.ollama modelos` | `.ollama lista` | Lista los modelos descargados. |
+| `.ollama instalar <modelo>` | `.ollama pull <modelo>` | Descarga un modelo y lo selecciona como activo. |
+| `.ollama usar <modelo>` | `.ollama set <modelo>` | Cambia el modelo activo sin editar `config.js`. |
+| `.ollama borrar <modelo>` | `.ollama rm <modelo>` | Elimina un modelo descargado. |
+| `.ollama recomendar` | — | Muestra modelos recomendados según la RAM disponible en Termux. |
+| `.ollama probar <texto>` | `.ollama test <texto>` | Prueba rápida del modelo activo. |
 | `.voz limpio` | — | Transcribe y corrige puntuación/ortografía con Ollama. |
 | `.voz resumen` | — | Transcribe y resume el contenido con Ollama. |
 | `.voz pregunta <texto>` | — | Responde una pregunta usando únicamente la transcripción. |
@@ -192,6 +205,31 @@ El prefijo por defecto es `.` (configurable en `config.js`).
 
 > Responde al audio/video con el comando. `.voz` devuelve únicamente el texto reconocido. Ejemplo: responde a una nota de voz con `.voz` o `.voz resumen`.
 > Para generar voz: `.decir Hola, ¿cómo estás?` o responde a un texto con `.decir`.
+
+#### Ollama local en Termux
+
+Ollama funciona como un **servidor independiente** del bot. En Termux:
+
+```bash
+pkg install ollama
+```
+
+Luego, desde WhatsApp:
+
+```text
+.ollama estado              # comprueba si el servidor responde
+.ollama iniciar             # ejecuta "ollama serve" en segundo plano
+.ollama recomendar          # modelos ligeros según la RAM
+.ollama instalar qwen2.5:0.5b
+.chat ¿Qué es Termux?       # conversa con el modelo activo
+```
+
+- El modelo y la URL se guardan en `data/ollama-modelo.txt` y `data/ollama-url.txt`, así que puedes cambiarlos sin editar `config.js` ni reiniciar el bot.
+- `.ollama servidor http://192.168.1.50:11434` permite usar el Ollama de tu PC desde el teléfono.
+- Si usas un servidor remoto, en el equipo que lo ejecuta debes iniciarlo con `OLLAMA_HOST=0.0.0.0:11434 ollama serve`.
+- Los modelos recomendados para empezar son `qwen2.5:0.5b` (~400 MB) o `gemma3:270m` (~300 MB). En teléfonos con 4 GB o más de RAM libre puedes probar `gemma3:1b`.
+- El historial de `.chat` es por chat y vive en memoria; `.chat nuevo` lo reinicia.
+- Los comandos de administración (`iniciar`, `detener`, `instalar`, `usar`, `borrar`) solo los puede ejecutar el propietario.
 
 > [!NOTE]
 > El propietario (la cuenta que ejecuta el bot) puede usar **cualquier comando** en **otros chats privados** y en **grupos**, pero en los grupos **ningún otro miembro** puede ejecutar comandos. Se controla con `permitirPropietarioEnOtrosChats` y `permitirPropietarioEnGrupos` en `config.js` (ambos `true` por defecto). Si los desactivas, los chats correspondientes se ignoran por completo.
@@ -438,7 +476,7 @@ export default {
     maxSegundos: 60,                 // Audio máximo que se procesa (1-600)
     ollamaUrl: 'http://127.0.0.1:11434',
     ollamaModelo: 'gemma3:1b',       // Modelo GGUF pequeño de Ollama (Q4_K_M)
-    ollamaTimeoutMs: 90000,
+    ollamaTimeoutMs: 90000,           // Modelo/URL se pueden cambiar con .ollama
     ttsModelo: 'Xenova/mms-tts-spa', // Voz (TTS) cuantizada de Hugging Face
     ttsCuantizacion: 'q8',
     ttsMaxCaracteres: 600,
@@ -583,6 +621,8 @@ bot-stickers/
 │   ├── ajustes.js        # .ajustes — configuración de .kick
 │   ├── quitar-todos.js   # .quitar_todos — quita todos los accesos
 │   ├── voz.js            # .voz — transcripción y procesamiento con IA
+│   ├── ollama.js         # .ollama — servidor y modelos locales de Ollama
+│   ├── chat.js           # .chat — conversación con el modelo local
 │   ├── decir.js          # .decir — generación de voz (TTS)
 │   ├── vld.js            # .vld — voces de personajes (Miku, Teto)
 │   ├── showme.js         # .showme — recuperar medios de una sola visualización
@@ -594,6 +634,8 @@ bot-stickers/
     ├── sticker-convert.js # Conversión WebP → PNG/MP4
     ├── logger.js         # Consola visual estética ANSI en tiempo real
     ├── ia-audio.js       # Hugging Face (Whisper/TTS) + Ollama
+    ├── ollama.js         # Servidor Ollama, modelos y chat (/api/*)
+    ├── estado.js         # Edición de un único mensaje de progreso
     ├── descargas.js      # Descarga robusta con yt-dlp (YouTube/TikTok/IG)
     ├── media-message.js  # Citas y contenido multimedia normalizado
     ├── ultimo-media.js   # Caché del último video/imagen por chat
@@ -612,7 +654,8 @@ bot-stickers/
 
 - **Sin dependencias nativas (núcleo):** Se eliminaron `sharp` y `wa-sticker-formatter` para garantizar compatibilidad con Termux ARM64. Los stickers se crean con FFmpeg + `node-webpmux` (100% JavaScript puro). El módulo opcional `.voz` sí usa ONNX Runtime a través de `@huggingface/transformers`.
 - **Sound Stickers:** Baileys no decodifica el campo 26 (`AudioMessage`) de `StickerMessage` ni el campo 134 de `Message`. El módulo `utils/sound-sticker.js` parchea `StickerMessage.decode` para extraer y cachear el audio automáticamente.
-- **IA de audio/voz:** `utils/ia-audio.js` convierte el audio a PCM 16 kHz con FFmpeg, transcribe localmente con Whisper cuantizado (ONNX q8) de Hugging Face y envía el texto a Ollama (`/api/generate`) para limpiarlo, resumirlo o responder preguntas. Los modelos se descargan una sola vez y quedan cacheados.
+- **IA de audio/voz:** `utils/ia-audio.js` convierte el audio a PCM 16 kHz con FFmpeg, transcribe localmente con Whisper cuantizado (ONNX q8) de Hugging Face y envía el texto a Ollama (`/api/chat`) para limpiarlo, resumirlo o responder preguntas. Los modelos se descargan una sola vez y quedan cacheados.
+- **Ollama independiente:** `utils/ollama.js` administra `ollama serve` como proceso aparte (inicio, parada, logs y PID), descarga/elimina modelos vía `/api/pull` y `/api/delete`, y guarda el modelo/URL elegidos en `data/ollama-modelo.txt` y `data/ollama-url.txt`. Los comandos `.ollama` y `.chat` usan ese módulo; los cambios de modelo o servidor se aplican sin reiniciar el bot.
 - **Generación de voz:** `.decir` usa un modelo TTS MMS/VITS cuantizado (`Xenova/mms-tts-spa`, ~37 MB) para crear el audio y FFmpeg lo convierte a OGG/Opus. Whisper solo se usa para transcribir, no para generar voz.
 - **Acceso en otros chats:** si `permitirPropietarioEnOtrosChats` es `true`, la cuenta propietaria puede usar cualquier comando en chats privados (`@s.whatsapp.net` o `@lid`). Si `permitirPropietarioEnGrupos` es `true`, puede usarlos también en grupos (`@g.us`), pero **solo el propietario**: los mensajes de otros miembros se ignoran. Además, un contacto autorizado con `.add_user` puede usar el bot en **su chat privado** aunque `soloMiChat` sea `true`; el permiso se evalúa antes que esa opción. La lógica está centralizada en `utils/acceso.js`.
 - **FFmpeg:** el bot usa exclusivamente el FFmpeg del sistema (`ffmpeg` en PATH). En Termux, instálalo con `pkg install ffmpeg`; esto evita binarios precompilados incompatibles con Android ARM64.
