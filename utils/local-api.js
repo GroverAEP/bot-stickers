@@ -229,6 +229,7 @@ const METADATA_COMANDOS = {
   dado: { area: 'Juegos', description: 'Lanza 1 a 10 dados.', parameters: '[1-10]', example: '.dado 3' },
   moneda: { area: 'Juegos', description: 'Lanza una moneda.', parameters: '[cara|cruz]', example: '.moneda cara' },
   ppt: { area: 'Juegos', description: 'Piedra, papel o tijera.', parameters: '[piedra|papel|tijera]', example: '.ppt tijera' },
+  rom: { area: 'Juegos', description: 'Busca ROMs homebrew/open source y analiza archivos .gb/.gbc.', parameters: '[buscar <juego>|fuentes|archivo]', example: '.rom buscar tetris' },
   add_user: { area: 'Acceso', description: 'Autoriza usuario de forma permanente.', parameters: '[@usuario]', example: '.add_user', ownerOnly: true },
   delete_user: { area: 'Acceso', description: 'Retira acceso de un usuario.', parameters: '[@usuario]', example: '.delete_user', ownerOnly: true },
   quitar_todos: { area: 'Acceso', description: 'Quita todos los accesos del chat.', parameters: '', example: '.quitar_todos', ownerOnly: true },

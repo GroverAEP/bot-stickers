@@ -27,6 +27,7 @@ Bot personal multifuncional para WhatsApp basado en [@whiskeysockets/baileys](ht
 - 🎵 **Sound Sticker desde enlace** — Descarga un video de YouTube/TikTok/Instagram y lo convierte en sticker con audio (`.mixlink`).
 - 🌐 **Traducción ES ↔ EN** — Traduce texto entre español e inglés, con dirección automática o forzada (`.traducir`).
 - 🎮 **Juegos** — Dados, moneda y piedra-papel-tijera (`.dado`, `.moneda`, `.ppt`).
+- 👾 **ROMs retro legales** — Busca juegos homebrew/open source de Game Boy y analiza ROMs `.gb`/`.gbc` que tú envíes (`.rom`).
 - 🗳️ **Administración de grupos** — Encuestas de expulsión con `.kick` (15 votos "Sí" y una sola encuesta abierta por grupo).
 - 🗄️ **Base de datos de usuarios y planes** — Esquema de grafo en Supabase para usuarios, roles, áreas, comandos y planes (ver [`supabase/`](supabase/)).
 - 📲 **Compatible con Termux** — El núcleo de stickers usa solo FFmpeg + Node.js; la transcripción con IA es un módulo opcional.
@@ -134,6 +135,20 @@ El prefijo por defecto es `.` (configurable en `config.js`).
 | `.dado [n]` | `.dice` | Lanza 1 a 10 dados y suma el resultado. |
 | `.moneda [cara\|cruz]` | `.coin`, `.caraocruz` | Lanza una moneda; con apuesta opcional. |
 | `.ppt [piedra\|papel\|tijera]` | `.rps`, `.piedrapapeltijera` | Juega piedra, papel o tijera contra el bot. |
+| `.rom` | `.roms`, `.gameboy`, `.gb`, `.homebrew` | Busca ROMs homebrew/open source de Game Boy y analiza archivos `.gb`/`.gbc`. |
+
+#### Uso de `.rom`
+
+```text
+.rom                      # ayuda del comando
+.rom buscar tetris        # enlaces a fuentes legales
+.rom fuentes              # lista de fuentes homebrew/open source
+.rom archivo              # analiza una ROM .gb/.gbc enviada o citada
+```
+
+- Solo se enlazan fuentes de **homebrew, open source o dominio público**.
+- `.rom archivo` no descarga nada: lee el archivo que tú proporcionas y muestra título, plataforma, tipo de cartucho, tamaño, checksum y SHA-256.
+- Los juegos comerciales de Game Boy **no** se descargan ni se distribuyen.
 
 ### 🌐 Traducción
 
@@ -542,6 +557,7 @@ bot-stickers/
 │   ├── dado.js           # .dado — dados
 │   ├── moneda.js         # .moneda — moneda
 │   ├── ppt.js            # .ppt — piedra, papel o tijera
+│   ├── rom.js            # .rom — fuentes homebrew y análisis de ROMs .gb/.gbc
 │   ├── kick.js           # .kick — encuesta para expulsar del grupo
 │   ├── revision.js       # .revision — encuesta para aceptar solicitudes pendientes
 │   ├── top.js            # .top — top 5 de likes por reacciones

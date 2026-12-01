@@ -174,6 +174,11 @@ export async function ejecutar(sock, msg) {
 ┃   Juega piedra, papel o tijera contra el bot.
 ┃   _Uso: ${p}ppt o ${p}ppt tijera_
 ┃
+┃ • *${p}rom* ó *${p}gameboy*
+┃   Busca juegos homebrew/open source de Game Boy y analiza ROMs .gb/.gbc.
+┃   _Uso: ${p}rom buscar <juego>, ${p}rom fuentes o ${p}rom archivo (citando una ROM)._
+┃   _Solo fuentes legales: no descarga ROMs comerciales._
+┃
 ┣━━〔 👥 *Acceso en grupos* 〕━━
 ┃
 ┃ • *${p}add_user @usuario*
