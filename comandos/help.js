@@ -50,9 +50,14 @@ export async function ejecutar(sock, msg) {
 ┃   _Uso: 1) cita un sticker con ${p}ssa. 2) responde a un audio/video con ${p}ssa._
 ┃   _Si el sticker dura más que el audio, se recorta a la duración del audio._
 ┃
-┃ • *${p}pack*
-┃   Crea un pack de hasta 15 stickers desde enlaces separados por "-".
-┃   _Uso: ${p}pack enlace1-enlace2-enlace3_
+┃ • *${p}pack* ó *${p}packn*
+┃   Crea un pack de hasta 15 stickers *sin audio* desde enlaces separados por "-".
+┃   _Uso: ${p}packn enlace1-enlace2-enlace3_
+┃
+┃ • *${p}packa*
+┃   Crea hasta 15 stickers *con audio* extrayendo el sonido de los videos.
+┃   _Uso: ${p}packa enlace1-enlace2-enlace3_
+┃   _WhatsApp no permite audio en un pack nativo: se envían como sound stickers._
 ┃   _Acepta imágenes y videos de YouTube, TikTok, Instagram, etc._
 ┃
 ┣━━〔 📥 *Descargas y Medios* 〕━━

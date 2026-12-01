@@ -356,3 +356,63 @@ export async function ejecutar(sock, msg, opciones = {}) {
     }, { quoted: msg })
   }
 }
+
+/**
+ * Envía un sticker ya generado junto con su audio como Sound Sticker,
+ * sin citar ningún mensaje. Se reutiliza en .ssa y .packa.
+ */
+export async function enviarStickerConAudio(sock, jid, {
+  sticker,
+  audio = null,
+  segundos = 0,
+  animado = true
+} = {}) {
+  if (!sticker?.length) throw new Error('Sticker vacío')
+
+  const userJid = sock.authState?.creds?.me?.id || sock.user?.id
+  const waMsg = await generateWAMessage(jid, {
+    sticker,
+    isAnimated: animado
+  }, {
+    userJid,
+    upload: sock.waUploadToServer
+  })
+
+  const stickerMsg = waMsg.message.stickerMessage
+  if (stickerMsg) {
+    stickerMsg.isAnimated = animado
+    stickerMsg.contextInfo = stickerMsg.contextInfo || {}
+    stickerMsg.stickerSentTs = Date.now()
+    stickerMsg.isAvatar = false
+    stickerMsg.isAiSticker = false
+    stickerMsg.isLottie = false
+    stickerMsg.accessibilityLabel = stickerMsg.accessibilityLabel || ''
+  }
+
+  if (audio?.length) {
+    const duracion = Math.max(1, Math.round(Number(segundos) || 1))
+    const { audioMessage } = await prepareWAMessageMedia({
+      audio,
+      mimetype: 'audio/ogg; codecs=opus',
+      ptt: false,
+      seconds: duracion
+    }, { upload: sock.waUploadToServer })
+
+    if (stickerMsg) {
+      stickerMsg.soundStickerVersion = 0
+      stickerMsg.stickerEmoji = stickerMsg.stickerEmoji || '🎵'
+    }
+    if (audioMessage) {
+      audioMessage.contextInfo = audioMessage.contextInfo || {}
+      delete audioMessage.ptt
+    }
+
+    marcarStickerConAudio(waMsg.message, audioMessage)
+    guardarAudioEnCache(waMsg.key?.id, audio)
+    if (stickerMsg?.fileSha256) guardarAudioEnCache(stickerMsg.fileSha256, audio)
+  }
+
+  await sock.relayMessage(jid, waMsg.message, { messageId: waMsg.key.id })
+  return waMsg
+}
+

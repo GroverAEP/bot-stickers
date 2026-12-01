@@ -47,18 +47,21 @@ El prefijo por defecto es `.` (configurable en `config.js`).
 | `.mixlink` | `.mixurl`, `.saurl` | Descarga un video de YouTube/TikTok/Instagram (o usa un video citado) y crea un **Sound Sticker**. |
 | `.mixcolor` | `.mixc`, `.coloraudio` | Crea un Sound Sticker con un ecualizador multicolor que se anima con el audio. |
 | `.ssa` | `.sticker-sound`, `.soundsticker` | Guarda un sticker en caché y luego lo fusiona con el audio de un audio o video citado para crear un Sound Sticker. Si el sticker dura más que el audio, se recorta a la duración del audio. |
-| `.pack` | `.stickerpack`, `.spack` | Crea un **pack de stickers** (hasta 15) a partir de enlaces separados por `-`. Acepta imágenes directas y videos de YouTube, TikTok, Instagram, etc. |
+| `.pack` / `.packn` | `.stickerpack`, `.spack` | Crea un **pack de stickers sin audio** (hasta 15) a partir de enlaces separados por `-`. Acepta imágenes directas y videos de YouTube, TikTok, Instagram, etc. |
+| `.packa` | `.packaudio`, `.packconaudio` | Crea hasta 15 **stickers con audio** extrayendo el sonido de los videos de los enlaces. Se envían como Sound Stickers individuales (WhatsApp no admite audio dentro de un pack nativo). |
 
-#### Uso de `.pack`
+#### Uso de `.packn` y `.packa`
 
 ```text
-.pack https://youtu.be/xxxx-https://tiktok.com/xxxx-https://ejemplo.com/imagen.jpg
+.packn https://youtu.be/xxxx-https://tiktok.com/xxxx-https://ejemplo.com/imagen.jpg
+.packa https://youtu.be/xxxx-https://tiktok.com/xxxx
 ```
 
 1. Envía hasta 15 enlaces separados por `-` (también se aceptan espacios o saltos de línea).
 2. El bot descarga cada enlace y lo convierte en un sticker de 512 px; los videos se recortan a 5 segundos.
-3. Envía un pack nativo de WhatsApp. Si el envío nativo falla, manda los stickers individuales.
-4. Los stickers del pack usan la atribución fija **Citeva**.
+3. `.packn` envía un **pack nativo** de WhatsApp (si falla, manda los stickers individuales).
+4. `.packa` extrae el audio de cada video y envía **Sound Stickers** uno por uno, sin citar mensajes. Las imágenes o videos sin audio se envían sin sonido.
+5. Los stickers usan la atribución fija **Citeva**.
 
 #### Uso de `.ssa`
 

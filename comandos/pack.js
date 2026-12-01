@@ -1,9 +1,9 @@
-// .pack — Crea un pack de stickers a partir de enlaces separados por "-".
+// .packn — Crea un pack de stickers (sin audio) a partir de enlaces.
+// .packa — Crea sound stickers (con el audio de los videos) a partir de enlaces.
 //
-// 1) Descarga cada enlace (imágenes directas o videos de YouTube/TikTok/etc.).
-// 2) Convierte cada medio en un sticker WebP de 512 px.
-// 3) Envía un StickerPackMessage nativo (pack de WhatsApp). Si el envío nativo
-//    falla, envía los stickers como mensajes individuales sin citar nada.
+// Los enlaces se separan con "-". WhatsApp no admite audio dentro de un pack
+// nativo, por lo que .packa envía los sound stickers uno por uno (sin citar),
+// mientras que .packn envía un StickerPackMessage nativo.
 import {
   proto,
   sha256,
@@ -23,11 +23,19 @@ import { FFMPEG_PATH as FFMPEG } from '../setup.js'
 import { PACK_STICKERS, AUTOR_STICKERS, MARCA_BOT } from '../utils/branding.js'
 import { crearStickerDeImagen, agregarExifAWebp } from '../utils/sticker-maker.js'
 import { esStickerAnimado } from '../utils/sticker-convert.js'
+import { instalarParcheStickerConAudio } from '../utils/sound-sticker.js'
 import { crearZip } from '../utils/zip.js'
 import { descargarVideoUrl } from '../utils/descargas.js'
-import { convertirVideoAStickerWebp } from './mix.js'
+import { convertirVideoAStickerWebp, extraerAudioOpus, enviarStickerConAudio } from './mix.js'
 
-export const nombre = ['pack', 'stickerpack', 'spack', 'packstickers']
+export const nombre = [
+  'pack', 'packn', 'stickerpack', 'spack', 'packstickers',
+  'packa', 'packaudio', 'packconaudio', 'spacka'
+]
+
+// Alias que activan el modo con audio.
+const ALIAS_AUDIO = new Set(['packa', 'packaudio', 'packconaudio', 'spacka'])
+
 
 const MAX_STICKERS = Math.max(1, Math.min(60, Number(config.packMaxStickers) || 15))
 const MAX_BYTES_ARCHIVO = 30 * 1024 * 1024
@@ -102,7 +110,7 @@ function hashNombre(buffer) {
   return sha256(buffer).toString('base64url')
 }
 
-export async function enlaceASticker(url) {
+export async function enlaceASticker(url, { conAudio = false } = {}) {
   const modo = config.modoAspecto || 'aspect'
   const categorias = { categories: ['✨', '📦', '⭐'] }
 
@@ -116,11 +124,13 @@ export async function enlaceASticker(url) {
     if (esWebp(directo.buffer)) {
       return {
         buffer: await agregarExifAWebp(directo.buffer, categorias),
-        animado: esStickerAnimado(directo.buffer)
+        animado: esStickerAnimado(directo.buffer),
+        audio: null,
+        segundos: 0
       }
     }
     const buffer = await crearStickerDeImagen(directo.buffer, modo, categorias)
-    return buffer ? { buffer, animado: false, portada: buffer } : null
+    return buffer ? { buffer, animado: false, audio: null, segundos: 0 } : null
   }
 
   let video = directo?.tipo === 'video' ? directo.buffer : null
@@ -130,7 +140,7 @@ export async function enlaceASticker(url) {
     const alterno = await descargarDirecto(url)
     if (alterno?.tipo === 'imagen') {
       const buffer = await crearStickerDeImagen(alterno.buffer, modo, categorias)
-      return buffer ? { buffer, animado: false, portada: buffer } : null
+      return buffer ? { buffer, animado: false, audio: null, segundos: 0 } : null
     }
     return null
   }
@@ -145,7 +155,11 @@ export async function enlaceASticker(url) {
     config.calidadSticker ?? 40,
     modo
   )
-  return buffer ? { buffer, animado: true, portada: buffer } : null
+  if (!buffer) return null
+
+  // En modo audio se extrae el sonido del video para crear un sound sticker.
+  const audio = conAudio ? await extraerAudioOpus(video, duracion) : null
+  return { buffer, animado: true, audio, segundos: audio ? duracion : 0 }
 }
 
 /** Genera una portada estática 512x512 (tray icon) a partir de un sticker. */
@@ -327,13 +341,24 @@ async function enviarStickersIndividuales(sock, jid, stickers) {
 function responderAyuda(sock, jid, msg) {
   const p = config.prefijo
   return sock.sendMessage(jid, {
-    text: `📦 *${p}pack* — Crea un pack de hasta ${MAX_STICKERS} stickers\n\n` +
+    text: `📦 *Packs de stickers*\n\n` +
+      `• *${p}pack* ó *${p}packn* — pack *sin audio* (hasta ${MAX_STICKERS}).\n` +
+      `• *${p}packa* — stickers *con audio* de los videos (hasta ${MAX_STICKERS}).\n\n` +
       `Envía los enlaces separados por guiones:\n` +
-      `*${p}pack enlace1-enlace2-enlace3*\n\n` +
+      `*${p}packa enlace1-enlace2-enlace3*\n\n` +
       `• Acepta imágenes directas y videos de YouTube, TikTok, Instagram, etc.\n` +
       `• Puedes usar espacios o saltos de línea entre enlaces.\n` +
-      `• Los videos se convierten en stickers animados (${Number(config.packSegundos) || 5} s).`
+      `• Los videos se recortan a ${Number(config.packSegundos) || 5} s.\n` +
+      `_WhatsApp no permite audio dentro de un pack nativo: ${p}packa envía sound stickers uno por uno._`
   }, { quoted: msg })
+}
+
+/** Detecta si el comando usado es la variante con audio (.packa). */
+function esComandoConAudio(texto = '') {
+  const limpio = String(texto).trim()
+  if (!limpio.startsWith(config.prefijo)) return false
+  const comando = limpio.slice(config.prefijo.length).trim().split(/\s+/)[0].toLowerCase()
+  return ALIAS_AUDIO.has(comando)
 }
 
 export async function ejecutar(sock, msg) {
@@ -344,15 +369,19 @@ export async function ejecutar(sock, msg) {
     || msg.message?.videoMessage?.caption
     || ''
 
+  const conAudio = esComandoConAudio(texto)
+  if (conAudio) instalarParcheStickerConAudio()
+
   const enlaces = extraerEnlaces(texto).slice(0, MAX_STICKERS)
   if (!enlaces.length) return responderAyuda(sock, jid, msg)
 
+  const titulo = conAudio ? '📦 *Sound stickers (con audio)*' : '📦 *Pack de stickers*'
   let estado = null
   const actualizar = async (hechos, extra = '') => {
     if (!estado?.key) return
     try {
       await sock.sendMessage(jid, {
-        text: `📦 *Pack de stickers*\nGenerando ${hechos}/${enlaces.length}${extra}...`,
+        text: `${titulo}\nGenerando ${hechos}/${enlaces.length}${extra}...`,
         edit: estado.key
       })
     } catch {}
@@ -360,7 +389,7 @@ export async function ejecutar(sock, msg) {
 
   try {
     estado = await sock.sendMessage(jid, {
-      text: `📦 *Pack de stickers*\nGenerando 0/${enlaces.length}...`
+      text: `${titulo}\nGenerando 0/${enlaces.length}...`
     })
   } catch {}
 
@@ -368,9 +397,9 @@ export async function ejecutar(sock, msg) {
   const fallidos = []
 
   for (let i = 0; i < enlaces.length; i++) {
-    await actualizar(i, '')
+    await actualizar(i, conAudio ? ' · extrayendo audio' : '')
     try {
-      const sticker = await enlaceASticker(enlaces[i])
+      const sticker = await enlaceASticker(enlaces[i], { conAudio })
       if (!sticker?.buffer?.length) {
         fallidos.push(i + 1)
         continue
@@ -400,20 +429,62 @@ export async function ejecutar(sock, msg) {
     return
   }
 
-  await actualizar(stickers.length, ' · enviando pack')
+  let resumen = ''
 
-  let nativo = false
-  try {
-    nativo = await enviarPackNativo(sock, jid, stickers)
-  } catch (err) {
-    console.error('No se pudo enviar el pack nativo, se usarán stickers individuales:', err?.message || err)
+  if (conAudio) {
+    // WhatsApp no admite audio dentro de un pack: se envían como sound stickers.
+    let conSonido = 0
+    let sinSonido = 0
+    const erroresEnvio = []
+
+    for (let i = 0; i < stickers.length; i++) {
+      const sticker = stickers[i]
+      await actualizar(i, ' · enviando')
+      try {
+        await enviarStickerConAudio(sock, jid, {
+          sticker: sticker.buffer,
+          audio: sticker.audio,
+          segundos: sticker.segundos,
+          animado: sticker.animado
+        })
+        if (sticker.audio) conSonido++
+        else sinSonido++
+      } catch (err) {
+        console.error(`No se pudo enviar el sticker ${i + 1} con audio:`, err?.message || err)
+        try {
+          await sock.sendMessage(jid, {
+            sticker: sticker.buffer,
+            isAnimated: !!sticker.animado
+          })
+          sinSonido++
+        } catch {
+          erroresEnvio.push(i + 1)
+        }
+      }
+    }
+
+    resumen = `✅ Sound stickers listos: *${conSonido + sinSonido}*\n` +
+      `🔊 Con audio: *${conSonido}*` +
+      (sinSonido ? ` · 🔇 Sin audio: *${sinSonido}*` : '') +
+      (fallidos.length ? `\n⚠️ No se pudieron procesar: ${fallidos.join(', ')}` : '') +
+      (erroresEnvio.length ? `\n❌ No se pudieron enviar: ${erroresEnvio.join(', ')}` : '') +
+      (sinSonido ? '\n_Las imágenes y videos sin pista de audio se envían sin sonido._' : '')
+  } else {
+    await actualizar(stickers.length, ' · enviando pack')
+
+    let nativo = false
+    try {
+      nativo = await enviarPackNativo(sock, jid, stickers)
+    } catch (err) {
+      console.error('No se pudo enviar el pack nativo, se usarán stickers individuales:', err?.message || err)
+    }
+
+    if (!nativo) await enviarStickersIndividuales(sock, jid, stickers)
+
+    resumen = `✅ Pack listo: *${stickers.length}* sticker${stickers.length === 1 ? '' : 's'}` +
+      (fallidos.length ? `\n⚠️ No se pudieron procesar: ${fallidos.join(', ')}` : '') +
+      (nativo ? '' : '\n_Enviados como stickers individuales._')
   }
-
-  if (!nativo) await enviarStickersIndividuales(sock, jid, stickers)
-
-  const resumen = `✅ Pack listo: *${stickers.length}* sticker${stickers.length === 1 ? '' : 's'}` +
-    (fallidos.length ? `\n⚠️ No se pudieron procesar: ${fallidos.join(', ')}` : '') +
-    (nativo ? '' : '\n_Enviados como stickers individuales._')
 
   if (estado?.key) {
     try {
@@ -421,3 +492,4 @@ export async function ejecutar(sock, msg) {
     } catch {}
   }
 }
+
