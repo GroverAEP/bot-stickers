@@ -1,0 +1,178 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import '../../core/state/app_providers.dart';
+import '../../core/ws/ws_service.dart';
+
+class AppShell extends ConsumerWidget {
+  const AppShell({
+    super.key,
+    required this.navigationShell,
+  });
+
+  final StatefulNavigationShell navigationShell;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final strings = ref.watch(appStringsProvider);
+    final auth = ref.watch(authConfigProvider);
+    final wsAsync = ref.watch(wsConnectionStateProvider);
+    final wsState = wsAsync.asData?.value ?? WsConnectionState.disconnected;
+
+    final destinations = [
+      NavigationDestination(
+        icon: const Icon(Icons.dashboard_outlined),
+        selectedIcon: const Icon(Icons.dashboard),
+        label: strings.navDashboard,
+      ),
+      NavigationDestination(
+        icon: const Icon(Icons.terminal_outlined),
+        selectedIcon: const Icon(Icons.terminal),
+        label: strings.navCommands,
+      ),
+      NavigationDestination(
+        icon: const Icon(Icons.perm_media_outlined),
+        selectedIcon: const Icon(Icons.perm_media),
+        label: strings.navResults,
+      ),
+      NavigationDestination(
+        icon: const Icon(Icons.verified_user_outlined),
+        selectedIcon: const Icon(Icons.verified_user),
+        label: strings.navAccess,
+      ),
+      NavigationDestination(
+        icon: const Icon(Icons.tune_outlined),
+        selectedIcon: const Icon(Icons.tune),
+        label: strings.navSettings,
+      ),
+      NavigationDestination(
+        icon: const Icon(Icons.article_outlined),
+        selectedIcon: const Icon(Icons.article),
+        label: strings.navLogs,
+      ),
+    ];
+
+    final showReconnectingBanner = !auth.demoMode &&
+        (wsState == WsConnectionState.reconnecting ||
+            wsState == WsConnectionState.connecting);
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final useRail = constraints.maxWidth >= 820;
+
+        Widget bodyWithBanners = Column(
+          children: [
+            if (auth.demoMode)
+              Material(
+                color: Theme.of(context).colorScheme.secondaryContainer,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 6,
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.science_outlined, size: 18),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          strings.demoBanner,
+                          style: Theme.of(context).textTheme.labelMedium,
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () => context.go('/connect'),
+                        child: const Text('Configurar servidor'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            if (showReconnectingBanner)
+              Material(
+                color: const Color(0xFF92400E).withValues(alpha: 0.9),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 6,
+                  ),
+                  child: Row(
+                    children: [
+                      const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          strings.reconnectingWs,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            Expanded(child: navigationShell),
+          ],
+        );
+
+        if (useRail) {
+          return Scaffold(
+            body: SafeArea(
+              child: Row(
+                children: [
+                  NavigationRail(
+                    selectedIndex: navigationShell.currentIndex,
+                    onDestinationSelected: (idx) =>
+                        navigationShell.goBranch(idx),
+                    labelType: NavigationRailLabelType.all,
+                    leading: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      child: CircleAvatar(
+                        backgroundColor:
+                            Theme.of(context).colorScheme.primaryContainer,
+                        child: Icon(
+                          Icons.auto_awesome,
+                          color: Theme.of(context).colorScheme.primary,
+                        ),
+                      ),
+                    ),
+                    destinations: destinations
+                        .map(
+                          (d) => NavigationRailDestination(
+                            icon: d.icon,
+                            selectedIcon: d.selectedIcon,
+                            label: Text(d.label),
+                          ),
+                        )
+                        .toList(),
+                  ),
+                  const VerticalDivider(width: 1),
+                  Expanded(child: bodyWithBanners),
+                ],
+              ),
+            ),
+          );
+        }
+
+        return Scaffold(
+          body: SafeArea(child: bodyWithBanners),
+          bottomNavigationBar: NavigationBar(
+            selectedIndex: navigationShell.currentIndex,
+            onDestinationSelected: (idx) => navigationShell.goBranch(idx),
+            destinations: destinations,
+          ),
+        );
+      },
+    );
+  }
+}

@@ -1,0 +1,54 @@
+import 'package:dio/dio.dart';
+import '../../shared/models/access_entry.dart';
+import '../../shared/models/bot_settings.dart';
+import '../../shared/models/bot_status.dart';
+import '../../shared/models/chat_info.dart';
+import '../../shared/models/command_def.dart';
+import '../../shared/models/command_result.dart';
+import '../../shared/models/health_info.dart';
+import '../../shared/models/log_entry.dart';
+
+abstract class BotRepository {
+  Future<HealthInfo> getHealth();
+  Future<BotStatus> getStatus();
+  Future<String?> getQr();
+  Future<void> restartBot();
+  Future<void> logoutSession();
+
+  Future<List<CommandDef>> getCommands();
+  Future<List<ChatInfo>> getChats();
+  Future<CommandResult> runCommand({
+    required String chat,
+    required String command,
+    List<String> args = const [],
+    List<String> mediaIds = const [],
+    String? replyTo,
+  });
+  Future<List<CommandResult>> getResults();
+
+  Future<List<ChatAccess>> getAccess();
+  Future<void> addAccess({required String chat, required String jid});
+  Future<void> removeAccess({required String chat, required String jid});
+  Future<void> clearChatAccess(String chat);
+
+  Future<BotSettings> getSettings({String? chat});
+  Future<BotSettings> updateSettings(BotSettings settings);
+
+  Future<List<LogEntry>> getLogs({LogLevel? level, int? since});
+
+  Future<UploadedMedia> uploadMedia({
+    required String filePath,
+    required String filename,
+    ProgressCallback? onSendProgress,
+    CancelToken? cancelToken,
+  });
+
+  Future<void> downloadMedia({
+    required String urlOrPath,
+    required String savePath,
+    ProgressCallback? onReceiveProgress,
+    CancelToken? cancelToken,
+  });
+
+  String resolveMediaUrl(String urlOrPath);
+}

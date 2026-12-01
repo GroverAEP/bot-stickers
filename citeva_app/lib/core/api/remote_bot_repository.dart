@@ -1,0 +1,305 @@
+import 'package:dio/dio.dart';
+import '../../shared/models/access_entry.dart';
+import '../../shared/models/bot_settings.dart';
+import '../../shared/models/bot_status.dart';
+import '../../shared/models/chat_info.dart';
+import '../../shared/models/command_def.dart';
+import '../../shared/models/command_result.dart';
+import '../../shared/models/health_info.dart';
+import '../../shared/models/json_parsers.dart';
+import '../../shared/models/log_entry.dart';
+import '../utils/app_error.dart';
+import 'api_endpoints.dart';
+import 'bot_repository.dart';
+import 'default_commands_catalog.dart';
+import 'dio_client.dart';
+
+class RemoteBotRepository implements BotRepository {
+  RemoteBotRepository(this._client);
+
+  final DioClient _client;
+
+  Dio get _dio => _client.dio;
+
+  @override
+  String resolveMediaUrl(String urlOrPath) =>
+      _client.resolveMediaUrl(urlOrPath);
+
+  @override
+  Future<HealthInfo> getHealth() async {
+    try {
+      final res = await _dio.get<dynamic>(ApiEndpoints.health);
+      return HealthInfo.fromJson(asJsonMap(res.data));
+    } catch (e) {
+      throw AppErrorMapper.map(e);
+    }
+  }
+
+  @override
+  Future<BotStatus> getStatus() async {
+    try {
+      final res = await _dio.get<dynamic>(ApiEndpoints.status);
+      return BotStatus.fromJson(asJsonMap(res.data));
+    } catch (e) {
+      throw AppErrorMapper.map(e);
+    }
+  }
+
+  @override
+  Future<String?> getQr() async {
+    try {
+      final res = await _dio.get<dynamic>(ApiEndpoints.qr);
+      final map = asJsonMap(res.data);
+      final qr = map['qr']?.toString();
+      if (qr == null || qr.trim().isEmpty) return null;
+      return qr.trim();
+    } catch (e) {
+      throw AppErrorMapper.map(e);
+    }
+  }
+
+  @override
+  Future<void> restartBot() async {
+    try {
+      await _dio.post<dynamic>(ApiEndpoints.restart);
+    } catch (e) {
+      throw AppErrorMapper.map(e);
+    }
+  }
+
+  @override
+  Future<void> logoutSession() async {
+    try {
+      await _dio.post<dynamic>(ApiEndpoints.logout);
+    } catch (e) {
+      throw AppErrorMapper.map(e);
+    }
+  }
+
+  @override
+  Future<List<CommandDef>> getCommands() async {
+    try {
+      final res = await _dio.get<dynamic>(ApiEndpoints.commands);
+      final data = res.data;
+      final list = data is List
+          ? data
+          : asJsonMap(data)['commands'] ?? asJsonMap(data)['data'];
+      final parsed = asJsonMapList(list).map(CommandDef.fromJson).toList();
+      return parsed.isEmpty ? kDefaultCitevaCommands : parsed;
+    } catch (e) {
+      throw AppErrorMapper.map(e);
+    }
+  }
+
+  @override
+  Future<List<ChatInfo>> getChats() async {
+    try {
+      final res = await _dio.get<dynamic>(ApiEndpoints.chats);
+      final data = res.data;
+      final list = data is List
+          ? data
+          : asJsonMap(data)['chats'] ?? asJsonMap(data)['data'];
+      return asJsonMapList(list).map(ChatInfo.fromJson).toList();
+    } catch (e) {
+      throw AppErrorMapper.map(e);
+    }
+  }
+
+  @override
+  Future<CommandResult> runCommand({
+    required String chat,
+    required String command,
+    List<String> args = const [],
+    List<String> mediaIds = const [],
+    String? replyTo,
+  }) async {
+    try {
+      final res = await _dio.post<dynamic>(
+        ApiEndpoints.commandsRun,
+        data: {
+          'chat': chat,
+          'command': command,
+          'args': args,
+          'mediaIds': mediaIds,
+          'replyTo': replyTo,
+        },
+      );
+      return CommandResult.fromJson(asJsonMap(res.data));
+    } catch (e) {
+      throw AppErrorMapper.map(e);
+    }
+  }
+
+  @override
+  Future<List<CommandResult>> getResults() async {
+    try {
+      final res = await _dio.get<dynamic>(ApiEndpoints.results);
+      final data = res.data;
+      final list = data is List
+          ? data
+          : asJsonMap(data)['results'] ?? asJsonMap(data)['data'];
+      return asJsonMapList(list).map(CommandResult.fromJson).toList();
+    } catch (e) {
+      throw AppErrorMapper.map(e);
+    }
+  }
+
+  @override
+  Future<List<ChatAccess>> getAccess() async {
+    try {
+      final res = await _dio.get<dynamic>(ApiEndpoints.access);
+      final data = res.data;
+      if (data is Map && data['accesos'] is Map) {
+        final accesosMap = asJsonMap(data['accesos']);
+        return accesosMap.entries.map((entry) {
+          final chatJid = entry.key;
+          final usersMap = asJsonMap(entry.value);
+          final users = usersMap.entries.map((u) {
+            DateTime? expiry;
+            if (u.value != null) {
+              expiry = asDateTime(u.value);
+            }
+            return AccessUser(jid: u.key, expiresAt: expiry);
+          }).toList();
+          return ChatAccess(
+            chatJid: chatJid,
+            chatName: chatJid,
+            isGroup: chatJid.endsWith('@g.us'),
+            users: users,
+          );
+        }).toList();
+      }
+      final list = data is List
+          ? data
+          : asJsonMap(data)['chats'] ?? asJsonMap(data)['data'];
+      return asJsonMapList(list).map(ChatAccess.fromJson).toList();
+    } catch (e) {
+      throw AppErrorMapper.map(e);
+    }
+  }
+
+  @override
+  Future<void> addAccess({required String chat, required String jid}) async {
+    try {
+      await _dio.post<dynamic>(
+        ApiEndpoints.access,
+        data: {'chat': chat, 'jid': jid},
+      );
+    } catch (e) {
+      throw AppErrorMapper.map(e);
+    }
+  }
+
+  @override
+  Future<void> removeAccess({required String chat, required String jid}) async {
+    try {
+      await _dio.delete<dynamic>(ApiEndpoints.accessUser(chat, jid));
+    } catch (e) {
+      throw AppErrorMapper.map(e);
+    }
+  }
+
+  @override
+  Future<void> clearChatAccess(String chat) async {
+    try {
+      await _dio.delete<dynamic>(ApiEndpoints.accessChat(chat));
+    } catch (e) {
+      throw AppErrorMapper.map(e);
+    }
+  }
+
+  @override
+  Future<BotSettings> getSettings({String? chat}) async {
+    try {
+      final res = await _dio.get<dynamic>(
+        ApiEndpoints.settings,
+        queryParameters: chat != null && chat.isNotEmpty ? {'chat': chat} : null,
+      );
+      return BotSettings.fromJson(asJsonMap(res.data), chatId: chat);
+    } catch (e) {
+      throw AppErrorMapper.map(e);
+    }
+  }
+
+  @override
+  Future<BotSettings> updateSettings(BotSettings settings) async {
+    try {
+      final res = await _dio.put<dynamic>(
+        ApiEndpoints.settings,
+        queryParameters: settings.chatId != null && settings.chatId!.isNotEmpty
+            ? {'chat': settings.chatId}
+            : null,
+        data: settings.toJson(),
+      );
+      return BotSettings.fromJson(
+        asJsonMap(res.data),
+        chatId: settings.chatId,
+      );
+    } catch (e) {
+      throw AppErrorMapper.map(e);
+    }
+  }
+
+  @override
+  Future<List<LogEntry>> getLogs({LogLevel? level, int? since}) async {
+    try {
+      final res = await _dio.get<dynamic>(
+        ApiEndpoints.logs,
+        queryParameters: {
+          if (level != null) 'level': level.name,
+          'since': ?since,
+        },
+      );
+      final data = res.data;
+      final list = data is List
+          ? data
+          : asJsonMap(data)['logs'] ?? asJsonMap(data)['data'];
+      return asJsonMapList(list).map(LogEntry.fromJson).toList();
+    } catch (e) {
+      throw AppErrorMapper.map(e);
+    }
+  }
+
+  @override
+  Future<UploadedMedia> uploadMedia({
+    required String filePath,
+    required String filename,
+    ProgressCallback? onSendProgress,
+    CancelToken? cancelToken,
+  }) async {
+    try {
+      final formData = FormData.fromMap({
+        'file': await MultipartFile.fromFile(filePath, filename: filename),
+      });
+      final res = await _dio.post<dynamic>(
+        ApiEndpoints.media,
+        data: formData,
+        onSendProgress: onSendProgress,
+        cancelToken: cancelToken,
+      );
+      return UploadedMedia.fromJson(asJsonMap(res.data));
+    } catch (e) {
+      throw AppErrorMapper.map(e);
+    }
+  }
+
+  @override
+  Future<void> downloadMedia({
+    required String urlOrPath,
+    required String savePath,
+    ProgressCallback? onReceiveProgress,
+    CancelToken? cancelToken,
+  }) async {
+    try {
+      final resolved = resolveMediaUrl(urlOrPath);
+      await _dio.download(
+        resolved,
+        savePath,
+        onReceiveProgress: onReceiveProgress,
+        cancelToken: cancelToken,
+      );
+    } catch (e) {
+      throw AppErrorMapper.map(e);
+    }
+  }
+}

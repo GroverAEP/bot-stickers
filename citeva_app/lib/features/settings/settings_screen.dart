@@ -1,0 +1,625 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import '../../core/state/app_providers.dart';
+import '../../core/utils/app_error.dart';
+import '../../shared/models/bot_settings.dart';
+import '../../shared/models/chat_info.dart';
+import '../../shared/widgets/confirm_dialogs.dart';
+import '../../shared/widgets/state_views.dart';
+
+class SettingsScreen extends ConsumerStatefulWidget {
+  const SettingsScreen({super.key});
+
+  @override
+  ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+  String? _selectedChatId;
+  BotSettings? _draft;
+  bool _saving = false;
+  bool _actionBusy = false;
+
+  late final TextEditingController _prefixCtrl;
+  late final TextEditingController _maxSecCtrl;
+  late final TextEditingController _audioStickerSecCtrl;
+  late final TextEditingController _packSecCtrl;
+  late final TextEditingController _kickVotosCtrl;
+  late final TextEditingController _kickMinCtrl;
+  late final TextEditingController _accesoMinCtrl;
+  late final TextEditingController _revisionMinCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _prefixCtrl = TextEditingController();
+    _maxSecCtrl = TextEditingController();
+    _audioStickerSecCtrl = TextEditingController();
+    _packSecCtrl = TextEditingController();
+    _kickVotosCtrl = TextEditingController();
+    _kickMinCtrl = TextEditingController();
+    _accesoMinCtrl = TextEditingController();
+    _revisionMinCtrl = TextEditingController();
+  }
+
+  @override
+  void dispose() {
+    _prefixCtrl.dispose();
+    _maxSecCtrl.dispose();
+    _audioStickerSecCtrl.dispose();
+    _packSecCtrl.dispose();
+    _kickVotosCtrl.dispose();
+    _kickMinCtrl.dispose();
+    _accesoMinCtrl.dispose();
+    _revisionMinCtrl.dispose();
+    super.dispose();
+  }
+
+  void _syncControllers(BotSettings s) {
+    _draft = s;
+    _prefixCtrl.text = s.prefijo;
+    _maxSecCtrl.text = '${s.maxSegundos}';
+    _audioStickerSecCtrl.text = '${s.audioStickerSegundos}';
+    _packSecCtrl.text = '${s.packSegundos}';
+    _kickVotosCtrl.text = '${s.kickVotos}';
+    _kickMinCtrl.text = '${s.kickMinutos}';
+    _accesoMinCtrl.text = '${s.accesoMinutos}';
+    _revisionMinCtrl.text = '${s.revisionMinutos}';
+  }
+
+  Future<void> _saveSettings() async {
+    final current = _draft;
+    if (current == null) return;
+
+    final prefix = _prefixCtrl.text.trim();
+    if (prefix.isEmpty || prefix.length > 3) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('El prefijo debe tener entre 1 y 3 caracteres.'),
+        ),
+      );
+      return;
+    }
+
+    final updated = current.copyWith(
+      chatId: _selectedChatId,
+      clearChatId: _selectedChatId == null,
+      prefijo: prefix,
+      maxSegundos: (int.tryParse(_maxSecCtrl.text) ?? current.maxSegundos)
+          .clamp(5, 3600),
+      audioStickerSegundos:
+          (int.tryParse(_audioStickerSecCtrl.text) ?? current.audioStickerSegundos)
+              .clamp(5, 3600),
+      packSegundos: (int.tryParse(_packSecCtrl.text) ?? current.packSegundos)
+          .clamp(1, 30),
+      kickVotos:
+          (int.tryParse(_kickVotosCtrl.text) ?? current.kickVotos).clamp(1, 100),
+      kickMinutos: (int.tryParse(_kickMinCtrl.text) ?? current.kickMinutos)
+          .clamp(0, 1440),
+      accesoMinutos:
+          (int.tryParse(_accesoMinCtrl.text) ?? current.accesoMinutos)
+              .clamp(0, 1440),
+      revisionMinutos:
+          (int.tryParse(_revisionMinCtrl.text) ?? current.revisionMinutos)
+              .clamp(1, 15),
+    );
+
+    setState(() => _saving = true);
+    try {
+      final saved =
+          await ref.read(botRepositoryProvider).updateSettings(updated);
+      ref.invalidate(settingsProvider(_selectedChatId));
+      if (!mounted) return;
+      setState(() => _syncControllers(saved));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Ajustes guardados correctamente.')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(AppErrorMapper.map(e).message)),
+      );
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _restartBot() async {
+    final confirmed = await showDoubleConfirmDialog(
+      context,
+      title: 'Reiniciar proceso del bot',
+      firstMessage:
+          'Esta acción reiniciará el proceso de Citeva en el servidor. Los comandos en curso pueden interrumpirse.',
+      secondMessage: '¿Confirmas reiniciar el bot ahora?',
+      confirmLabel: 'Reiniciar bot',
+    );
+    if (!confirmed || !mounted) return;
+
+    setState(() => _actionBusy = true);
+    try {
+      await ref.read(botRepositoryProvider).restartBot();
+      await ref.read(dashboardStatusProvider.notifier).refresh();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Solicitud de reinicio enviada.')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(AppErrorMapper.map(e).message)),
+      );
+    } finally {
+      if (mounted) setState(() => _actionBusy = false);
+    }
+  }
+
+  Future<void> _logoutWhatsApp() async {
+    final confirmed = await showDoubleConfirmDialog(
+      context,
+      title: 'Cerrar sesión de WhatsApp',
+      firstMessage:
+          'Se eliminará la carpeta sesion/ en el servidor y deberás volver a escanear el código QR.',
+      secondMessage:
+          '¿Estás completamente seguro de cerrar la sesión de WhatsApp?',
+      confirmLabel: 'Cerrar sesión',
+    );
+    if (!confirmed || !mounted) return;
+
+    setState(() => _actionBusy = true);
+    try {
+      await ref.read(botRepositoryProvider).logoutSession();
+      await ref.read(dashboardStatusProvider.notifier).refresh();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Sesión de WhatsApp cerrada. Escanea un nuevo QR.'),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(AppErrorMapper.map(e).message)),
+      );
+    } finally {
+      if (mounted) setState(() => _actionBusy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final settingsAsync = ref.watch(settingsProvider(_selectedChatId));
+    final chatsAsync = ref.watch(chatsProvider);
+    final themeMode = ref.watch(themeModeProvider);
+    final locale = ref.watch(localeProvider);
+    final theme = Theme.of(context);
+
+    final chats = chatsAsync.asData?.value ?? const <ChatInfo>[];
+    final groups = chats.where((c) => c.isGroup).toList();
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Ajustes'),
+        actions: [
+          IconButton(
+            tooltip: 'Configurar servidor',
+            onPressed: () => context.push('/connect'),
+            icon: const Icon(Icons.dns_outlined),
+          ),
+        ],
+      ),
+      body: settingsAsync.when(
+        loading: () => const StateLoadingView(message: 'Cargando ajustes...'),
+        error: (err, _) => StateErrorView(
+          message: AppErrorMapper.map(err).message,
+          onRetry: () => ref.invalidate(settingsProvider(_selectedChatId)),
+        ),
+        data: (loaded) {
+          if (_draft == null || _draft!.chatId != _selectedChatId) {
+            _syncControllers(loaded);
+          }
+          final s = _draft!;
+
+          return ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              // Preferencias locales de la app
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Apariencia e idioma de la app',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Tema oscuro'),
+                        subtitle: const Text(
+                          'Alterna entre tema oscuro (por defecto) y tema claro',
+                        ),
+                        value: themeMode == ThemeMode.dark,
+                        onChanged: (dark) => ref
+                            .read(themeModeProvider.notifier)
+                            .setThemeMode(
+                              dark ? ThemeMode.dark : ThemeMode.light,
+                            ),
+                      ),
+                      Row(
+                        children: [
+                          const Expanded(child: Text('Idioma (i18n)')),
+                          SegmentedButton<String>(
+                            segments: const [
+                              ButtonSegment(value: 'es', label: Text('ES')),
+                              ButtonSegment(value: 'en', label: Text('EN')),
+                            ],
+                            selected: {locale.languageCode},
+                            onSelectionChanged: (val) => ref
+                                .read(localeProvider.notifier)
+                                .setLocaleCode(val.first),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              // Selector Global vs Grupo
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Ámbito de configuración del bot',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      DropdownButtonFormField<String?>(
+                        initialValue: _selectedChatId,
+                        decoration: const InputDecoration(
+                          labelText: 'Configurar para',
+                          prefixIcon: Icon(Icons.public_rounded),
+                        ),
+                        items: [
+                          const DropdownMenuItem<String?>(
+                            value: null,
+                            child: Text('Global (todos los chats)'),
+                          ),
+                          ...groups.map(
+                            (g) => DropdownMenuItem<String?>(
+                              value: g.jid,
+                              child: Text('Grupo: ${g.name}'),
+                            ),
+                          ),
+                        ],
+                        onChanged: (val) {
+                          setState(() {
+                            _selectedChatId = val;
+                            _draft = null;
+                          });
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              if (_selectedChatId == null) ...[
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Comandos y acceso (Global)',
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        TextField(
+                          controller: _prefixCtrl,
+                          decoration: const InputDecoration(
+                            labelText: 'Prefijo / atajo (.ajustes atajo)',
+                            hintText: '.',
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('soloMiChat'),
+                          subtitle: const Text(
+                            'Solo responde en tu chat personal (los autorizados con .add_user siguen funcionando)',
+                          ),
+                          value: s.soloMiChat,
+                          onChanged: (v) => setState(
+                            () => _draft = s.copyWith(soloMiChat: v),
+                          ),
+                        ),
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('permitirPropietarioEnOtrosChats'),
+                          value: s.permitirPropietarioEnOtrosChats,
+                          onChanged: (v) => setState(
+                            () => _draft = s.copyWith(
+                              permitirPropietarioEnOtrosChats: v,
+                            ),
+                          ),
+                        ),
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('permitirPropietarioEnGrupos'),
+                          value: s.permitirPropietarioEnGrupos,
+                          onChanged: (v) => setState(
+                            () => _draft = s.copyWith(
+                              permitirPropietarioEnGrupos: v,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Stickers y Multimedia',
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        DropdownButtonFormField<String>(
+                          initialValue: s.modoAspecto,
+                          decoration: const InputDecoration(
+                            labelText: 'modoAspecto',
+                          ),
+                          items: const [
+                            DropdownMenuItem(
+                              value: 'aspect',
+                              child: Text('aspect (proporción natural)'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'crop',
+                              child: Text('crop (recorte 1:1)'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'full',
+                              child: Text('full (512x512 con márgenes)'),
+                            ),
+                          ],
+                          onChanged: (val) {
+                            if (val == null) return;
+                            setState(
+                              () => _draft = s.copyWith(modoAspecto: val),
+                            );
+                          },
+                        ),
+                        const SizedBox(height: 12),
+                        Text('calidadSticker: ${s.calidadSticker}%'),
+                        Slider(
+                          value: s.calidadSticker.toDouble().clamp(10, 100),
+                          min: 10,
+                          max: 100,
+                          divisions: 18,
+                          label: '${s.calidadSticker}%',
+                          onChanged: (v) => setState(
+                            () => _draft = s.copyWith(calidadSticker: v.round()),
+                          ),
+                        ),
+                        Text('fpsSticker: ${s.fpsSticker} FPS'),
+                        Slider(
+                          value: s.fpsSticker.toDouble().clamp(1, 30),
+                          min: 1,
+                          max: 30,
+                          divisions: 29,
+                          label: '${s.fpsSticker}',
+                          onChanged: (v) => setState(
+                            () => _draft = s.copyWith(fpsSticker: v.round()),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                controller: _maxSecCtrl,
+                                keyboardType: TextInputType.number,
+                                decoration: const InputDecoration(
+                                  labelText: 'maxSegundos',
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: TextField(
+                                controller: _audioStickerSecCtrl,
+                                keyboardType: TextInputType.number,
+                                decoration: const InputDecoration(
+                                  labelText: 'audioStickerSegundos',
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        TextField(
+                          controller: _packSecCtrl,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(
+                            labelText: 'packSegundos',
+                          ),
+                        ),
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('enviarAudio tras .s'),
+                          value: s.enviarAudio,
+                          onChanged: (v) => setState(
+                            () => _draft = s.copyWith(enviarAudio: v),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ],
+              // Ajustes de .kick / encuestas (global o por grupo)
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _selectedChatId == null
+                            ? 'Encuestas (.kick, .autorizar, .revision)'
+                            : 'Overrides de encuestas para este grupo',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: _kickVotosCtrl,
+                              keyboardType: TextInputType.number,
+                              decoration: const InputDecoration(
+                                labelText: 'Umbral votos (.kick)',
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: TextField(
+                              controller: _kickMinCtrl,
+                              keyboardType: TextInputType.number,
+                              decoration: const InputDecoration(
+                                labelText: 'Duración .kick (min)',
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: _accesoMinCtrl,
+                              keyboardType: TextInputType.number,
+                              decoration: const InputDecoration(
+                                labelText: 'acceso_minutos',
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: TextField(
+                              controller: _revisionMinCtrl,
+                              keyboardType: TextInputType.number,
+                              decoration: const InputDecoration(
+                                labelText: 'revision_minutos (1-15)',
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Anunciar progreso de votación (avisos)'),
+                        value: s.avisosEncuesta,
+                        onChanged: (v) => setState(
+                          () => _draft = s.copyWith(avisosEncuesta: v),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              FilledButton.icon(
+                onPressed: _saving ? null : _saveSettings,
+                icon: _saving
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.save_rounded),
+                label: Text(_saving ? 'Guardando...' : 'Guardar ajustes'),
+              ),
+              const SizedBox(height: 24),
+              // Zona crítica
+              Card(
+                color: theme.colorScheme.errorContainer.withValues(alpha: 0.25),
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Control del proceso y sesión',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: theme.colorScheme.error,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Requieren confirmación doble para evitar interrupciones accidentales.',
+                        style: theme.textTheme.bodySmall,
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: _actionBusy ? null : _restartBot,
+                              icon: const Icon(Icons.restart_alt_rounded),
+                              label: const Text('Reiniciar bot'),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: FilledButton.icon(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: theme.colorScheme.error,
+                                foregroundColor: theme.colorScheme.onError,
+                              ),
+                              onPressed: _actionBusy ? null : _logoutWhatsApp,
+                              icon: const Icon(Icons.logout_rounded),
+                              label: const Text('Cerrar WhatsApp'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}

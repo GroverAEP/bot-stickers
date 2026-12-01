@@ -194,7 +194,7 @@ Para retirarle ese acceso en ese chat privado usa `.delete_user`. La lista se gu
 Una vez autorizado, ese contacto puede usar el bot **en su chat privado** aunque `soloMiChat` esté en `true`. Esto permite usar comandos como `.vimg`, `.ssa` (caché de stickers), `.mix`, `.cortar`, `.dividir` y `.girar` sin necesidad de crear un grupo.
 
 > [!NOTE]
-> El acceso otorgado con `.add_user` ahora es **temporal**: dura **15 minutos** que empiezan a contar **desde el primer uso** del bot por ese usuario. Al expirar, se retira automáticamente. El propietario y los administradores pueden volver a otorgarlo cuando sea necesario.
+> El acceso otorgado con `.add_user` es **permanente**: no caduca ni tiene límite de tiempo. Se mantiene hasta que el propietario lo retire con `.delete_user` o `.quitar_todos`. La lista se guarda en `data/usuarios-permitidos.json`.
 
 ### 🗳️ Expulsión por votación (`.kick`)
 

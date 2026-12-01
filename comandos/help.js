@@ -176,12 +176,12 @@ export async function ejecutar(sock, msg) {
 ┣━━〔 👥 *Acceso en grupos* 〕━━
 ┃
 ┃ • *${p}add_user @usuario*
-┃   Autoriza a un miembro solo en este grupo.
+┃   Autoriza a un miembro de forma permanente solo en este grupo.
 ┃
 ┃ • *${p}delete_user @usuario*
 ┃   Retira el acceso del miembro solo en este grupo.
 ┃   _En un chat privado usa ${p}add_user / ${p}delete_user sin mención._
-┃   _Solo el propietario puede usar estos comandos._
+┃   _El acceso no caduca; solo el propietario puede otorgarlo o retirarlo._
 ┃
 ┃ • *${p}kick @usuario*
 ┃   Abre una encuesta (Sí/No) para expulsar a un miembro.

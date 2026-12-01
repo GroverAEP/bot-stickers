@@ -1,0 +1,11 @@
+services:
+  citeva-mock-backend:
+    build:
+      context: ./mock-backend
+    container_name: citeva-mock-backend
+    ports:
+      - "3000:3000"
+    environment:
+      - PORT=3000
+      - API_TOKEN=citeva-dev-token
+    restart: unless-stopped

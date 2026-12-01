@@ -1,0 +1,470 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../shared/models/access_entry.dart';
+import '../../shared/models/bot_settings.dart';
+import '../../shared/models/bot_status.dart';
+import '../../shared/models/chat_info.dart';
+import '../../shared/models/command_def.dart';
+import '../../shared/models/command_result.dart';
+import '../../shared/models/health_info.dart';
+import '../../shared/models/json_parsers.dart';
+import '../../shared/models/log_entry.dart';
+import '../api/bot_repository.dart';
+import '../api/dio_client.dart';
+import '../api/mock_bot_repository.dart';
+import '../api/remote_bot_repository.dart';
+import '../l10n/app_strings.dart';
+import '../storage/app_storage.dart';
+import '../ws/ws_service.dart';
+
+final appStorageProvider = Provider<AppStorage>((ref) {
+  throw UnimplementedError('appStorageProvider debe inicializarse en main.dart');
+});
+
+class ThemeModeNotifier extends Notifier<ThemeMode> {
+  @override
+  ThemeMode build() => ref.watch(appStorageProvider).getThemeMode();
+
+  Future<void> setThemeMode(ThemeMode mode) async {
+    state = mode;
+    await ref.read(appStorageProvider).setThemeMode(mode);
+  }
+
+  Future<void> toggle() async {
+    await setThemeMode(
+      state == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark,
+    );
+  }
+}
+
+final themeModeProvider = NotifierProvider<ThemeModeNotifier, ThemeMode>(
+  ThemeModeNotifier.new,
+);
+
+class LocaleNotifier extends Notifier<Locale> {
+  @override
+  Locale build() => Locale(ref.watch(appStorageProvider).getLocaleCode());
+
+  Future<void> setLocaleCode(String code) async {
+    state = Locale(code);
+    await ref.read(appStorageProvider).setLocaleCode(code);
+  }
+}
+
+final localeProvider = NotifierProvider<LocaleNotifier, Locale>(
+  LocaleNotifier.new,
+);
+
+final appStringsProvider = Provider<AppStrings>(
+  (ref) => AppStrings(ref.watch(localeProvider)),
+);
+
+class AuthConfigState {
+  const AuthConfigState({
+    required this.baseUrl,
+    required this.token,
+    required this.demoMode,
+    required this.isConfigured,
+  });
+
+  final String baseUrl;
+  final String token;
+  final bool demoMode;
+  final bool isConfigured;
+
+  AuthConfigState copyWith({
+    String? baseUrl,
+    String? token,
+    bool? demoMode,
+    bool? isConfigured,
+  }) {
+    return AuthConfigState(
+      baseUrl: baseUrl ?? this.baseUrl,
+      token: token ?? this.token,
+      demoMode: demoMode ?? this.demoMode,
+      isConfigured: isConfigured ?? this.isConfigured,
+    );
+  }
+}
+
+class AuthConfigNotifier extends Notifier<AuthConfigState> {
+  @override
+  AuthConfigState build() {
+    final storage = ref.watch(appStorageProvider);
+    final demo = storage.getDemoMode();
+    return AuthConfigState(
+      baseUrl: storage.getBaseUrl(),
+      token: AppStorage.envDefaultToken,
+      demoMode: demo,
+      isConfigured: storage.isConfigured() || demo,
+    );
+  }
+
+  Future<void> loadStoredToken() async {
+    final token = await ref.read(appStorageProvider).getToken();
+    state = state.copyWith(token: token);
+  }
+
+  Future<void> saveConnection({
+    required String baseUrl,
+    required String token,
+    required bool demoMode,
+  }) async {
+    final storage = ref.read(appStorageProvider);
+    final cleanUrl = AppStorage.normalizeBaseUrl(baseUrl);
+    await storage.setBaseUrl(cleanUrl);
+    await storage.setToken(token);
+    await storage.setDemoMode(demoMode);
+    await storage.setConfigured(true);
+    state = AuthConfigState(
+      baseUrl: cleanUrl,
+      token: token.trim(),
+      demoMode: demoMode,
+      isConfigured: true,
+    );
+  }
+
+  Future<void> enableDemoMode() async {
+    final storage = ref.read(appStorageProvider);
+    await storage.setDemoMode(true);
+    await storage.setConfigured(true);
+    state = state.copyWith(demoMode: true, isConfigured: true);
+  }
+
+  Future<void> resetConfiguration() async {
+    final storage = ref.read(appStorageProvider);
+    await storage.setConfigured(false);
+    await storage.setDemoMode(false);
+    state = state.copyWith(demoMode: false, isConfigured: false);
+  }
+}
+
+final authConfigProvider =
+    NotifierProvider<AuthConfigNotifier, AuthConfigState>(
+  AuthConfigNotifier.new,
+);
+
+final dioClientProvider = Provider<DioClient>((ref) {
+  final auth = ref.watch(authConfigProvider);
+  final storage = ref.watch(appStorageProvider);
+  return DioClient(
+    baseUrl: auth.baseUrl,
+    tokenProvider: storage.getToken,
+  );
+});
+
+final _mockRepoSingletonProvider = Provider<MockBotRepository>(
+  (ref) => MockBotRepository(),
+);
+
+final botRepositoryProvider = Provider<BotRepository>((ref) {
+  final auth = ref.watch(authConfigProvider);
+  if (auth.demoMode) {
+    return ref.watch(_mockRepoSingletonProvider);
+  }
+  return RemoteBotRepository(ref.watch(dioClientProvider));
+});
+
+final wsServiceProvider = Provider<WebSocketService>((ref) {
+  final service = WebSocketService();
+  final auth = ref.watch(authConfigProvider);
+
+  if (auth.isConfigured && !auth.demoMode && auth.baseUrl.isNotEmpty) {
+    unawaited(service.connect(baseUrl: auth.baseUrl, token: auth.token));
+  }
+
+  ref.onDispose(() {
+    unawaited(service.dispose());
+  });
+  return service;
+});
+
+final wsConnectionStateProvider = StreamProvider<WsConnectionState>((ref) async* {
+  final auth = ref.watch(authConfigProvider);
+  if (auth.demoMode) {
+    yield WsConnectionState.connected;
+    return;
+  }
+  final service = ref.watch(wsServiceProvider);
+  yield service.currentState;
+  yield* service.stateStream;
+});
+
+class DashboardStatusNotifier extends AsyncNotifier<BotStatus> {
+  StreamSubscription<WsEvent>? _wsSub;
+
+  @override
+  Future<BotStatus> build() async {
+    final repo = ref.watch(botRepositoryProvider);
+    final auth = ref.watch(authConfigProvider);
+
+    await _wsSub?.cancel();
+    if (!auth.demoMode) {
+      final ws = ref.watch(wsServiceProvider);
+      _wsSub = ws.eventStream.listen(_onWsEvent);
+      ref.onDispose(() {
+        unawaited(_wsSub?.cancel());
+      });
+    }
+
+    return repo.getStatus();
+  }
+
+  void _onWsEvent(WsEvent event) {
+    final current = state.asData?.value;
+    if (current == null) return;
+
+    switch (event.type) {
+      case 'status':
+        final connected = asBool(event.data['connected'], current.isConnected);
+        state = AsyncData(
+          current.copyWith(
+            connectionState: WhatsAppConnectionState.fromRaw(
+              event.data['state'] ?? event.data['status'],
+              connectedFlag: connected,
+            ),
+            number: asString(event.data['number'], current.number),
+            uptimeSeconds: asInt(event.data['uptime'], current.uptimeSeconds),
+            clearQr: connected,
+          ),
+        );
+      case 'qr':
+        final qr = event.data['qr']?.toString();
+        state = AsyncData(
+          current.copyWith(
+            connectionState: WhatsAppConnectionState.awaitingQr,
+            qrData: qr,
+          ),
+        );
+      case 'metrics':
+        state = AsyncData(
+          current.copyWith(
+            cpuPercent: asDouble(event.data['cpu'], current.cpuPercent),
+            ramMb: asDouble(event.data['ram'], current.ramMb),
+            commandsExecuted:
+                asInt(event.data['commands'], current.commandsExecuted),
+            stickersGenerated:
+                asInt(event.data['stickers'], current.stickersGenerated),
+            messagesProcessed:
+                asInt(event.data['messages'], current.messagesProcessed),
+          ),
+        );
+    }
+  }
+
+  Future<void> refresh() async {
+    state = const AsyncLoading();
+    state = await AsyncValue.guard(
+      () => ref.read(botRepositoryProvider).getStatus(),
+    );
+  }
+
+  Future<void> refreshQr() async {
+    final current = state.asData?.value;
+    final qr = await ref.read(botRepositoryProvider).getQr();
+    if (current != null) {
+      state = AsyncData(
+        current.copyWith(
+          connectionState: qr != null
+              ? WhatsAppConnectionState.awaitingQr
+              : current.connectionState,
+          qrData: qr,
+        ),
+      );
+    } else {
+      await refresh();
+    }
+  }
+}
+
+final dashboardStatusProvider =
+    AsyncNotifierProvider<DashboardStatusNotifier, BotStatus>(
+  DashboardStatusNotifier.new,
+);
+
+final healthProvider = FutureProvider<HealthInfo>((ref) async {
+  return ref.watch(botRepositoryProvider).getHealth();
+});
+
+class FavoriteCommandsNotifier extends Notifier<Set<String>> {
+  @override
+  Set<String> build() =>
+      ref.watch(appStorageProvider).getFavoriteCommands().toSet();
+
+  Future<void> toggleFavorite(String commandName) async {
+    final next = {...state};
+    if (next.contains(commandName)) {
+      next.remove(commandName);
+    } else {
+      next.add(commandName);
+    }
+    state = next;
+    await ref.read(appStorageProvider).setFavoriteCommands(next.toList());
+  }
+}
+
+final favoriteCommandsProvider =
+    NotifierProvider<FavoriteCommandsNotifier, Set<String>>(
+  FavoriteCommandsNotifier.new,
+);
+
+final commandsCatalogProvider = FutureProvider<List<CommandDef>>((ref) async {
+  return ref.watch(botRepositoryProvider).getCommands();
+});
+
+final chatsProvider = FutureProvider<List<ChatInfo>>((ref) async {
+  return ref.watch(botRepositoryProvider).getChats();
+});
+
+class ResultsNotifier extends AsyncNotifier<List<CommandResult>> {
+  StreamSubscription<WsEvent>? _wsSub;
+
+  @override
+  Future<List<CommandResult>> build() async {
+    final repo = ref.watch(botRepositoryProvider);
+    final auth = ref.watch(authConfigProvider);
+
+    await _wsSub?.cancel();
+    if (!auth.demoMode) {
+      final ws = ref.watch(wsServiceProvider);
+      _wsSub = ws.eventStream.listen(_onWsEvent);
+      ref.onDispose(() {
+        unawaited(_wsSub?.cancel());
+      });
+    }
+
+    return repo.getResults();
+  }
+
+  void _onWsEvent(WsEvent event) {
+    if (event.type != 'command.result') return;
+    final incoming = CommandResult.fromJson(event.data);
+    final current = state.asData?.value ?? const <CommandResult>[];
+    final idx = current.indexWhere((r) => r.id == incoming.id);
+    if (idx >= 0) {
+      final updated = [...current];
+      updated[idx] = incoming;
+      state = AsyncData(updated);
+    } else {
+      state = AsyncData([incoming, ...current]);
+    }
+  }
+
+  void prependLocal(CommandResult result) {
+    final current = state.asData?.value ?? const <CommandResult>[];
+    if (current.any((r) => r.id == result.id)) return;
+    state = AsyncData([result, ...current]);
+  }
+
+  Future<void> refresh() async {
+    state = const AsyncLoading();
+    state = await AsyncValue.guard(
+      () => ref.read(botRepositoryProvider).getResults(),
+    );
+  }
+}
+
+final resultsProvider =
+    AsyncNotifierProvider<ResultsNotifier, List<CommandResult>>(
+  ResultsNotifier.new,
+);
+
+class AccessNotifier extends AsyncNotifier<List<ChatAccess>> {
+  StreamSubscription<WsEvent>? _wsSub;
+
+  @override
+  Future<List<ChatAccess>> build() async {
+    final repo = ref.watch(botRepositoryProvider);
+    final auth = ref.watch(authConfigProvider);
+
+    await _wsSub?.cancel();
+    if (!auth.demoMode) {
+      final ws = ref.watch(wsServiceProvider);
+      _wsSub = ws.eventStream.listen((event) {
+        if (event.type == 'access.updated') {
+          unawaited(refresh());
+        }
+      });
+      ref.onDispose(() {
+        unawaited(_wsSub?.cancel());
+      });
+    }
+
+    return repo.getAccess();
+  }
+
+  Future<void> refresh() async {
+    state = const AsyncLoading();
+    state = await AsyncValue.guard(
+      () => ref.read(botRepositoryProvider).getAccess(),
+    );
+  }
+
+  Future<void> addUser({required String chat, required String jid}) async {
+    await ref.read(botRepositoryProvider).addAccess(chat: chat, jid: jid);
+    await refresh();
+  }
+
+  Future<void> removeUser({required String chat, required String jid}) async {
+    await ref.read(botRepositoryProvider).removeAccess(chat: chat, jid: jid);
+    await refresh();
+  }
+
+  Future<void> clearChat(String chat) async {
+    await ref.read(botRepositoryProvider).clearChatAccess(chat);
+    await refresh();
+  }
+}
+
+final accessProvider =
+    AsyncNotifierProvider<AccessNotifier, List<ChatAccess>>(
+  AccessNotifier.new,
+);
+
+class LogsNotifier extends AsyncNotifier<List<LogEntry>> {
+  StreamSubscription<WsEvent>? _wsSub;
+
+  @override
+  Future<List<LogEntry>> build() async {
+    final repo = ref.watch(botRepositoryProvider);
+    final auth = ref.watch(authConfigProvider);
+
+    await _wsSub?.cancel();
+    if (!auth.demoMode) {
+      final ws = ref.watch(wsServiceProvider);
+      _wsSub = ws.eventStream.listen((event) {
+        if (event.type == 'log') {
+          final entry = LogEntry.fromJson(event.data);
+          final current = state.asData?.value ?? const <LogEntry>[];
+          final next = [entry, ...current];
+          if (next.length > 500) {
+            next.removeRange(500, next.length);
+          }
+          state = AsyncData(next);
+        }
+      });
+      ref.onDispose(() {
+        unawaited(_wsSub?.cancel());
+      });
+    }
+
+    return repo.getLogs();
+  }
+
+  Future<void> refresh({LogLevel? level}) async {
+    state = const AsyncLoading();
+    state = await AsyncValue.guard(
+      () => ref.read(botRepositoryProvider).getLogs(level: level),
+    );
+  }
+}
+
+final logsProvider = AsyncNotifierProvider<LogsNotifier, List<LogEntry>>(
+  LogsNotifier.new,
+);
+
+final settingsProvider =
+    FutureProvider.family<BotSettings, String?>((ref, chatId) async {
+  return ref.watch(botRepositoryProvider).getSettings(chat: chatId);
+});
