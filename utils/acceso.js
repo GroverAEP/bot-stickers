@@ -159,7 +159,8 @@ export function permitirComando({
   }
   if (esPrivado) {
     if (esPropietario && permitirPropietarioEnOtrosChats) return true
-    if (soloMiChat) return false
+    // Los contactos autorizados con .add_user también pueden usar el bot en
+    // su chat privado, aunque soloMiChat esté activo.
     return esUsuarioPermitido
   }
   return false

@@ -30,6 +30,22 @@ Bot personal multifuncional para WhatsApp basado en [@whiskeysockets/baileys](ht
 - 🗳️ **Administración de grupos** — Encuestas de expulsión con `.kick` (15 votos "Sí" y una sola encuesta abierta por grupo).
 - 🗄️ **Base de datos de usuarios y planes** — Esquema de grafo en Supabase para usuarios, roles, áreas, comandos y planes (ver [`supabase/`](supabase/)).
 - 📲 **Compatible con Termux** — El núcleo de stickers usa solo FFmpeg + Node.js; la transcripción con IA es un módulo opcional.
+- 📱 **App móvil Flutter** — Prompt y especificación para generar una app de monitoreo y control remoto del bot ([`PROMPT-APP-FLUTTER.md`](PROMPT-APP-FLUTTER.md)).
+
+---
+
+## 📱 App móvil (Flutter)
+
+En [`PROMPT-APP-FLUTTER.md`](PROMPT-APP-FLUTTER.md) está el **prompt completo**
+para generar una aplicación Flutter que monitorea y controla el bot:
+
+- Estado de conexión, QR y métricas en tiempo real.
+- Consola de comandos con adjuntos de video/imagen/audio.
+- Bandeja de resultados con previsualización y descarga de medios.
+- Administración de accesos y ajustes globales/por chat.
+- Visor de logs y diagnóstico.
+- Contrato REST/WebSocket, stack recomendado, pantallas y criterios de
+  aceptación.
 
 ---
 
@@ -145,6 +161,8 @@ El prefijo por defecto es `.` (configurable en `config.js`).
 
 > [!NOTE]
 > El propietario (la cuenta que ejecuta el bot) puede usar **cualquier comando** en **otros chats privados** y en **grupos**, pero en los grupos **ningún otro miembro** puede ejecutar comandos. Se controla con `permitirPropietarioEnOtrosChats` y `permitirPropietarioEnGrupos` en `config.js` (ambos `true` por defecto). Si los desactivas, los chats correspondientes se ignoran por completo.
+>
+> `soloMiChat` **no bloquea** a los contactos autorizados con `.add_user`: si un usuario tiene permiso en su chat privado, puede usar el bot ahí aunque `soloMiChat` sea `true`. Los comandos que dependen de medios (`vimg`, `ssa`, `mix`, `cortar`, etc.) funcionan igual en privado y en grupo.
 
 ### 👥 Acceso para miembros en grupos
 
@@ -172,6 +190,8 @@ Para autorizar a una persona en un chat privado, abre el chat con ella y envía 
 ```
 
 Para retirarle ese acceso en ese chat privado usa `.delete_user`. La lista se guarda localmente en `data/usuarios-permitidos.json`; no se sube al repositorio.
+
+Una vez autorizado, ese contacto puede usar el bot **en su chat privado** aunque `soloMiChat` esté en `true`. Esto permite usar comandos como `.vimg`, `.ssa` (caché de stickers), `.mix`, `.cortar`, `.dividir` y `.girar` sin necesidad de crear un grupo.
 
 > [!NOTE]
 > El acceso otorgado con `.add_user` ahora es **temporal**: dura **15 minutos** que empiezan a contar **desde el primer uso** del bot por ese usuario. Al expirar, se retira automáticamente. El propietario y los administradores pueden volver a otorgarlo cuando sea necesario.
@@ -361,7 +381,7 @@ Edita `config.js` para personalizar el bot:
 ```javascript
 export default {
   prefijo: '.',               // Prefijo de comandos
-  soloMiChat: true,           // true = solo responde en tu chat personal
+  soloMiChat: true,           // true = solo responde en tu chat personal (los autorizados con .add_user siguen funcionando en privado)
   permitirPropietarioEnOtrosChats: true, // el dueño puede usar comandos en privados
   permitirPropietarioEnGrupos: true,     // el dueño puede usar comandos en grupos (nadie más)
   numeroParaCodigo: '',       // Número para vincular por código (ej: '51999999999')
@@ -492,6 +512,8 @@ bot-stickers/
 ├── index.js              # Punto de entrada, conexión con Baileys
 ├── config.js             # Configuración del bot
 ├── setup.js              # Verificación de FFmpeg del sistema
+├── README.md             # Documentación principal
+├── PROMPT-APP-FLUTTER.md # Prompt/especificación de la app móvil Flutter
 ├── comandos/
 │   ├── sticker.js        # .s — crear stickers
 │   ├── mix.js            # .mix — Sound Stickers (con o sin cita)
@@ -500,7 +522,7 @@ bot-stickers/
 │   ├── mixlink.js        # .mixlink — Sound Sticker desde enlace/video
 │   ├── mixcolor.js       # .mixcolor — Sound Sticker con ecualizador
 │   ├── ssa.js            # .ssa — guardar sticker y fusionarlo con un audio
-│   ├── pack.js           # .pack — crear un pack de stickers desde enlaces
+│   ├── pack.js           # .packn/.packa — packs con y sin audio desde enlaces
 │   ├── audio.js          # .audio — extraer/descargar audio
 │   ├── video.js          # .video — descargar/convertir video
 │   ├── mute.js           # .mute — silenciar video
@@ -538,6 +560,7 @@ bot-stickers/
     ├── descargas.js      # Descarga robusta con yt-dlp (YouTube/TikTok/IG)
     ├── media-message.js  # Citas y contenido multimedia normalizado
     ├── ultimo-media.js   # Caché del último video/imagen por chat
+    ├── edicion-video.js  # Video objetivo, duración y FFmpeg para .cortar/.dividir/.girar
     ├── encuestas.js      # Encuestas de expulsión (.kick) y conteo de votos
     ├── ajustes.js        # Ajustes persistentes de .kick
     └── acceso.js         # Reglas de acceso por propietario/chat/grupo
@@ -554,7 +577,7 @@ bot-stickers/
 - **Sound Stickers:** Baileys no decodifica el campo 26 (`AudioMessage`) de `StickerMessage` ni el campo 134 de `Message`. El módulo `utils/sound-sticker.js` parchea `StickerMessage.decode` para extraer y cachear el audio automáticamente.
 - **IA de audio/voz:** `utils/ia-audio.js` convierte el audio a PCM 16 kHz con FFmpeg, transcribe localmente con Whisper cuantizado (ONNX q8) de Hugging Face y envía el texto a Ollama (`/api/generate`) para limpiarlo, resumirlo o responder preguntas. Los modelos se descargan una sola vez y quedan cacheados.
 - **Generación de voz:** `.decir` usa un modelo TTS MMS/VITS cuantizado (`Xenova/mms-tts-spa`, ~37 MB) para crear el audio y FFmpeg lo convierte a OGG/Opus. Whisper solo se usa para transcribir, no para generar voz.
-- **Acceso en otros chats:** si `permitirPropietarioEnOtrosChats` es `true`, la cuenta propietaria puede usar cualquier comando en chats privados (`@s.whatsapp.net` o `@lid`). Si `permitirPropietarioEnGrupos` es `true`, puede usarlos también en grupos (`@g.us`), pero **solo el propietario**: los mensajes de otros miembros se ignoran. Si una opción está en `false`, ese tipo de chat se ignora por completo. La lógica está centralizada en `utils/acceso.js`.
+- **Acceso en otros chats:** si `permitirPropietarioEnOtrosChats` es `true`, la cuenta propietaria puede usar cualquier comando en chats privados (`@s.whatsapp.net` o `@lid`). Si `permitirPropietarioEnGrupos` es `true`, puede usarlos también en grupos (`@g.us`), pero **solo el propietario**: los mensajes de otros miembros se ignoran. Además, un contacto autorizado con `.add_user` puede usar el bot en **su chat privado** aunque `soloMiChat` sea `true`; el permiso se evalúa antes que esa opción. La lógica está centralizada en `utils/acceso.js`.
 - **FFmpeg:** el bot usa exclusivamente el FFmpeg del sistema (`ffmpeg` en PATH). En Termux, instálalo con `pkg install ffmpeg`; esto evita binarios precompilados incompatibles con Android ARM64.
 
 ---
