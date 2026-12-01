@@ -75,6 +75,7 @@ export async function ejecutar(sock, msg) {
   }
 
   const numero = cerrado.objetivo.split('@')[0]
+  const nombreObjetivo = cerrado.nombre || numero
   const tipoTexto = cerrado.tipo === 'acceso'
     ? 'dar acceso'
     : cerrado.tipo === 'revision'
@@ -83,7 +84,7 @@ export async function ejecutar(sock, msg) {
 
   return sock.sendMessage(jid, {
     text: `🛑 Encuesta cerrada manualmente.\n\n` +
-      `Era para *${tipoTexto}* a @${numero}.\n` +
+      `Era para *${tipoTexto}* a *${nombreObjetivo}*.\n` +
       `Votos "Sí" acumulados: *${cerrado.votosSi}/${cerrado.umbral}*.\n` +
       `_No se realizó ninguna acción._`,
     mentions: [cerrado.objetivo]

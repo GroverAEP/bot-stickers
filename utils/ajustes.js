@@ -17,6 +17,7 @@ export const AJUSTES_POR_DEFECTO = Object.freeze({
   minutos: 60,        // Cierre automático de .kick en minutos (0 = sin límite)
   accesoMinutos: 60,  // Cierre automático de .autorizar en minutos (0 = sin límite)
   revisionMinutos: 5, // Cierre automático de .revision en minutos (1-15)
+  atajo: '.',         // Símbolo/atajo para ejecutar comandos (solo global)
   avisos: false       // Anunciar progreso de la votación
 })
 

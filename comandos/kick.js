@@ -2,6 +2,7 @@ import config from '../config.js'
 import { normalizarJid } from '../utils/acceso.js'
 import { obtenerAjustes } from '../utils/ajustes.js'
 import { crearEncuesta, hayEncuestaAbierta } from '../utils/encuestas.js'
+import { nombreDeParticipante } from '../utils/nombres.js'
 
 export const nombre = ['kick', 'expulsar', 'ban']
 
@@ -136,6 +137,7 @@ export async function ejecutar(sock, msg) {
   }
 
   const objetivo = normalizarJid(participante.id || mencion)
+  const nombreObjetivo = nombreDeParticipante(meta, objetivo)
 
   if (identidadesDe(participante).some((id) => idsBot.has(id))) {
     return sock.sendMessage(jid, { text: '❌ No puedo expulsarme a mí mismo.' }, { quoted: msg })
@@ -155,13 +157,14 @@ export async function ejecutar(sock, msg) {
       objetivo,
       umbral,
       duracionMin: ajustes.minutos,
-      avisos: ajustes.avisos
+      avisos: ajustes.avisos,
+      nombreObjetivo
     })
     if (!enviado) return
 
     return sock.sendMessage(jid, {
       text: `🗳️ *Encuesta de expulsión abierta*\n\n` +
-        `Objetivo: @${objetivo.split('@')[0]}\n` +
+        `Objetivo: *${nombreObjetivo}*\n` +
         `Se necesitan *${umbral} votos "Sí"* para eliminarlo del grupo.\n` +
         `Cierre automático: *${duracion}*.\n\n` +
         `_Mientras esta encuesta siga abierta no se puede iniciar otra._`,

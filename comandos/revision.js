@@ -2,6 +2,7 @@ import config from '../config.js'
 import { normalizarJid } from '../utils/acceso.js'
 import { obtenerAjustes } from '../utils/ajustes.js'
 import { crearEncuesta, hayEncuestaAbierta } from '../utils/encuestas.js'
+import { nombreDeParticipante } from '../utils/nombres.js'
 
 export const nombre = ['revision', 'revisar', 'solicitud']
 
@@ -97,6 +98,7 @@ export async function ejecutar(sock, msg) {
   if (hayEncuestaAbierta(jid)) return
 
   const objetivo = solicitudes[Math.floor(Math.random() * solicitudes.length)]
+  const nombreObjetivo = nombreDeParticipante(meta, objetivo)
 
   try {
     const enviado = await crearEncuesta(sock, msg, {
@@ -104,13 +106,14 @@ export async function ejecutar(sock, msg) {
       umbral,
       duracionMin: minutos,
       avisos: ajustes.avisos,
-      tipo: 'revision'
+      tipo: 'revision',
+      nombreObjetivo
     })
     if (!enviado) return
 
     return sock.sendMessage(jid, {
       text: `🗳️ *Encuesta de revisión abierta*\n\n` +
-        `Solicitud elegida al azar: @${objetivo.split('@')[0]}\n` +
+        `Solicitud elegida al azar: *${nombreObjetivo}*\n` +
         `Se necesitan *${umbral} votos "Sí"* para aceptar a este usuario en el grupo.\n` +
         `Cierre automático: *${minutos} min*.\n\n` +
         `_Mientras esta encuesta siga abierta no se puede iniciar otra._`,

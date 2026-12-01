@@ -67,12 +67,14 @@ function ayuda(ajustes, alcance, prefijo) {
     `• Cierre automático (.kick): *${minutos}*\n` +
     `• Cierre de .autorizar: *${ajustes.accesoMinutos === 0 ? 'sin límite' : ajustes.accesoMinutos + ' min'}*\n` +
     `• Cierre de .revision: *${ajustes.revisionMinutos} min*\n` +
+    `• Atajo de comandos: *${ajustes.atajo || '.'}*\n` +
     `• Avisos de progreso: *${ajustes.avisos ? 'Sí' : 'No'}*\n\n` +
     `*Comandos:*\n` +
     `• ${prefijo}ajustes votos <1-100>\n` +
     `• ${prefijo}ajustes minutos <0-1440>\n` +
     `• ${prefijo}ajustes acceso_minutos <0-1440>\n` +
     `• ${prefijo}ajustes revision_minutos <1-15>\n` +
+    `• ${prefijo}ajustes atajo <símbolo>\n` +
     `• ${prefijo}ajustes avisos <si|no>\n` +
     `• ${prefijo}ajustes reset\n\n` +
     `_0 minutos = la encuesta no se cierra automáticamente._`
@@ -127,11 +129,37 @@ export async function ejecutar(sock, msg) {
 
   if (['reset', 'restablecer', 'default', 'defecto'].includes(sub)) {
     const ajustes = restablecerAjustes(jid, opciones)
+    config.prefijo = ajustes.atajo || '.'
     return sock.sendMessage(jid, {
       text: `✅ ${enGrupo
         ? 'Ajustes propios de este grupo eliminados; se usarán los globales.'
         : 'Ajustes globales restablecidos a los valores por defecto.'}\n\n` +
-        ayuda(ajustes, alcance, p)
+        ayuda(ajustes, alcance, config.prefijo)
+    }, { quoted: msg })
+  }
+
+  if (['atajo', 'prefijo', 'shortcut'].includes(sub)) {
+    if (enGrupo) {
+      return sock.sendMessage(jid, {
+        text: `❌ El atajo de comandos solo se puede cambiar en un chat privado (ajuste global).`
+      }, { quoted: msg })
+    }
+
+    const nuevo = valor.trim()
+    const caracteres = [...nuevo]
+    if (!nuevo || caracteres.length < 1 || caracteres.length > 3 || /[\s\w]/u.test(nuevo)) {
+      return sock.sendMessage(jid, {
+        text: `❌ Indica un símbolo de 1 a 3 caracteres, sin letras ni números.\n` +
+          `Ejemplos: *${p}ajustes atajo !*, *${p}ajustes atajo /*, *${p}ajustes atajo #*`
+      }, { quoted: msg })
+    }
+
+    const ajustes = guardarAjustes(jid, { atajo: nuevo }, { global: true })
+    config.prefijo = ajustes.atajo || '.'
+    return sock.sendMessage(jid, {
+      text: `✅ Atajo de comandos cambiado a *${config.prefijo}* (global).\n` +
+        `Ejemplo: *${config.prefijo}help*\n\n` +
+        `Para volver al punto: *${config.prefijo}ajustes atajo .*`
     }, { quoted: msg })
   }
 

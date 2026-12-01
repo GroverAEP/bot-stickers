@@ -46,8 +46,8 @@ export async function ejecutar(sock, msg) {
 ┃   _Uso: ${p}mixlink <link> (opciones: crop, full, aspect)._
 ┃
 ┃ • *${p}ssa*
-┃   Guarda un sticker y luego lo fusiona con un audio citado.
-┃   _Uso: 1) cita un sticker con ${p}ssa. 2) responde a un audio con ${p}ssa._
+┃   Guarda un sticker y luego lo fusiona con el audio de un audio o video citado.
+┃   _Uso: 1) cita un sticker con ${p}ssa. 2) responde a un audio/video con ${p}ssa._
 ┃   _Si el sticker dura más que el audio, se recorta a la duración del audio._
 ┃
 ┣━━〔 📥 *Descargas y Medios* 〕━━
@@ -192,6 +192,7 @@ export async function ejecutar(sock, msg) {
 ┃   • ${p}ajustes fish_modelo <modelo|ver|reset>
 ┃   • ${p}ajustes acceso_minutos <0-1440>  (0 = sin límite)
 ┃   • ${p}ajustes revision_minutos <1-15>
+┃   • ${p}ajustes atajo <símbolo>  (global)
 ┃   • ${p}ajustes reset
 ┃
 ┣━━〔 ℹ️ *Información* 〕━━

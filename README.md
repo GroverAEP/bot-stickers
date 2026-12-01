@@ -46,17 +46,17 @@ El prefijo por defecto es `.` (configurable en `config.js`).
 | `.mixlr` | `.mixh`, `.partirlr`, `.mitades` | Divide un video horizontalmente en **2 stickers [Izquierda ◀ \| ▶ Derecha] con sonido**, que al unirse forman el video completo. |
 | `.mixlink` | `.mixurl`, `.saurl` | Descarga un video de YouTube/TikTok/Instagram (o usa un video citado) y crea un **Sound Sticker**. |
 | `.mixcolor` | `.mixc`, `.coloraudio` | Crea un Sound Sticker con un ecualizador multicolor que se anima con el audio. |
-| `.ssa` | `.sticker-sound`, `.soundsticker` | Guarda un sticker en caché y luego lo fusiona con un audio citado para crear un Sound Sticker. Si el sticker dura más que el audio, se recorta a la duración del audio. |
+| `.ssa` | `.sticker-sound`, `.soundsticker` | Guarda un sticker en caché y luego lo fusiona con el audio de un audio o video citado para crear un Sound Sticker. Si el sticker dura más que el audio, se recorta a la duración del audio. |
 
 #### Uso de `.ssa`
 
 ```text
 .ssa        # respondiendo o citando un sticker: lo guarda en caché
-.ssa        # respondiendo a un audio: crea el sticker con ese audio
+.ssa        # respondiendo a un audio o video: crea el sticker con su audio
 ```
 
 1. Cita o envía un sticker con `.ssa`; el bot lo guarda durante 30 minutos.
-2. Responde a un audio con `.ssa`; el bot fusiona el sticker guardado con el audio.
+2. Responde a un audio o video con `.ssa`; el bot extrae el audio y lo fusiona con el sticker guardado.
 3. Si el sticker animado es más largo que el audio, se recorta automáticamente a la duración del audio. Si es más corto, el movimiento se repite hasta cubrir el audio.
 
 ### 📥 Descargas y Edición
@@ -188,11 +188,13 @@ Los valores se guardan por grupo en `data/ajustes.json` (en un chat privado conf
 .ajustes avisos si      # Anunciar progreso de la votación
 .ajustes acceso_minutos 30  # Cierre de .autorizar (0 = sin límite)
 .ajustes revision_minutos 5 # Cierre de .revision (1-15 minutos)
+.ajustes atajo !        # Cambia el atajo/prefijo global de comandos
 .ajustes reset          # Restablecer valores por defecto
 ```
 
 - `minutos` cierra la encuesta automáticamente si no se alcanza el umbral.
 - `revision_minutos` cierra la encuesta de `.revision` entre 1 y 15 minutos.
+- `atajo` cambia el símbolo para ejecutar comandos en todos los chats (solo desde un chat privado).
 - `avisos` anuncia el progreso cada 5 votos y cuando falta 1 voto.
 - Solo el propietario o un administrador del grupo puede cambiar los ajustes.
 

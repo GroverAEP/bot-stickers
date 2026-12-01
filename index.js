@@ -53,6 +53,7 @@ import * as accesoGrupo from './comandos/acceso-grupo.js'
 import { instalarParcheStickerConAudio } from './utils/sound-sticker.js'
 import { MARCA_BOT } from './utils/branding.js'
 import { permitirComando, usuarioPermitidoEnChat } from './utils/acceso.js'
+import { obtenerAjustes } from './utils/ajustes.js'
 import { registrarMedia } from './utils/ultimo-media.js'
 import { procesarVotoEncuesta } from './utils/encuestas.js'
 import { procesarReaccionLikes } from './utils/likes.js'
@@ -67,6 +68,10 @@ import {
 
 // Habilita el soporte de stickers con audio (envío y recepción).
 instalarParcheStickerConAudio()
+
+// Carga el atajo/prefijo global guardado en los ajustes.
+const ajustesIniciales = obtenerAjustes('')
+if (ajustesIniciales.atajo) config.prefijo = ajustesIniciales.atajo
 
 const comandos = new Map()
 for (const cmd of [sticker, mix, mixsplit, mixlr, mixlink, mixcolor, help, audio, video, mute, separar, cv, vimg, vaudio, adub, vs, voz, decir, toimg, tovideo, vld, showme, traducir, dado, moneda, ppt, kick, autorizar, revision, grantTop, cerrarEncuestaCmd, ssa, top, buscar, ajustes, quitarTodos, fish, accesoGrupo]) {

@@ -133,6 +133,12 @@ async function duracionSticker(buffer) {
 function soloAudioOVideo(contenido) {
   if (contenido?.audioMessage) return { tipo: 'audio', media: contenido.audioMessage }
   if (contenido?.videoMessage) return { tipo: 'video', media: contenido.videoMessage }
+  if (contenido?.ptvMessage) return { tipo: 'video', media: contenido.ptvMessage }
+  const documento = contenido?.documentMessage
+  if (documento) {
+    if (/^audio\//i.test(documento.mimetype || '')) return { tipo: 'audio', media: documento }
+    if (/^video\//i.test(documento.mimetype || '')) return { tipo: 'video', media: documento }
+  }
   return null
 }
 
@@ -141,8 +147,8 @@ function responderAyuda(sock, jid, msg) {
   return sock.sendMessage(jid, {
     text: `🎵 *${p}ssa* — Sticker con audio en dos pasos\n\n` +
       `1) Envía o cita un sticker con *${p}ssa* para guardarlo en caché.\n` +
-      `2) Responde a un audio con *${p}ssa* para crear el sound sticker.\n\n` +
-      `_Si el sticker es más largo que el audio, se recorta a la duración del audio._`
+      `2) Responde a un audio o video con *${p}ssa* para crear el sound sticker.\n\n` +
+      `_Si usas un video, el bot extrae su audio. Si el sticker es más largo que el audio, se recorta a la duración del audio._`
   }, { quoted: msg })
 }
 

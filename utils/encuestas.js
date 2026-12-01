@@ -14,6 +14,7 @@ import {
 } from '@whiskeysockets/baileys'
 import { normalizarJid, agregarUsuarioPermitido } from './acceso.js'
 import { registrarKick } from './kick-contador.js'
+import { nombreDeParticipante } from './nombres.js'
 
 /** Votos "Sí" necesarios para expulsar (límite actual). */
 export const UMBRAL_SI = 15
@@ -70,16 +71,31 @@ export async function crearEncuesta(sock, msg, {
   umbral = UMBRAL_SI,
   duracionMin = 0,
   avisos = false,
-  tipo = 'kick'
+  tipo = 'kick',
+  nombreObjetivo = ''
 }) {
   const jid = msg.key.remoteJid
   if (!jid || abiertas.has(jid)) return null
 
   const numero = objetivo.split('@')[0]
+
+  // El nombre visible se usa en la pregunta de la encuesta. Si el comando no
+  // lo proporciona, se consulta el grupo como respaldo.
+  let nombre = String(nombreObjetivo || '').replace(/\s+/g, ' ').trim().slice(0, 40)
+  if (!nombre) {
+    try {
+      const meta = await sock.groupMetadata(jid)
+      nombre = nombreDeParticipante(meta, objetivo)
+    } catch {
+      nombre = numero
+    }
+  }
+  nombre = nombre || numero
   const me = sock.authState?.creds?.me || {}
   const estado = {
     jid,
     objetivo,
+    nombre,
     umbral,
     duracionMin,
     avisos,
@@ -104,10 +120,10 @@ export async function crearEncuesta(sock, msg, {
 
   try {
     const nombreEncuesta = tipo === 'acceso'
-      ? `¿Dar acceso a @${numero} en el grupo?`
+      ? `¿Dar acceso a ${nombre} en el grupo?`
       : tipo === 'revision'
-        ? `¿Aceptar a @${numero} en el grupo?`
-        : `¿Expulsar a @${numero} del grupo?`
+        ? `¿Aceptar a ${nombre} en el grupo?`
+        : `¿Expulsar a ${nombre} del grupo?`
 
     const enviado = await sock.sendMessage(jid, {
       poll: {
@@ -158,14 +174,13 @@ async function cerrarPorTiempo(sock, jid, estado) {
   abiertas.delete(jid)
   detenerTemporizador(estado)
 
-  const numero = estado.objetivo.split('@')[0]
   const texto = estado.tipo === 'acceso'
-    ? `⏱️ La encuesta para dar acceso a @${numero} terminó por tiempo ` +
+    ? `⏱️ La encuesta para dar acceso a ${estado.nombre} terminó por tiempo ` +
       `(*${estado.votosSi}/${estado.umbral}* votos "Sí"). No se otorgó el acceso.`
     : estado.tipo === 'revision'
-      ? `⏱️ La encuesta para aceptar a @${numero} terminó por tiempo ` +
+      ? `⏱️ La encuesta para aceptar a ${estado.nombre} terminó por tiempo ` +
         `(*${estado.votosSi}/${estado.umbral}* votos "Sí"). La solicitud sigue pendiente.`
-      : `⏱️ La encuesta para expulsar a @${numero} terminó por tiempo ` +
+      : `⏱️ La encuesta para expulsar a ${estado.nombre} terminó por tiempo ` +
         `(*${estado.votosSi}/${estado.umbral}* votos "Sí"). No se expulsó a nadie.`
   try {
     await sock.sendMessage(jid, {
@@ -258,7 +273,6 @@ export async function procesarVotoEncuesta(sock, msg) {
     if (votosSi >= estado.umbral) {
       detenerTemporizador(estado)
       abiertas.delete(jid)
-      const numero = estado.objetivo.split('@')[0]
 
       if (estado.tipo === 'revision') {
         try {
@@ -266,13 +280,13 @@ export async function procesarVotoEncuesta(sock, msg) {
           const aprobado = !Array.isArray(res) || res.length === 0 || res.some((r) => r.status === '200')
           if (!aprobado) throw new Error('La solicitud no se pudo aprobar')
           await sock.sendMessage(jid, {
-            text: `✅ Se alcanzaron *${estado.umbral}* votos "Sí". @${numero} fue aceptado en el grupo.`,
+            text: `✅ Se alcanzaron *${estado.umbral}* votos "Sí". ${estado.nombre} fue aceptado en el grupo.`,
             mentions: [estado.objetivo]
           })
         } catch (err) {
           console.error('Error al aprobar solicitud tras la encuesta:', err)
           await sock.sendMessage(jid, {
-            text: `⚠️ La encuesta alcanzó *${estado.umbral}* votos "Sí", pero no pude aceptar a @${numero}. ¿Sigo siendo administrador?`,
+            text: `⚠️ La encuesta alcanzó *${estado.umbral}* votos "Sí", pero no pude aceptar a ${estado.nombre}. ¿Sigo siendo administrador?`,
             mentions: [estado.objetivo]
           }).catch(() => {})
         }
@@ -280,13 +294,13 @@ export async function procesarVotoEncuesta(sock, msg) {
         try {
           agregarUsuarioPermitido(jid, estado.objetivo)
           await sock.sendMessage(jid, {
-            text: `✅ Se alcanzaron *${estado.umbral}* votos "Sí". @${numero} ahora puede usar los comandos del bot en este grupo.`,
+            text: `✅ Se alcanzaron *${estado.umbral}* votos "Sí". ${estado.nombre} ahora puede usar los comandos del bot en este grupo.`,
             mentions: [estado.objetivo]
           })
         } catch (err) {
           console.error('Error al otorgar acceso tras la encuesta:', err)
           await sock.sendMessage(jid, {
-            text: `⚠️ La encuesta alcanzó *${estado.umbral}* votos "Sí", pero no pude otorgar el acceso a @${numero}.`,
+            text: `⚠️ La encuesta alcanzó *${estado.umbral}* votos "Sí", pero no pude otorgar el acceso a ${estado.nombre}.`,
             mentions: [estado.objetivo]
           }).catch(() => {})
         }
@@ -296,13 +310,13 @@ export async function procesarVotoEncuesta(sock, msg) {
           // Contador oculto: registra la expulsión para el usuario que inició la encuesta.
           registrarKick(jid, estado.iniciador)
           await sock.sendMessage(jid, {
-            text: `✅ Se alcanzaron *${estado.umbral}* votos "Sí". @${numero} fue eliminado del grupo.`,
+            text: `✅ Se alcanzaron *${estado.umbral}* votos "Sí". ${estado.nombre} fue eliminado del grupo.`,
             mentions: [estado.objetivo]
           })
         } catch (err) {
           console.error('Error al expulsar usuario tras la encuesta:', err)
           await sock.sendMessage(jid, {
-            text: `⚠️ La encuesta alcanzó *${estado.umbral}* votos "Sí", pero no pude expulsar a @${numero}. ¿Sigo siendo administrador?`,
+            text: `⚠️ La encuesta alcanzó *${estado.umbral}* votos "Sí", pero no pude expulsar a ${estado.nombre}. ¿Sigo siendo administrador?`,
             mentions: [estado.objetivo]
           }).catch(() => {})
         }
