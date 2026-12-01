@@ -13,6 +13,7 @@ Bot personal multifuncional para WhatsApp basado en [@whiskeysockets/baileys](ht
 - ✂️ **Partir Video en 2 Stickers con Audio** — Divide un video temporalmente (`.mixsplit`) en 2 stickers consecutivos con sus audios sincronizados (Parte 1 y 2).
 - 🖼️ **Partir Video Horizontal [Izq / Der]** — Divide un video horizontalmente (`.mixlr`) en 2 stickers [Izquierda ◀ | ▶ Derecha] con audio, formando el video completo al unirse.
 - 📐 **Relación de aspecto inteligente** — Modo `aspect` (proporción natural), `crop` (1:1) o `full` (con márgenes).
+- 💎 **Mejorar calidad de stickers** — Re-codifica stickers en alta calidad, escala hasta 512 px y conserva animación, transparencia y audio (`.calidad`, `.hd`, `.nitido`).
 - 🍪 **Descargas con Cookies de Navegador** — Extrae audio/video desde enlaces de YouTube, TikTok, Instagram con `yt-dlp` usando cookies de tu navegador local o `cookies.txt` para evitar bloqueos.
 - 🔇 **Silenciar / Separar** — Elimina el audio de un video (`.mute`) o sepáralo en video mudo + MP3 (`.separar`).
 - ⚡ **Control de velocidad** — Modifica la velocidad de videos entre 1.0x y 3.0x (`.cv`).
@@ -66,6 +67,7 @@ El prefijo por defecto es `.` (configurable en `config.js`).
 | `.mixlink` | `.mixurl`, `.saurl` | Descarga un video de YouTube/TikTok/Instagram (o usa un video citado) y crea un **Sound Sticker**. |
 | `.mixcolor` | `.mixc`, `.coloraudio` | Crea un Sound Sticker con un ecualizador multicolor que se anima con el audio. |
 | `.ssa` | `.sticker-sound`, `.soundsticker` | Guarda un sticker o una imagen en caché y luego lo fusiona con el audio de un audio o video citado para crear un Sound Sticker. La caché se limpia al enviar el resultado. Si el sticker dura más que el audio, se recorta a la duración del audio. |
+| `.calidad` | `.hd`, `.mejorar`, `.upscale`, `.nitido`, `.sharp`, `.enfoque`, `.restaurar` | Mejora un sticker WebP: re-codifica en alta calidad, escala hasta 512 px, conserva transparencia/animación y el audio si es Sound Sticker. Acepta stickers, imágenes y videos. |
 | `.pack` / `.packn` | `.stickerpack`, `.spack` | Crea un **pack de stickers sin audio** (hasta 15) a partir de enlaces separados por `-`. Acepta imágenes directas y videos de YouTube, TikTok, Instagram, etc. |
 | `.packa` | `.packaudio`, `.packconaudio` | Crea hasta 15 **stickers con audio** extrayendo el sonido de los videos de los enlaces. Se envían como Sound Stickers individuales (WhatsApp no admite audio dentro de un pack nativo). |
 
@@ -93,6 +95,21 @@ El prefijo por defecto es `.` (configurable en `config.js`).
 2. Responde a un audio o video con `.ssa`; el bot extrae el audio y lo fusiona con el sticker guardado.
 3. Si el sticker animado es más largo que el audio, se recorta automáticamente a la duración del audio. Si es más corto, el movimiento se repite hasta cubrir el audio.
 4. Al enviar el sound sticker, la caché de ese chat se limpia automáticamente para que puedas crear el siguiente sin reiniciar nada.
+
+#### Uso de `.calidad`
+
+```text
+.hd                 # recalcula el sticker en alta calidad con enfoque suave
+.nitido             # igual que .hd pero con más enfoque
+.calidad suave      # solo mejora la codificación, sin enfoque
+.calidad fuerte     # enfoque intenso para stickers borrosos
+```
+
+- Funciona respondiendo a un sticker, imagen o video.
+- Conserva la transparencia y la animación del sticker original.
+- Si el sticker es un **Sound Sticker**, mantiene su audio.
+- Escala hasta **512 px** (el máximo de WhatsApp) y baja la calidad de codificación solo si el archivo supera el límite de tamaño.
+- No puede recuperar detalles que el sticker original ya perdió por la compresión de WhatsApp.
 
 ### 📥 Descargas y Edición
 
@@ -539,6 +556,7 @@ bot-stickers/
 │   ├── mixlink.js        # .mixlink — Sound Sticker desde enlace/video
 │   ├── mixcolor.js       # .mixcolor — Sound Sticker con ecualizador
 │   ├── ssa.js            # .ssa — guarda sticker/imagen y lo fusiona con audio
+│   ├── calidad.js        # .calidad/.hd/.nitido — mejora stickers WebP
 │   ├── pack.js           # .packn/.packa — packs con y sin audio desde enlaces
 │   ├── audio.js          # .audio — extraer/descargar audio
 │   ├── video.js          # .video — descargar/convertir video
@@ -571,6 +589,7 @@ bot-stickers/
 │   └── help.js           # .help — menú de ayuda
 └── utils/
     ├── sticker-maker.js  # Creador de stickers (node-webpmux + FFmpeg)
+    ├── sticker-mejorar.js # Mejora de calidad de stickers WebP
     ├── sound-sticker.js  # Protocolo Sound Sticker (campo 26/134)
     ├── sticker-convert.js # Conversión WebP → PNG/MP4
     ├── logger.js         # Consola visual estética ANSI en tiempo real

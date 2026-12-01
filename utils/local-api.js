@@ -202,6 +202,7 @@ const METADATA_COMANDOS = {
   mixcolor: { area: 'Stickers', description: 'Sound Sticker con ecualizador multicolor.', parameters: '', example: '.mixcolor', mediaType: 'image_or_video' },
   mixlink: { area: 'Stickers', description: 'Descarga video de URL y crea Sound Sticker.', parameters: '<url> [aspect|crop|full]', example: '.mixlink https://youtu.be/xxx', requiresArgs: true },
   ssa: { area: 'Stickers', description: 'Fusiona sticker en caché con audio o video.', parameters: '', example: '.ssa', mediaType: 'audio' },
+  calidad: { area: 'Stickers', description: 'Mejora la calidad de un sticker conservando animación y audio.', parameters: '[suave|fuerte]', example: '.hd', mediaType: 'sticker' },
   pack: { area: 'Stickers', description: 'Pack sin audio desde enlaces separados por "-".', parameters: '<url1>-<url2>', example: '.packn url1-url2', mediaType: 'links', requiresArgs: true },
   packn: { area: 'Stickers', description: 'Pack sin audio desde enlaces separados por "-".', parameters: '<url1>-<url2>', example: '.packn url1-url2', mediaType: 'links', requiresArgs: true },
   packa: { area: 'Stickers', description: 'Stickers con audio desde enlaces separados por "-".', parameters: '<url1>-<url2>', example: '.packa url1-url2', mediaType: 'links', requiresArgs: true },

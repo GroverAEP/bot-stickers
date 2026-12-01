@@ -66,6 +66,15 @@ const List<CommandDef> kDefaultCitevaCommands = [
     mediaRequirement: MediaRequirement.audio,
   ),
   CommandDef(
+    name: 'calidad',
+    aliases: ['hd', 'mejorar', 'upscale', 'nitido', 'sharp', 'enfoque', 'restaurar'],
+    area: CommandArea.stickers,
+    description: 'Mejora la calidad de un sticker, conservando animación y audio.',
+    parameters: '[suave|fuerte]',
+    example: '.hd',
+    mediaRequirement: MediaRequirement.sticker,
+  ),
+  CommandDef(
     name: 'packn',
     aliases: ['pack', 'stickerpack', 'spack'],
     area: CommandArea.stickers,
