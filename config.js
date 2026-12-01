@@ -43,6 +43,11 @@ export default {
   // 'crop'   = recorta al centro a formato cuadrado 1:1 (512x512)
   // 'full'   = centra en cuadro 512x512 con márgenes transparentes
   modoAspecto: 'aspect',
+  // Sticker packs (.pack)
+  // Máximo de stickers por pack (1-60). WhatsApp admite hasta 60.
+  packMaxStickers: 15,
+  // Duración que se toma de cada video para el sticker animado del pack.
+  packSegundos: 5,
 
   // Navegador para extraer cookies en descargas con yt-dlp (.video, .audio, .mixlink).
   // Opciones: 'firefox', 'chrome', 'chromium', 'brave', 'edge' o '' (vacío para auto-detectar).

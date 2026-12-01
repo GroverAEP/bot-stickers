@@ -47,6 +47,18 @@ El prefijo por defecto es `.` (configurable en `config.js`).
 | `.mixlink` | `.mixurl`, `.saurl` | Descarga un video de YouTube/TikTok/Instagram (o usa un video citado) y crea un **Sound Sticker**. |
 | `.mixcolor` | `.mixc`, `.coloraudio` | Crea un Sound Sticker con un ecualizador multicolor que se anima con el audio. |
 | `.ssa` | `.sticker-sound`, `.soundsticker` | Guarda un sticker en caché y luego lo fusiona con el audio de un audio o video citado para crear un Sound Sticker. Si el sticker dura más que el audio, se recorta a la duración del audio. |
+| `.pack` | `.stickerpack`, `.spack` | Crea un **pack de stickers** (hasta 15) a partir de enlaces separados por `-`. Acepta imágenes directas y videos de YouTube, TikTok, Instagram, etc. |
+
+#### Uso de `.pack`
+
+```text
+.pack https://youtu.be/xxxx-https://tiktok.com/xxxx-https://ejemplo.com/imagen.jpg
+```
+
+1. Envía hasta 15 enlaces separados por `-` (también se aceptan espacios o saltos de línea).
+2. El bot descarga cada enlace y lo convierte en un sticker de 512 px; los videos se recortan a 5 segundos.
+3. Envía un pack nativo de WhatsApp. Si el envío nativo falla, manda los stickers individuales.
+4. Los stickers del pack usan la atribución fija **Citeva**.
 
 #### Uso de `.ssa`
 
@@ -481,6 +493,7 @@ bot-stickers/
 │   ├── mixlink.js        # .mixlink — Sound Sticker desde enlace/video
 │   ├── mixcolor.js       # .mixcolor — Sound Sticker con ecualizador
 │   ├── ssa.js            # .ssa — guardar sticker y fusionarlo con un audio
+│   ├── pack.js           # .pack — crear un pack de stickers desde enlaces
 │   ├── audio.js          # .audio — extraer/descargar audio
 │   ├── video.js          # .video — descargar/convertir video
 │   ├── mute.js           # .mute — silenciar video

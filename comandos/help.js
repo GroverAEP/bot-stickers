@@ -50,6 +50,11 @@ export async function ejecutar(sock, msg) {
 ┃   _Uso: 1) cita un sticker con ${p}ssa. 2) responde a un audio/video con ${p}ssa._
 ┃   _Si el sticker dura más que el audio, se recorta a la duración del audio._
 ┃
+┃ • *${p}pack*
+┃   Crea un pack de hasta 15 stickers desde enlaces separados por "-".
+┃   _Uso: ${p}pack enlace1-enlace2-enlace3_
+┃   _Acepta imágenes y videos de YouTube, TikTok, Instagram, etc._
+┃
 ┣━━〔 📥 *Descargas y Medios* 〕━━
 ┃
 ┃ • *${p}audio* ó *${p}mp3*
