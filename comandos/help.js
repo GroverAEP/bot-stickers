@@ -57,6 +57,7 @@ export async function ejecutar(sock, msg) {
 ┃ • *${p}packa*
 ┃   Crea hasta 15 stickers *con audio* extrayendo el sonido de los videos.
 ┃   _Uso: ${p}packa enlace1-enlace2-enlace3_
+┃   _Usa la misma duración que ${p}mix: video hasta ${config.maxSegundos || 300} s y audio hasta ${config.audioStickerSegundos || 300} s._
 ┃   _WhatsApp no permite audio en un pack nativo: se envían como sound stickers._
 ┃   _Acepta imágenes y videos de YouTube, TikTok, Instagram, etc._
 ┃

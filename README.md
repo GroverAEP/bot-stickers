@@ -58,9 +58,9 @@ El prefijo por defecto es `.` (configurable en `config.js`).
 ```
 
 1. Envía hasta 15 enlaces separados por `-` (también se aceptan espacios o saltos de línea).
-2. El bot descarga cada enlace y lo convierte en un sticker de 512 px; los videos se recortan a 5 segundos.
+2. El bot descarga cada enlace y lo convierte en un sticker de 512 px. En `.packn` los videos se recortan a 5 segundos.
 3. `.packn` envía un **pack nativo** de WhatsApp (si falla, manda los stickers individuales).
-4. `.packa` extrae el audio de cada video y envía **Sound Stickers** uno por uno, sin citar mensajes. Las imágenes o videos sin audio se envían sin sonido.
+4. `.packa` usa la misma duración que `.mix`: el video hasta `maxSegundos` (300 s) y el audio hasta `audioStickerSegundos` (300 s). Envía **Sound Stickers** uno por uno, sin citar mensajes. Las imágenes o videos sin audio se envían sin sonido.
 5. Los stickers usan la atribución fija **Citeva**.
 
 #### Uso de `.ssa`

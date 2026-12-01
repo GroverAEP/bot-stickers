@@ -110,6 +110,37 @@ function hashNombre(buffer) {
   return sha256(buffer).toString('base64url')
 }
 
+/** Duración en segundos usando ffprobe (0 si no se puede determinar). */
+function duracionMultimedia(buffer) {
+  return new Promise((resolve) => {
+    const archivo = path.join(os.tmpdir(), `pack_dur_${idTemporal()}.bin`)
+    const limpiar = () => {
+      try { if (fs.existsSync(archivo)) fs.unlinkSync(archivo) } catch {}
+    }
+    try {
+      fs.writeFileSync(archivo, buffer)
+    } catch {
+      return resolve(0)
+    }
+
+    const proceso = spawn('ffprobe', [
+      '-v', 'error',
+      '-show_entries', 'format=duration',
+      '-of', 'default=noprint_wrappers=1:nokey=1',
+      archivo
+    ], { stdio: ['ignore', 'pipe', 'ignore'] })
+
+    let salida = ''
+    proceso.stdout.on('data', (trozo) => { salida += trozo.toString() })
+    proceso.on('error', () => { limpiar(); resolve(0) })
+    proceso.on('close', () => {
+      const segundos = Number.parseFloat(salida.trim())
+      limpiar()
+      resolve(Number.isFinite(segundos) && segundos > 0 ? segundos : 0)
+    })
+  })
+}
+
 export async function enlaceASticker(url, { conAudio = false } = {}) {
   const modo = config.modoAspecto || 'aspect'
   const categorias = { categories: ['✨', '📦', '⭐'] }
@@ -145,21 +176,37 @@ export async function enlaceASticker(url, { conAudio = false } = {}) {
     return null
   }
 
-  const duracion = Math.max(
-    1,
-    Math.min(Number(config.packSegundos) || 5, Number(config.maxSegundos) || 300)
-  )
+  const maxSegundos = Number(config.maxSegundos) || 300
+  let duracionVideo
+  let duracionAudio = 0
+
+  if (conAudio) {
+    // Mismo criterio que .mix: se usa la duración real del video (hasta
+    // maxSegundos) y el audio se limita con audioStickerSegundos.
+    const segundosVideo = await duracionMultimedia(video)
+    duracionVideo = Math.min(segundosVideo || maxSegundos, maxSegundos)
+    duracionAudio = Math.min(
+      Number(config.audioStickerSegundos) || maxSegundos,
+      duracionVideo
+    )
+  } else {
+    duracionVideo = Math.max(
+      1,
+      Math.min(Number(config.packSegundos) || 5, maxSegundos)
+    )
+  }
+
   const buffer = await convertirVideoAStickerWebp(
     video,
-    duracion,
+    duracionVideo,
     config.calidadSticker ?? 40,
     modo
   )
   if (!buffer) return null
 
   // En modo audio se extrae el sonido del video para crear un sound sticker.
-  const audio = conAudio ? await extraerAudioOpus(video, duracion) : null
-  return { buffer, animado: true, audio, segundos: audio ? duracion : 0 }
+  const audio = conAudio ? await extraerAudioOpus(video, duracionAudio) : null
+  return { buffer, animado: true, audio, segundos: audio ? duracionAudio : 0 }
 }
 
 /** Genera una portada estática 512x512 (tray icon) a partir de un sticker. */
@@ -348,7 +395,8 @@ function responderAyuda(sock, jid, msg) {
       `*${p}packa enlace1-enlace2-enlace3*\n\n` +
       `• Acepta imágenes directas y videos de YouTube, TikTok, Instagram, etc.\n` +
       `• Puedes usar espacios o saltos de línea entre enlaces.\n` +
-      `• Los videos se recortan a ${Number(config.packSegundos) || 5} s.\n` +
+      `• ${p}packn recorta los videos a ${Number(config.packSegundos) || 5} s.\n` +
+      `• ${p}packa usa la duración del video (máx. ${Number(config.maxSegundos) || 300} s) y audio hasta ${Number(config.audioStickerSegundos) || 300} s, igual que ${p}mix.\n` +
       `_WhatsApp no permite audio dentro de un pack nativo: ${p}packa envía sound stickers uno por uno._`
   }, { quoted: msg })
 }
