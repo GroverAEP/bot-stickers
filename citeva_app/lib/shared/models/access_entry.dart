@@ -5,43 +5,25 @@ class AccessUser extends Equatable {
   const AccessUser({
     required this.jid,
     this.name,
-    this.expiresAt,
   });
 
   final String jid;
   final String? name;
 
-  /// `null` indica que fue autorizado pero aún no realiza su primer uso (15 min empiezan al primer uso).
-  final DateTime? expiresAt;
-
-  Duration? remainingAt(DateTime now) {
-    final exp = expiresAt;
-    if (exp == null) return null;
-    final diff = exp.difference(now);
-    return diff.isNegative ? Duration.zero : diff;
-  }
-
   factory AccessUser.fromJson(Map<String, dynamic> json) {
-    final rawExpiry = json['expiresAt'] ?? json['expiry'];
-    DateTime? parsedExpiry;
-    if (rawExpiry != null) {
-      parsedExpiry = asDateTime(rawExpiry);
-    }
     return AccessUser(
       jid: asString(json['jid']),
       name: json['name']?.toString(),
-      expiresAt: parsedExpiry,
     );
   }
 
   Map<String, dynamic> toJson() => {
         'jid': jid,
         if (name != null) 'name': name,
-        if (expiresAt != null) 'expiresAt': expiresAt!.toUtc().toIso8601String(),
       };
 
   @override
-  List<Object?> get props => [jid, name, expiresAt];
+  List<Object?> get props => [jid, name];
 }
 
 class ChatAccess extends Equatable {

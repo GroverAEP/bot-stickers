@@ -25,7 +25,7 @@ Aplicación móvil y de escritorio en **Flutter 3.x + Dart 3.x** para monitorear
   - Historial y actualizaciones en tiempo real (`command.result`).
   - Previsualización de stickers/imágenes, reproductor de video (`video_player`) y audio (`just_audio`), descarga local y compartir (`share_plus`).
 - **Administración de accesos (`/access`)**:
-  - Listado por chat, añadir usuario (`POST /api/access`), retirar usuario (`DELETE /api/access/:chat/:jid`), limpiar chat (`DELETE /api/access/:chat`) y contador en vivo del acceso temporal de 15 minutos.
+  - Listado por chat, añadir usuario (`POST /api/access`), retirar usuario (`DELETE /api/access/:chat/:jid`) y limpiar chat (`DELETE /api/access/:chat`). El acceso es permanente hasta que se retire.
 - **Ajustes (`/settings`)**:
   - Configuración global y overrides por grupo (`GET/PUT /api/settings`).
   - Cambio de tema claro/oscuro e idioma (`ES` / `EN`).
@@ -109,7 +109,7 @@ npm start
 | Comandos | `/commands` | Consola con autocompletado, áreas, favoritos e historial. |
 | Ejecutar | `/commands/run` | Chat destino, validadores, constructor de packs y subida con progreso. |
 | Resultados | `/results` | Bandeja con vista previa de stickers/video/audio, descarga y compartir. |
-| Accesos | `/access` | Usuarios autorizados por chat y tiempo restante de 15 minutos. |
+| Accesos | `/access` | Usuarios autorizados por chat (acceso permanente). |
 | Ajustes | `/settings` | Parámetros globales/por grupo, tema y acciones críticas con doble confirmación. |
 | Logs | `/logs` | Logs en vivo vía WS, filtros, búsqueda, copia y exportación. |
 | Diagnóstico | `/diagnostics` | Verificación de `/api/health`, WS, sesión, disco, FFmpeg, yt-dlp, Ollama y HF. |

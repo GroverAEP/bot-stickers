@@ -46,8 +46,7 @@ let state = {
       users: [
         {
           jid: '51987654321@s.whatsapp.net',
-          name: 'Carlos',
-          expiresAt: new Date(Date.now() + 12 * 60 * 1000).toISOString()
+          name: 'Carlos'
         }
       ]
     }
@@ -216,7 +215,7 @@ app.post('/api/access', (req, res) => {
     state.accesos.push(group)
   }
   group.users = group.users.filter((u) => u.jid !== jid)
-  group.users.push({ jid, expiresAt: null })
+  group.users.push({ jid })
   broadcast('access.updated', { chat, users: group.users })
   res.json({ ok: true })
 })

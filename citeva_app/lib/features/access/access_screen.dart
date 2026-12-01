@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/state/app_providers.dart';
@@ -16,23 +15,6 @@ class AccessScreen extends ConsumerStatefulWidget {
 }
 
 class _AccessScreenState extends ConsumerState<AccessScreen> {
-  Timer? _ticker;
-  DateTime _now = DateTime.now();
-
-  @override
-  void initState() {
-    super.initState();
-    _ticker = Timer.periodic(const Duration(seconds: 5), (_) {
-      if (mounted) setState(() => _now = DateTime.now());
-    });
-  }
-
-  @override
-  void dispose() {
-    _ticker?.cancel();
-    super.dispose();
-  }
-
   Future<void> _showAddUserDialog() async {
     final chats = ref.read(chatsProvider).asData?.value ?? const <ChatInfo>[];
     final chatCtrl = TextEditingController(
@@ -228,7 +210,7 @@ class _AccessScreenState extends ConsumerState<AccessScreen> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
-                      'El propietario siempre puede usar todos los comandos. Un usuario autorizado con .add_user puede usar el bot en su chat privado incluso cuando soloMiChat está en true. El acceso temporal dura 15 minutos desde su primer uso.',
+                      'El propietario siempre puede usar todos los comandos. Un usuario autorizado con .add_user puede usar el bot en su chat privado incluso cuando soloMiChat está en true. El acceso es permanente hasta que se retire con .delete_user.',
                       style: theme.textTheme.bodySmall,
                     ),
                   ),
@@ -252,7 +234,7 @@ class _AccessScreenState extends ConsumerState<AccessScreen> {
                     icon: Icons.lock_person_outlined,
                     title: 'Sin usuarios autorizados',
                     subtitle:
-                        'Por defecto solo el propietario ejecuta comandos. Usa "Autorizar" para otorgar acceso temporal.',
+                        'Por defecto solo el propietario ejecuta comandos. Usa "Autorizar" para otorgar acceso permanente.',
                   ),
                 );
               }
@@ -314,20 +296,13 @@ class _AccessScreenState extends ConsumerState<AccessScreen> {
                           ),
                           const Divider(height: 20),
                           ...chat.users.map((u) {
-                            final remaining = u.remainingAt(_now);
-                            final statusText = remaining == null
-                                ? 'Pendiente de primer uso (15 min)'
-                                : remaining == Duration.zero
-                                    ? 'Expirado'
-                                    : 'Restante: ${remaining.inMinutes}m ${(remaining.inSeconds % 60).toString().padLeft(2, '0')}s';
-
                             return ListTile(
                               contentPadding: EdgeInsets.zero,
                               leading: const CircleAvatar(
                                 child: Icon(Icons.person_outline_rounded),
                               ),
                               title: Text(u.name ?? u.jid),
-                              subtitle: Text('${u.jid}\n$statusText'),
+                              subtitle: Text('${u.jid}\nAcceso permanente'),
                               isThreeLine: true,
                               trailing: IconButton(
                                 tooltip: 'Eliminar acceso',

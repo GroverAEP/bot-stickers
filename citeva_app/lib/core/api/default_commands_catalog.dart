@@ -315,7 +315,7 @@ const List<CommandDef> kDefaultCitevaCommands = [
     name: 'add_user',
     aliases: [],
     area: CommandArea.access,
-    description: 'Autoriza a un usuario por 15 minutos desde su primer uso.',
+    description: 'Autoriza a un usuario de forma permanente.',
     parameters: '[@usuario]',
     example: '.add_user 51987654321@s.whatsapp.net',
     ownerOnly: true,

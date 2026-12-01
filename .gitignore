@@ -32,3 +32,7 @@ confi_error.txt
 config_error.txt
 sticker/
 fish-audio/
+
+# Tests y fuentes de la app Flutter
+!citeva_app/test/
+!citeva_app/test/**

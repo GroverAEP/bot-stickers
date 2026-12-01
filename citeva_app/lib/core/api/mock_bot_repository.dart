@@ -66,12 +66,10 @@ class MockBotRepository implements BotRepository {
           AccessUser(
             jid: '51987654321@s.whatsapp.net',
             name: 'Carlos',
-            expiresAt: now.add(const Duration(minutes: 11, seconds: 40)),
           ),
           const AccessUser(
             jid: '51911223344@s.whatsapp.net',
             name: 'Lucía',
-            expiresAt: null, // Pendiente de primer uso
           ),
         ],
       ),
@@ -83,7 +81,6 @@ class MockBotRepository implements BotRepository {
           AccessUser(
             jid: '51987654321@s.whatsapp.net',
             name: 'Alex',
-            expiresAt: now.add(const Duration(minutes: 7, seconds: 15)),
           ),
         ],
       ),
@@ -376,7 +373,7 @@ class MockBotRepository implements BotRepository {
   Future<void> addAccess({required String chat, required String jid}) async {
     await Future<void>.delayed(const Duration(milliseconds: 180));
     final idx = _accessList.indexWhere((c) => c.chatJid == chat);
-    final newUser = AccessUser(jid: jid, expiresAt: null);
+    final newUser = AccessUser(jid: jid);
     if (idx == -1) {
       _accessList = [
         ..._accessList,

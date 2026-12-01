@@ -61,7 +61,7 @@ Debe mostrar en tiempo real:
 - Métricas: mensajes procesados, comandos ejecutados, stickers generados,
   errores recientes, uso de CPU/RAM y disco (si el backend lo expone).
 - Mini gráfico de actividad (mensajes/comandos por hora) con `fl_chart`.
-- Tarjetas de accesos: usuarios autorizados por chat y minutos restantes.
+- Tarjetas de accesos: usuarios autorizados por chat (acceso permanente).
 - Indicador de servicios externos: FFmpeg, yt-dlp, Ollama, Hugging Face.
 
 ### 3. Consola de comandos
@@ -97,7 +97,7 @@ Debe mostrar en tiempo real:
 - Ver usuarios autorizados por chat (`GET /api/access`).
 - Añadir usuario a un chat (`POST /api/access`) equivalente a `.add_user`.
 - Eliminar usuario (`DELETE /api/access/:chat/:jid`).
-- Ver tiempo restante del acceso temporal de 15 minutos.
+- Ver que el acceso es permanente hasta retirarlo (sin caducidad).
 - Quitar todos los accesos de un chat.
 - Mostrar explicación clara: el propietario siempre puede; un usuario
   autorizado puede usar el bot en su chat privado aunque `soloMiChat` sea
@@ -253,7 +253,7 @@ lib/
 4. **Ejecutar comando** — chat destino, argumentos, adjuntos, vista previa y
    confirmación.
 5. **Resultados** — historial con medios y estados.
-6. **Accesos** — lista por chat, añadir/eliminar, tiempo restante.
+6. **Accesos** — lista por chat, añadir/eliminar, acceso permanente.
 7. **Ajustes** — globales y por chat.
 8. **Logs** — visor en vivo con filtros.
 9. **Diagnóstico** — pruebas de servicios y sesión.

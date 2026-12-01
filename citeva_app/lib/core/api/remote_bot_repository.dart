@@ -154,13 +154,9 @@ class RemoteBotRepository implements BotRepository {
         return accesosMap.entries.map((entry) {
           final chatJid = entry.key;
           final usersMap = asJsonMap(entry.value);
-          final users = usersMap.entries.map((u) {
-            DateTime? expiry;
-            if (u.value != null) {
-              expiry = asDateTime(u.value);
-            }
-            return AccessUser(jid: u.key, expiresAt: expiry);
-          }).toList();
+          final users = usersMap.entries
+              .map((u) => AccessUser(jid: u.key))
+              .toList();
           return ChatAccess(
             chatJid: chatJid,
             chatName: chatJid,

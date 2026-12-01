@@ -667,7 +667,6 @@ class _AccessSummaryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final now = DateTime.now();
 
     return Card(
       child: Padding(
@@ -706,7 +705,7 @@ class _AccessSummaryCard extends StatelessWidget {
               data: (chats) {
                 if (chats.isEmpty) {
                   return Text(
-                    'No hay usuarios temporales autorizados en este momento.',
+                    'No hay usuarios autorizados en este momento.',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
@@ -738,11 +737,7 @@ class _AccessSummaryCard extends StatelessWidget {
                                 ),
                                 Text(
                                   chat.users.map((u) {
-                                    final rem = u.remainingAt(now);
-                                    final remLabel = rem == null
-                                        ? 'sin primer uso'
-                                        : '${rem.inMinutes}m rest.';
-                                    return '${u.name ?? u.jid.split('@').first} ($remLabel)';
+                                    return u.name ?? u.jid.split('@').first;
                                   }).join(' • '),
                                   style: theme.textTheme.bodySmall?.copyWith(
                                     color: theme.colorScheme.onSurfaceVariant,
