@@ -20,7 +20,32 @@ function usuarioMencionado(msg) {
 }
 
 function soloNumero(jid = '') {
-  return String(jid).split('@')[0].split(':')[0].replace(/\\D/g, '')
+  return String(jid).split('@')[0].split(':')[0].replace(/\D/g, '')
+}
+
+function identidades(participante = {}) {
+  return [participante.id, participante.lid, participante.phoneNumber]
+    .map(normalizarJid)
+    .filter(Boolean)
+}
+
+function buscarParticipante(meta, jid) {
+  const objetivo = normalizarJid(jid)
+  return (meta?.participants || []).find((p) => identidades(p).includes(objetivo))
+}
+
+async function identidadesDestino(sock, jid, mencion) {
+  if (!jid.endsWith('@g.us')) return [mencion]
+  try {
+    const meta = await sock.groupMetadata(jid)
+    const participante = buscarParticipante(meta, mencion)
+    return [...new Set([
+      mencion,
+      ...identidades(participante || {})
+    ].map(normalizarJid).filter(Boolean))]
+  } catch {
+    return [mencion]
+  }
 }
 
 export async function ejecutar(sock, msg) {
@@ -53,8 +78,12 @@ export async function ejecutar(sock, msg) {
     return sock.sendMessage(jid, { text: `Menciona o responde al usuario. Ejemplo: *${config.prefijo}${comando} @usuario*.` }, { quoted: msg })
   }
 
+  // Guarda todas las identidades conocidas (PN y LID) para que el acceso
+  // funcione sin importar cuál use WhatsApp al entregar los mensajes.
+  const destinos = await identidadesDestino(sock, jid, usuario)
+
   if (comando === 'add_user') {
-    agregarUsuarioPermitido(jid, usuario)
+    agregarUsuarioPermitido(jid, destinos)
     return sock.sendMessage(jid, {
       text: esGrupo
         ? `✅ @${usuario.split('@')[0]} puede usar los comandos del bot en este grupo.`
@@ -63,7 +92,7 @@ export async function ejecutar(sock, msg) {
     }, { quoted: msg })
   }
 
-  if (eliminarUsuarioPermitido(jid, usuario)) {
+  if (eliminarUsuarioPermitido(jid, destinos)) {
     return sock.sendMessage(jid, {
       text: esGrupo
         ? `✅ Se retiró el acceso de @${usuario.split('@')[0]} en este grupo.`

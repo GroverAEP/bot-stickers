@@ -1,0 +1,277 @@
+import {
+  normalizeMessageContent,
+  downloadMediaMessage,
+  generateWAMessage,
+  prepareWAMessageMedia
+} from '@whiskeysockets/baileys'
+import { spawn } from 'child_process'
+import fs from 'fs'
+import path from 'path'
+import os from 'os'
+import config from '../config.js'
+import { esStickerAnimado, stickerAVideo } from '../utils/sticker-convert.js'
+import {
+  instalarParcheStickerConAudio,
+  marcarStickerConAudio,
+  guardarAudioEnCache
+} from '../utils/sound-sticker.js'
+import { convertirVideoAStickerWebp, extraerAudioOpus } from './mix.js'
+
+export const nombre = ['ssa', 'sticker-sound', 'soundsticker', 'ssa-audio']
+
+const TTL = 30 * 60 * 1000
+const cache = new Map() // jid -> { buffer, animated, seconds, ts }
+
+function contextoDe(message = {}) {
+  return message.extendedTextMessage?.contextInfo
+    || message.imageMessage?.contextInfo
+    || message.videoMessage?.contextInfo
+    || message.audioMessage?.contextInfo
+    || message.documentMessage?.contextInfo
+    || message.stickerMessage?.contextInfo
+}
+
+function contenidoDe(message = {}) {
+  return normalizeMessageContent(message) || message
+}
+
+function targetDe(msg, contexto) {
+  if (!contexto?.quotedMessage) return { target: msg, contenido: contenidoDe(msg.message) }
+  return {
+    target: {
+      key: {
+        remoteJid: msg.key.remoteJid,
+        id: contexto.stanzaId,
+        participant: contexto.participant
+      },
+      message: contexto.quotedMessage
+    },
+    contenido: contenidoDe(contexto.quotedMessage)
+  }
+}
+
+function limpiarCache() {
+  const ahora = Date.now()
+  for (const [chat, datos] of cache) {
+    if (ahora - datos.ts > TTL) cache.delete(chat)
+  }
+  if (cache.size > 200) cache.delete(cache.keys().next().value)
+}
+
+function guardarEnCache(jid, datos) {
+  limpiarCache()
+  cache.set(jid, { ...datos, ts: Date.now() })
+}
+
+function obtenerDeCache(jid) {
+  const datos = cache.get(jid)
+  if (!datos) return null
+  if (Date.now() - datos.ts > TTL) {
+    cache.delete(jid)
+    return null
+  }
+  return datos
+}
+
+function ejecutarFfprobe(args) {
+  return new Promise((resolve) => {
+    const proceso = spawn('ffprobe', args, { stdio: ['ignore', 'pipe', 'ignore'] })
+    let salida = ''
+    proceso.stdout.on('data', (trozo) => { salida += trozo.toString() })
+    proceso.on('error', () => resolve(''))
+    proceso.on('close', () => resolve(salida))
+  })
+}
+
+async function duracionAudio(buffer) {
+  const id = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`
+  const archivo = path.join(os.tmpdir(), `ssa_audio_${id}.bin`)
+  try {
+    fs.writeFileSync(archivo, buffer)
+    const salida = await ejecutarFfprobe([
+      '-v', 'error',
+      '-show_entries', 'format=duration',
+      '-of', 'default=noprint_wrappers=1:nokey=1',
+      archivo
+    ])
+    const segundos = Number.parseFloat(salida.trim())
+    return Number.isFinite(segundos) && segundos > 0 ? segundos : 0
+  } finally {
+    try { if (fs.existsSync(archivo)) fs.unlinkSync(archivo) } catch {}
+  }
+}
+
+async function duracionSticker(buffer) {
+  const id = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`
+  const archivo = path.join(os.tmpdir(), `ssa_sticker_${id}.webp`)
+  try {
+    fs.writeFileSync(archivo, buffer)
+    const salida = await ejecutarFfprobe([
+      '-v', 'error',
+      '-count_frames',
+      '-select_streams', 'v:0',
+      '-show_entries', 'stream=nb_read_frames,avg_frame_rate',
+      '-of', 'default=noprint_wrappers=1',
+      archivo
+    ])
+    let frames = 0
+    let fps = 0
+    for (const linea of salida.split('\n')) {
+      const [clave, valor] = linea.split('=')
+      if (clave === 'nb_read_frames') frames = Number(valor)
+      if (clave === 'avg_frame_rate') {
+        const [num, den] = String(valor).split('/').map(Number)
+        if (num && den) fps = num / den
+      }
+    }
+    return frames > 0 && fps > 0 ? frames / fps : 0
+  } finally {
+    try { if (fs.existsSync(archivo)) fs.unlinkSync(archivo) } catch {}
+  }
+}
+
+function soloAudioOVideo(contenido) {
+  if (contenido?.audioMessage) return { tipo: 'audio', media: contenido.audioMessage }
+  if (contenido?.videoMessage) return { tipo: 'video', media: contenido.videoMessage }
+  return null
+}
+
+function responderAyuda(sock, jid, msg) {
+  const p = config.prefijo
+  return sock.sendMessage(jid, {
+    text: `🎵 *${p}ssa* — Sticker con audio en dos pasos\n\n` +
+      `1) Envía o cita un sticker con *${p}ssa* para guardarlo en caché.\n` +
+      `2) Responde a un audio con *${p}ssa* para crear el sound sticker.\n\n` +
+      `_Si el sticker es más largo que el audio, se recorta a la duración del audio._`
+  }, { quoted: msg })
+}
+
+export async function ejecutar(sock, msg) {
+  instalarParcheStickerConAudio()
+
+  const jid = msg.key.remoteJid
+  const contexto = contextoDe(msg.message)
+  const { target, contenido } = targetDe(msg, contexto)
+  const sticker = contenido?.stickerMessage
+  const mediaAudio = soloAudioOVideo(contenido)
+
+  // Paso 1: guardar el sticker en caché.
+  if (sticker) {
+    try {
+      await sock.sendMessage(jid, { text: '⏳ Guardando sticker en caché...' }, { quoted: msg })
+      const buffer = await downloadMediaMessage(target, 'buffer', {})
+      if (!buffer?.length) throw new Error('Sticker vacío')
+
+      const animated = esStickerAnimado(buffer, sticker)
+      const seconds = animated ? await duracionSticker(buffer) : 0
+      guardarEnCache(jid, { buffer, animated, seconds: seconds || 5 })
+
+      return sock.sendMessage(jid, {
+        text: `✅ Sticker guardado (${animated ? 'animado' : 'estático'}${animated && seconds ? `, ${seconds.toFixed(1)} s` : ''}).\n\n` +
+          `Ahora responde a un *audio* con *${config.prefijo}ssa* para fusionarlo y crear el sound sticker.`
+      }, { quoted: msg })
+    } catch (err) {
+      console.error('Error al guardar sticker para .ssa:', err)
+      return sock.sendMessage(jid, {
+        text: '❌ No pude guardar el sticker en caché.'
+      }, { quoted: msg })
+    }
+  }
+
+  // Paso 2: combinar el sticker guardado con el audio citado.
+  if (mediaAudio) {
+    const guardado = obtenerDeCache(jid)
+    if (!guardado) {
+      return sock.sendMessage(jid, {
+        text: `📭 No hay ningún sticker en caché.\n` +
+          `Primero envía o cita un sticker con *${config.prefijo}ssa* y luego responde al audio.`
+      }, { quoted: msg })
+    }
+
+    try {
+      await sock.sendMessage(jid, { text: '⏳ Creando sticker con audio...' }, { quoted: msg })
+
+      const audioBuffer = await downloadMediaMessage(target, 'buffer', {})
+      if (!audioBuffer?.length) throw new Error('Audio vacío')
+
+      const segundosAudio = Number(mediaAudio.media?.seconds || 0) || await duracionAudio(audioBuffer)
+      const limite = config.audioStickerSegundos || config.maxSegundos || 300
+      const duracion = Math.max(1, Math.min(segundosAudio || guardado.seconds || 10, limite))
+
+      const audioOgg = await extraerAudioOpus(audioBuffer, duracion)
+      if (!audioOgg) throw new Error('No se pudo convertir el audio')
+
+      let stickerWebp = guardado.buffer
+      let animado = guardado.animated
+
+      if (guardado.animated) {
+        // Convierte el WebP a MP4, repite el movimiento hasta cubrir el audio
+        // y vuelve a WebP con la duración final.
+        const video = await stickerAVideo(guardado.buffer, {
+          audioBuffer,
+          animado: true
+        })
+        if (!video) throw new Error('No se pudo preparar el sticker animado')
+        stickerWebp = await convertirVideoAStickerWebp(
+          video,
+          duracion,
+          config.calidadSticker ?? 40,
+          config.modoAspecto || 'aspect'
+        )
+        if (!stickerWebp) throw new Error('No se pudo regenerar el sticker')
+        animado = true
+      }
+
+      const waMsg = await generateWAMessage(jid, {
+        sticker: stickerWebp,
+        isAnimated: animado
+      }, {
+        userJid: sock.authState.creds.me.id,
+        upload: sock.waUploadToServer,
+        quoted: msg
+      })
+
+      const stickerMsg = waMsg.message.stickerMessage
+      if (stickerMsg) {
+        stickerMsg.isAnimated = animado
+        stickerMsg.contextInfo = stickerMsg.contextInfo || {}
+        stickerMsg.stickerSentTs = Date.now()
+        stickerMsg.isAvatar = false
+        stickerMsg.isAiSticker = false
+        stickerMsg.isLottie = false
+        stickerMsg.accessibilityLabel = stickerMsg.accessibilityLabel || ''
+      }
+
+      const { audioMessage } = await prepareWAMessageMedia({
+        audio: audioOgg,
+        mimetype: 'audio/ogg; codecs=opus',
+        ptt: false,
+        seconds: Math.round(duracion)
+      }, { upload: sock.waUploadToServer })
+
+      if (stickerMsg) {
+        stickerMsg.soundStickerVersion = 0
+        stickerMsg.stickerEmoji = stickerMsg.stickerEmoji || '🎵'
+      }
+      if (audioMessage) {
+        audioMessage.contextInfo = audioMessage.contextInfo || {}
+        delete audioMessage.ptt
+      }
+
+      marcarStickerConAudio(waMsg.message, audioMessage)
+      if (waMsg.key?.id) guardarAudioEnCache(waMsg.key.id, audioOgg)
+      if (stickerMsg?.fileSha256) guardarAudioEnCache(stickerMsg.fileSha256, audioOgg)
+
+      await sock.relayMessage(jid, waMsg.message, { messageId: waMsg.key.id })
+    } catch (err) {
+      console.error('Error al crear sound sticker .ssa:', err)
+      return sock.sendMessage(jid, {
+        text: '❌ No pude fusionar el sticker con el audio.'
+      }, { quoted: msg })
+    }
+
+    return
+  }
+
+  return responderAyuda(sock, jid, msg)
+}

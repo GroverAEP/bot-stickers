@@ -46,6 +46,18 @@ El prefijo por defecto es `.` (configurable en `config.js`).
 | `.mixlr` | `.mixh`, `.partirlr`, `.mitades` | Divide un video horizontalmente en **2 stickers [Izquierda ◀ \| ▶ Derecha] con sonido**, que al unirse forman el video completo. |
 | `.mixlink` | `.mixurl`, `.saurl` | Descarga un video de YouTube/TikTok/Instagram (o usa un video citado) y crea un **Sound Sticker**. |
 | `.mixcolor` | `.mixc`, `.coloraudio` | Crea un Sound Sticker con un ecualizador multicolor que se anima con el audio. |
+| `.ssa` | `.sticker-sound`, `.soundsticker` | Guarda un sticker en caché y luego lo fusiona con un audio citado para crear un Sound Sticker. Si el sticker dura más que el audio, se recorta a la duración del audio. |
+
+#### Uso de `.ssa`
+
+```text
+.ssa        # respondiendo o citando un sticker: lo guarda en caché
+.ssa        # respondiendo a un audio: crea el sticker con ese audio
+```
+
+1. Cita o envía un sticker con `.ssa`; el bot lo guarda durante 30 minutos.
+2. Responde a un audio con `.ssa`; el bot fusiona el sticker guardado con el audio.
+3. Si el sticker animado es más largo que el audio, se recorta automáticamente a la duración del audio. Si es más corto, el movimiento se repite hasta cubrir el audio.
 
 ### 📥 Descargas y Edición
 
@@ -466,6 +478,7 @@ bot-stickers/
 │   ├── mixlr.js          # .mixlr — partir video horizontalmente [Izq / Der] con audio
 │   ├── mixlink.js        # .mixlink — Sound Sticker desde enlace/video
 │   ├── mixcolor.js       # .mixcolor — Sound Sticker con ecualizador
+│   ├── ssa.js            # .ssa — guardar sticker y fusionarlo con un audio
 │   ├── audio.js          # .audio — extraer/descargar audio
 │   ├── video.js          # .video — descargar/convertir video
 │   ├── mute.js           # .mute — silenciar video

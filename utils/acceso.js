@@ -70,38 +70,54 @@ function guardarAccesos() {
   fs.renameSync(temporal, ARCHIVO_USUARIOS)
 }
 
-export function usuarioPermitidoEnChat(chatJid, usuarioJid) {
+function listaJids(jids) {
+  const lista = Array.isArray(jids) ? jids : [jids]
+  return [...new Set(lista.map(normalizarJid).filter(Boolean))]
+}
+
+export function usuarioPermitidoEnChat(chatJid, usuarioJids) {
   const chat = normalizarJid(chatJid)
-  const usuario = normalizarJid(usuarioJid)
+  const candidatos = listaJids(usuarioJids)
   const usuarios = cargarAccesos().get(chat)
-  if (!usuarios || !usuarios.has(usuario)) return false
+  if (!usuarios || !candidatos.length) return false
 
-  const expiry = usuarios.get(usuario)
   const ahora = Date.now()
+  const encontrados = candidatos.filter((usuario) => usuarios.has(usuario))
+  if (!encontrados.length) return false
 
-  // null = todavía no ha usado el bot: el tiempo empieza con este uso.
-  if (expiry === null) {
-    usuarios.set(usuario, ahora + ACCESO_DURACION_MS)
-    guardarAccesos()
-    return true
+  let permitido = false
+  let cambios = false
+  for (const usuario of encontrados) {
+    const expiry = usuarios.get(usuario)
+
+    // null = todavía no ha usado el bot: el tiempo empieza con este uso.
+    if (expiry === null) {
+      usuarios.set(usuario, ahora + ACCESO_DURACION_MS)
+      permitido = true
+      cambios = true
+    } else if (ahora < expiry) {
+      permitido = true
+    } else {
+      // Tiempo agotado: se retira esa identidad automáticamente.
+      usuarios.delete(usuario)
+      cambios = true
+    }
   }
 
-  if (ahora < expiry) return true
-
-  // Tiempo agotado: se retira el acceso automáticamente.
-  usuarios.delete(usuario)
   if (usuarios.size === 0) cargarAccesos().delete(chat)
-  guardarAccesos()
-  return false
+  if (cambios) guardarAccesos()
+  return permitido
 }
 
 export function agregarUsuarioPermitido(chatJid, jid) {
   const chat = normalizarJid(chatJid)
-  const usuario = normalizarJid(jid)
-  if (!chat || !usuario) return false
+  const usuariosJid = listaJids(jid)
+  if (!chat || !usuariosJid.length) return false
   const accesos = cargarAccesos()
   const usuarios = accesos.get(chat) || new Map()
-  usuarios.set(usuario, null) // el tiempo empieza con el primer uso
+  for (const usuario of usuariosJid) {
+    usuarios.set(usuario, null) // el tiempo empieza con el primer uso
+  }
   accesos.set(chat, usuarios)
   guardarAccesos()
   return true
@@ -109,10 +125,13 @@ export function agregarUsuarioPermitido(chatJid, jid) {
 
 export function eliminarUsuarioPermitido(chatJid, jid) {
   const chat = normalizarJid(chatJid)
-  const usuario = normalizarJid(jid)
+  const usuariosJid = listaJids(jid)
   const accesos = cargarAccesos()
   const usuarios = accesos.get(chat)
-  const eliminado = usuarios?.delete(usuario) || false
+  let eliminado = false
+  for (const usuario of usuariosJid) {
+    if (usuarios?.delete(usuario)) eliminado = true
+  }
   if (usuarios?.size === 0) accesos.delete(chat)
   if (eliminado) guardarAccesos()
   return eliminado

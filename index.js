@@ -43,6 +43,7 @@ import * as autorizar from './comandos/autorizar.js'
 import * as revision from './comandos/revision.js'
 import * as grantTop from './comandos/grant-top.js'
 import * as cerrarEncuestaCmd from './comandos/cerrar-encuesta.js'
+import * as ssa from './comandos/ssa.js'
 import * as top from './comandos/top.js'
 import * as buscar from './comandos/buscar.js'
 import * as fish from './comandos/fish.js'
@@ -67,7 +68,7 @@ import {
 instalarParcheStickerConAudio()
 
 const comandos = new Map()
-for (const cmd of [sticker, mix, mixsplit, mixlr, mixlink, mixcolor, help, audio, video, mute, separar, cv, vimg, vaudio, adub, vs, voz, decir, toimg, tovideo, vld, showme, traducir, dado, moneda, ppt, kick, autorizar, revision, grantTop, cerrarEncuestaCmd, top, buscar, ajustes, quitarTodos, fish, accesoGrupo]) {
+for (const cmd of [sticker, mix, mixsplit, mixlr, mixlink, mixcolor, help, audio, video, mute, separar, cv, vimg, vaudio, adub, vs, voz, decir, toimg, tovideo, vld, showme, traducir, dado, moneda, ppt, kick, autorizar, revision, grantTop, cerrarEncuestaCmd, ssa, top, buscar, ajustes, quitarTodos, fish, accesoGrupo]) {
   for (const n of cmd.nombre) comandos.set(n, cmd)
 }
 
@@ -241,6 +242,12 @@ async function iniciar() {
         || msg.key.remoteJid.endsWith('@lid')
       const esPropietario = esPropietarioDelBot(msg)
       const remitente = msg.key.participantAlt || msg.key.participant || msg.key.remoteJid
+      const identidadesRemitente = [
+        msg.key.participantAlt,
+        msg.key.participant,
+        msg.key.remoteJidAlt,
+        msg.key.remoteJid
+      ].filter(Boolean)
 
       if (config.debug) {
         const tipoMsg = Object.keys(msg.message || {})[0] || 'desconocido'
@@ -277,7 +284,7 @@ async function iniciar() {
         esGrupo,
         esPrivado,
         esPropietario,
-        esUsuarioPermitido: (esGrupo || esPrivado) && usuarioPermitidoEnChat(msg.key.remoteJid, remitente)
+        esUsuarioPermitido: (esGrupo || esPrivado) && usuarioPermitidoEnChat(msg.key.remoteJid, identidadesRemitente)
       })
       if (!permitido) continue
 

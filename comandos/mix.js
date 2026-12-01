@@ -64,7 +64,7 @@ function obtenerFiltroEscala(modo, scale) {
  * Adapta resolución y calidad para el límite de tamaño, sin reducir la tasa de
  * cuadros: así el movimiento se mantiene estable en videos largos.
  */
-async function convertirVideoAStickerWebp(buffer, duracion, calidadInicial = 40, modoAspecto = 'aspect', usarVisualizador = false) {
+export async function convertirVideoAStickerWebp(buffer, duracion, calidadInicial = 40, modoAspecto = 'aspect', usarVisualizador = false) {
   const id = Date.now() + '_' + Math.random().toString(36).slice(2, 7)
   const inp = path.join(os.tmpdir(), `mix_vid_in_${id}.mp4`)
   fs.writeFileSync(inp, buffer)
@@ -155,7 +155,7 @@ async function convertirVideoAStickerWebp(buffer, duracion, calidadInicial = 40,
  * y limpia metadatos de contenedor (-map_metadata -1) para evitar el error
  * "No se puede reproducir audio" en WhatsApp.
  */
-function extraerAudioOpus(buffer, segundos) {
+export function extraerAudioOpus(buffer, segundos) {
   return new Promise((resolve) => {
     const id = Date.now() + '_' + Math.random().toString(36).slice(2, 7)
     const inp = path.join(os.tmpdir(), `mix_in_${id}.mp4`)

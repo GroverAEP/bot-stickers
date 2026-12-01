@@ -45,6 +45,11 @@ export async function ejecutar(sock, msg) {
 ┃   Crea un Sound Sticker a partir de un enlace de video (YouTube, TikTok, etc.).
 ┃   _Uso: ${p}mixlink <link> (opciones: crop, full, aspect)._
 ┃
+┃ • *${p}ssa*
+┃   Guarda un sticker y luego lo fusiona con un audio citado.
+┃   _Uso: 1) cita un sticker con ${p}ssa. 2) responde a un audio con ${p}ssa._
+┃   _Si el sticker dura más que el audio, se recorta a la duración del audio._
+┃
 ┣━━〔 📥 *Descargas y Medios* 〕━━
 ┃
 ┃ • *${p}audio* ó *${p}mp3*
