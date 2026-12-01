@@ -5,7 +5,6 @@ import 'package:go_router/go_router.dart';
 import 'core/state/app_providers.dart';
 import 'core/theme/app_theme.dart';
 import 'features/access/access_screen.dart';
-import 'features/auth/server_config_screen.dart';
 import 'features/auth/splash_screen.dart';
 import 'features/commands/commands_screen.dart';
 import 'features/commands/execute_command_screen.dart';
@@ -14,6 +13,7 @@ import 'features/logs/diagnostics_screen.dart';
 import 'features/logs/logs_screen.dart';
 import 'features/results/results_screen.dart';
 import 'features/settings/settings_screen.dart';
+import 'features/termux/termux_control_screen.dart';
 import 'shared/models/command_def.dart';
 import 'shared/widgets/app_shell.dart';
 
@@ -29,8 +29,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (_, _) => const SplashScreen(),
       ),
       GoRoute(
+        path: '/termux',
+        builder: (_, _) => const TermuxControlScreen(),
+      ),
+      GoRoute(
         path: '/connect',
-        builder: (_, _) => const ServerConfigScreen(),
+        builder: (_, _) => const TermuxControlScreen(),
       ),
       GoRoute(
         path: '/diagnostics',

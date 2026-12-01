@@ -12,6 +12,7 @@ abstract class BotRepository {
   Future<HealthInfo> getHealth();
   Future<BotStatus> getStatus();
   Future<String?> getQr();
+  Future<String> requestPairingCode(String phone);
   Future<void> restartBot();
   Future<void> logoutSession();
 

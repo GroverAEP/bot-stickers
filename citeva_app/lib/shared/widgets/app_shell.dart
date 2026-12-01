@@ -81,8 +81,8 @@ class AppShell extends ConsumerWidget {
                         ),
                       ),
                       TextButton(
-                        onPressed: () => context.go('/connect'),
-                        child: const Text('Configurar servidor'),
+                        onPressed: () => context.go('/termux'),
+                        child: const Text('Motor Termux'),
                       ),
                     ],
                   ),

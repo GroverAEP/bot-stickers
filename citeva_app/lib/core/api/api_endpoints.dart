@@ -4,6 +4,7 @@ class ApiEndpoints {
   static const String health = '/api/health';
   static const String status = '/api/status';
   static const String qr = '/api/qr';
+  static const String pairCode = '/api/pair-code';
   static const String restart = '/api/restart';
   static const String logout = '/api/logout';
   static const String commands = '/api/commands';

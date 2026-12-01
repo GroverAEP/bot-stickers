@@ -202,9 +202,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         title: const Text('Ajustes'),
         actions: [
           IconButton(
-            tooltip: 'Configurar servidor',
-            onPressed: () => context.push('/connect'),
-            icon: const Icon(Icons.dns_outlined),
+            tooltip: 'Motor Termux',
+            onPressed: () => context.push('/termux'),
+            icon: const Icon(Icons.terminal_rounded),
           ),
         ],
       ),

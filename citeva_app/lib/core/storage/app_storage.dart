@@ -19,6 +19,8 @@ class AppStorage {
   static const String _keyThemeMode = 'citeva_theme_mode';
   static const String _keyFavorites = 'citeva_favorite_commands';
   static const String _keyLocale = 'citeva_locale';
+  static const String _keyTermuxFolder = 'citeva_termux_folder';
+  static const String _keyTermuxRepo = 'citeva_termux_repo';
 
   String? _memoryTokenFallback;
 
@@ -32,7 +34,7 @@ class AppStorage {
     if (fromDefine.isNotEmpty) return fromDefine;
     final fromEnv = _safeDotEnv('CITEVA_API_URL');
     if (fromEnv != null && fromEnv.trim().isNotEmpty) return fromEnv.trim();
-    return 'http://10.0.2.2:3000';
+    return 'http://127.0.0.1:3000';
   }
 
   static String get envDefaultToken {
@@ -132,5 +134,22 @@ class AppStorage {
 
   Future<void> setLocaleCode(String code) async {
     await _prefs.setString(_keyLocale, code);
+  }
+
+  String getTermuxFolder() {
+    return _prefs.getString(_keyTermuxFolder) ?? 'bot-stickers';
+  }
+
+  Future<void> setTermuxFolder(String folder) async {
+    await _prefs.setString(_keyTermuxFolder, folder.trim());
+  }
+
+  String getTermuxRepo() {
+    return _prefs.getString(_keyTermuxRepo) ??
+        'https://github.com/GroverAEP/bot-stickers.git';
+  }
+
+  Future<void> setTermuxRepo(String repo) async {
+    await _prefs.setString(_keyTermuxRepo, repo.trim());
   }
 }

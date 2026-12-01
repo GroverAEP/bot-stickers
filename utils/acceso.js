@@ -114,6 +114,27 @@ export function listarUsuariosPermitidos(chatJid) {
   return usuarios ? [...usuarios.keys()] : []
 }
 
+export function listarTodosLosAccesos() {
+  const resultado = []
+  for (const [chat, usuarios] of cargarAccesos().entries()) {
+    if (!usuarios.size) continue
+    resultado.push({
+      chat,
+      isGroup: chat.endsWith('@g.us'),
+      users: [...usuarios.keys()].map((jid) => ({ jid, expiresAt: null }))
+    })
+  }
+  return resultado
+}
+
+export function limpiarChatPermitido(chatJid) {
+  const chat = normalizarJid(chatJid)
+  const accesos = cargarAccesos()
+  const eliminado = accesos.delete(chat)
+  if (eliminado) guardarAccesos()
+  return eliminado
+}
+
 export function permitirComando({
   soloMiChat = true,
   permitirPropietarioEnOtrosChats = true,

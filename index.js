@@ -10,6 +10,8 @@ import makeWASocket, {
 import pino from 'pino'
 import qrcode from 'qrcode-terminal'
 import { createInterface } from 'node:readline/promises'
+import fs from 'node:fs'
+import path from 'node:path'
 import config from './config.js'
 import * as sticker from './comandos/sticker.js'
 import * as mix from './comandos/mix.js'
@@ -69,6 +71,7 @@ import {
   logMensajeDebug,
   logError
 } from './utils/logger.js'
+import { crearServidorLocal } from './utils/local-api.js'
 
 // Habilita el soporte de stickers con audio (envío y recepción).
 instalarParcheStickerConAudio()
@@ -96,6 +99,40 @@ let sockActual = null
 let reconectando = false
 let metodoConexion = null
 
+const localApi = crearServidorLocal({
+  comandos,
+  getSock: () => sockActual,
+  onRestart: async () => {
+    reconectando = false
+    await iniciar()
+  },
+  onLogout: async () => {
+    try { await sockActual?.logout() } catch {}
+    try { fs.rmSync(path.resolve('sesion'), { recursive: true, force: true }) } catch {}
+    metodoConexion = { tipo: 'qr' }
+    reconectando = false
+    await iniciar()
+  },
+  onRequestQr: async () => {
+    if (!sockActual?.authState?.creds?.registered) {
+      metodoConexion = { tipo: 'qr' }
+      await iniciar()
+    }
+  },
+  onRequestPairCode: async (telefono) => {
+    const numero = normalizarNumero(telefono)
+    if (!numero) throw new Error('Número inválido. Usa código de país sin + (ej. 51999999999).')
+    if (sockActual?.authState?.creds?.registered) {
+      throw new Error('La sesión ya está vinculada.')
+    }
+    metodoConexion = { tipo: 'codigo', numero }
+    if (!sockActual) await iniciar()
+    const code = await sockActual.requestPairingCode(numero)
+    localApi.onPairingCode(code)
+    return code
+  }
+})
+
 function normalizarNumero(numero = '') {
   const limpio = numero.replace(/\D/g, '')
   return /^\d{8,15}$/.test(limpio) ? limpio : null
@@ -114,9 +151,8 @@ function esPropietarioDelBot(msg = {}) {
 async function elegirMetodoConexion(estaRegistrado) {
   if (estaRegistrado) return { tipo: 'sesion' }
 
-  // Conserva la compatibilidad con ejecuciones no interactivas (por ejemplo,
-  // servicios) que ya configuren numeroParaCodigo.
-  if (!process.stdin.isTTY) {
+  // Conserva la compatibilidad con ejecuciones no interactivas o lanzadas desde la app móvil.
+  if (!process.stdin.isTTY || process.env.CITEVA_API_HEADLESS === '1') {
     const numero = normalizarNumero(config.numeroParaCodigo)
     return numero ? { tipo: 'codigo', numero } : { tipo: 'qr' }
   }
@@ -189,6 +225,7 @@ async function iniciar() {
     setTimeout(async () => {
       try {
         const code = await sock.requestPairingCode(metodoConexion.numero)
+        localApi.onPairingCode(code)
         console.log('\n🔑 Código de vinculación:', code, '\n')
       } catch (e) { console.error('No se pudo pedir el código:', e.message) }
     }, 3000)
@@ -197,19 +234,31 @@ async function iniciar() {
   sock.ev.on('creds.update', saveCreds)
 
   sock.ev.on('connection.update', ({ connection, lastDisconnect, qr }) => {
-    if (qr && metodoConexion.tipo === 'qr') {
-      console.log('\nEscanea este código QR en WhatsApp > Dispositivos vinculados:\n')
-      qrcode.generate(qr, { small: true })
+    if (qr) {
+      localApi.onQr(qr)
+      if (metodoConexion.tipo === 'qr') {
+        console.log('\nEscanea este código QR en WhatsApp > Dispositivos vinculados:\n')
+        qrcode.generate(qr, { small: true })
+      }
     }
     if (connection === 'open') {
       reconectando = false
-      logConectado(soloNumero(sock.user?.id), config.soloMiChat)
+      const num = soloNumero(sock.user?.id)
+      localApi.onConnected(num)
+      logConectado(num, config.soloMiChat)
     }
     if (connection === 'close') {
       const code = lastDisconnect?.error?.output?.statusCode
       const motivo = lastDisconnect?.error?.message || 'sin detalle'
+      localApi.onDisconnected(code, motivo)
       if (code === DisconnectReason.loggedOut) {
         logError('Sesión cerrada', 'Ejecuta: npm run reset y luego npm start')
+        if (process.env.CITEVA_API_HEADLESS === '1') {
+          try { fs.rmSync(path.resolve('sesion'), { recursive: true, force: true }) } catch {}
+          metodoConexion = { tipo: 'qr' }
+          setTimeout(() => iniciar().catch(err => logError('Reinicio tras logout', err)), 1500)
+          return
+        }
         process.exit(0)
       }
       if (reconectando) return
@@ -241,6 +290,7 @@ async function iniciar() {
 
       // Recuerda el último video/imagen del chat para comandos sin cita.
       registrarMedia(msg)
+      localApi.onMessageSeen(msg)
 
       // Cuenta las reacciones de los mensajes del grupo como "likes".
       if (procesarReaccionLikes(msg)) continue
@@ -314,6 +364,7 @@ async function iniciar() {
       try {
         await cmd.ejecutar(sock, msg)
         const duracion = Date.now() - tInicio
+        localApi.onCommandExecuted({ cmd: nombreCmd, duracion })
         logComando({
           cmd: nombreCmd,
           autor: autorNumero,
@@ -323,6 +374,7 @@ async function iniciar() {
         })
       } catch (errCmd) {
         const duracion = Date.now() - tInicio
+        localApi.onCommandExecuted({ cmd: nombreCmd, duracion, error: errCmd })
         logComando({
           cmd: nombreCmd,
           autor: autorNumero,

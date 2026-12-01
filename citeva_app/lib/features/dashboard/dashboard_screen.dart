@@ -1,7 +1,7 @@
 import 'dart:convert';
-import 'dart:typed_data';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -59,9 +59,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             icon: const Icon(Icons.health_and_safety_outlined),
           ),
           IconButton(
-            tooltip: 'Configurar servidor',
-            onPressed: () => context.push('/connect'),
-            icon: const Icon(Icons.dns_outlined),
+            tooltip: 'Motor Termux',
+            onPressed: () => context.push('/termux'),
+            icon: const Icon(Icons.terminal_rounded),
           ),
           IconButton(
             tooltip: 'Actualizar',
@@ -86,14 +86,16 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 padding: const EdgeInsets.all(16),
                 children: [
                   _ConnectionHeaderCard(status: status),
-                  if (status.connectionState ==
-                          WhatsAppConnectionState.awaitingQr ||
-                      status.qrData != null) ...[
+                  if (!status.isConnected) ...[
                     const SizedBox(height: 16),
                     _QrPairingCard(
                       qrData: status.qrData,
+                      pairingCode: status.pairingCode,
                       loading: _refreshingQr,
                       onRefreshQr: _refreshQr,
+                      onRequestPairCode: (phone) => ref
+                          .read(dashboardStatusProvider.notifier)
+                          .requestPairingCode(phone),
                     ),
                   ],
                   const SizedBox(height: 16),
@@ -269,22 +271,63 @@ class _StatMeta extends StatelessWidget {
   }
 }
 
-class _QrPairingCard extends StatelessWidget {
+class _QrPairingCard extends StatefulWidget {
   const _QrPairingCard({
     required this.qrData,
+    required this.pairingCode,
     required this.loading,
     required this.onRefreshQr,
+    required this.onRequestPairCode,
   });
 
   final String? qrData;
+  final String? pairingCode;
   final bool loading;
   final VoidCallback onRefreshQr;
+  final Future<String> Function(String phone) onRequestPairCode;
+
+  @override
+  State<_QrPairingCard> createState() => _QrPairingCardState();
+}
+
+class _QrPairingCardState extends State<_QrPairingCard> {
+  int _mode = 0; // 0 = QR, 1 = Código 8 dígitos
+  final TextEditingController _phoneCtrl = TextEditingController();
+  bool _requestingCode = false;
+  String? _codeError;
+
+  @override
+  void dispose() {
+    _phoneCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submitPhone() async {
+    final phone = _phoneCtrl.text.replaceAll(RegExp(r'[^0-9]'), '');
+    if (phone.length < 8 || phone.length > 15) {
+      setState(() => _codeError = 'Ingresa entre 8 y 15 dígitos sin "+".');
+      return;
+    }
+    setState(() {
+      _requestingCode = true;
+      _codeError = null;
+    });
+    try {
+      await widget.onRequestPairCode(phone);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _codeError = AppErrorMapper.map(e).message);
+    } finally {
+      if (mounted) setState(() => _requestingCode = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final raw = qrData?.trim() ?? '';
+    final raw = widget.qrData?.trim() ?? '';
     final decodedBytes = _tryDecodeDataUrl(raw);
+    final code = widget.pairingCode;
 
     return Card(
       child: Padding(
@@ -293,64 +336,164 @@ class _QrPairingCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                const Icon(Icons.qr_code_scanner_rounded),
+                const Icon(Icons.phonelink_lock_rounded),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'Vinculación por código QR',
+                    'Vincular sesión de WhatsApp',
                     style: theme.textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
-                FilledButton.tonalIcon(
-                  onPressed: loading ? null : onRefreshQr,
-                  icon: loading
-                      ? const SizedBox(
-                          width: 14,
-                          height: 14,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.refresh_rounded, size: 18),
-                  label: const Text('Actualizar QR'),
-                ),
               ],
             ),
-            const SizedBox(height: 14),
-            if (raw.isEmpty)
-              const Padding(
-                padding: EdgeInsets.all(16),
-                child: Text('Esperando código QR del servidor...'),
-              )
-            else
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
+            const SizedBox(height: 12),
+            SegmentedButton<int>(
+              segments: const [
+                ButtonSegment(
+                  value: 0,
+                  icon: Icon(Icons.qr_code_2_rounded),
+                  label: Text('Código QR'),
                 ),
-                child: decodedBytes != null
-                    ? Image.memory(
-                        decodedBytes,
-                        width: 210,
-                        height: 210,
-                        fit: BoxFit.contain,
-                      )
-                    : QrImageView(
-                        data: raw,
-                        version: QrVersions.auto,
-                        size: 210,
-                        backgroundColor: Colors.white,
-                      ),
-              ),
-            const SizedBox(height: 10),
-            Text(
-              'Abre WhatsApp → Dispositivos vinculados → Vincular un dispositivo.',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-              textAlign: TextAlign.center,
+                ButtonSegment(
+                  value: 1,
+                  icon: Icon(Icons.pin_outlined),
+                  label: Text('Código 8 dígitos'),
+                ),
+              ],
+              selected: {_mode},
+              onSelectionChanged: (s) => setState(() => _mode = s.first),
             ),
+            const SizedBox(height: 16),
+            if (_mode == 0) ...[
+              if (raw.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(12),
+                  child: Text('Esperando código QR del bot...'),
+                )
+              else
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: decodedBytes != null
+                      ? Image.memory(
+                          decodedBytes,
+                          width: 210,
+                          height: 210,
+                          fit: BoxFit.contain,
+                        )
+                      : QrImageView(
+                          data: raw,
+                          version: QrVersions.auto,
+                          size: 210,
+                          backgroundColor: Colors.white,
+                        ),
+                ),
+              const SizedBox(height: 12),
+              FilledButton.tonalIcon(
+                onPressed: widget.loading ? null : widget.onRefreshQr,
+                icon: widget.loading
+                    ? const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.refresh_rounded, size: 18),
+                label: const Text('Actualizar QR'),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Abre WhatsApp → Dispositivos vinculados → Vincular un dispositivo.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+                textAlign: TextAlign.center,
+              ),
+            ] else ...[
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _phoneCtrl,
+                      keyboardType: TextInputType.phone,
+                      decoration: const InputDecoration(
+                        labelText: 'Número con código de país',
+                        hintText: '51999999999',
+                        prefixIcon: Icon(Icons.phone_android_rounded),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton(
+                    onPressed: _requestingCode ? null : _submitPhone,
+                    child: _requestingCode
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Text('Generar'),
+                  ),
+                ],
+              ),
+              if (_codeError != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  _codeError!,
+                  style: TextStyle(color: theme.colorScheme.error),
+                ),
+              ],
+              if (code != null && code.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 18,
+                    vertical: 12,
+                  ),
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.primaryContainer
+                        .withValues(alpha: 0.4),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SelectableText(
+                        code,
+                        style: theme.textTheme.headlineSmall?.copyWith(
+                          fontFamily: 'monospace',
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 3,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      IconButton(
+                        tooltip: 'Copiar código',
+                        onPressed: () {
+                          Clipboard.setData(ClipboardData(text: code));
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('Código copiado.')),
+                          );
+                        },
+                        icon: const Icon(Icons.copy_rounded),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              const SizedBox(height: 8),
+              Text(
+                'WhatsApp → Dispositivos vinculados → Vincular con el número de teléfono.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+                textAlign: TextAlign.center,
+              ),
+            ],
           ],
         ),
       ),

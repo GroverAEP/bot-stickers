@@ -59,6 +59,20 @@ class RemoteBotRepository implements BotRepository {
   }
 
   @override
+  Future<String> requestPairingCode(String phone) async {
+    try {
+      final res = await _dio.post<dynamic>(
+        ApiEndpoints.pairCode,
+        data: {'phone': phone.trim()},
+      );
+      final map = asJsonMap(res.data);
+      return asString(map['code']);
+    } catch (e) {
+      throw AppErrorMapper.map(e);
+    }
+  }
+
+  @override
   Future<void> restartBot() async {
     try {
       await _dio.post<dynamic>(ApiEndpoints.restart);

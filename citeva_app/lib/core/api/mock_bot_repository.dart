@@ -236,6 +236,14 @@ class MockBotRepository implements BotRepository {
   }
 
   @override
+  Future<String> requestPairingCode(String phone) async {
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+    _qrMode = true;
+    _connectionState = WhatsAppConnectionState.awaitingQr;
+    return 'DEMO-1234';
+  }
+
+  @override
   Future<void> restartBot() async {
     await Future<void>.delayed(const Duration(milliseconds: 450));
     _qrMode = false;

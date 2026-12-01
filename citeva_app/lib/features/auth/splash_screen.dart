@@ -1,6 +1,8 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../core/api/api_endpoints.dart';
 import '../../core/state/app_providers.dart';
 
 class SplashScreen extends ConsumerStatefulWidget {
@@ -19,13 +21,44 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
 
   Future<void> _bootstrap() async {
     await ref.read(authConfigProvider.notifier).loadStoredToken();
-    await Future<void>.delayed(const Duration(milliseconds: 350));
-    if (!mounted) return;
     final auth = ref.read(authConfigProvider);
-    if (auth.isConfigured || auth.demoMode) {
+
+    if (auth.demoMode) {
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+      if (!mounted) return;
+      context.go('/dashboard');
+      return;
+    }
+
+    // Verifica si el motor local en Termux ya está corriendo en 127.0.0.1:3000
+    final localAlive = await _checkLocalBot();
+    if (!mounted) return;
+    if (localAlive) {
+      await ref.read(authConfigProvider.notifier).saveConnection(
+            baseUrl: 'http://127.0.0.1:3000',
+            token: '',
+            demoMode: false,
+          );
+      if (!mounted) return;
       context.go('/dashboard');
     } else {
-      context.go('/connect');
+      context.go('/termux');
+    }
+  }
+
+  Future<bool> _checkLocalBot() async {
+    try {
+      final dio = Dio(
+        BaseOptions(
+          baseUrl: 'http://127.0.0.1:3000',
+          connectTimeout: const Duration(milliseconds: 1200),
+          receiveTimeout: const Duration(milliseconds: 1200),
+        ),
+      );
+      final res = await dio.get<dynamic>(ApiEndpoints.health);
+      return res.statusCode == 200;
+    } catch (_) {
+      return false;
     }
   }
 
@@ -59,7 +92,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
             ),
             const SizedBox(height: 6),
             Text(
-              'Inicializando panel remoto...',
+              'Buscando motor local en Termux...',
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),

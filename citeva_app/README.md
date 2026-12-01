@@ -1,115 +1,48 @@
-# Citeva Control (Flutter)
+# Citeva Control (Flutter + Termux local)
 
-Aplicación móvil y de escritorio en **Flutter 3.x + Dart 3.x** para monitorear y controlar de forma remota el bot de WhatsApp **Citeva** (`Node.js + Baileys`).
-
----
-
-## ✨ Funcionalidades implementadas
-
-- **Autenticación y conexión (`/connect`)**:
-  - Configuración de URL del backend y Bearer token almacenado con `flutter_secure_storage`.
-  - Validación de conexión con `GET /api/health` (versión, uptime, prefijo, número y comandos activos).
-  - **Modo Demo** integrado para navegar y probar toda la app sin servidor.
-  - WebSocket (`/ws`) con reconexión automática por backoff exponencial, suscripción de tópicos y respuesta `ping`/`pong`.
-- **Panel de monitoreo / Dashboard (`/dashboard`)**:
-  - Estado de WhatsApp (`conectado`, `desconectado`, `esperando QR`, `error`) y renderizado de código QR (data URL o texto QR con `qr_flutter`) + botón **Actualizar QR**.
-  - Métricas en vivo (mensajes, comandos, stickers, errores, CPU/RAM, disco) y gráfico horario con `fl_chart`.
-  - Resumen de accesos activos e indicadores de FFmpeg, yt-dlp, Ollama y Hugging Face.
-- **Consola y catálogo de comandos (`/commands` y `/commands/run`)**:
-  - Catálogo agrupado por área (Stickers, Edición, Descargas, IA / Voz, Juegos, Acceso, Información) con búsqueda, autocompletado y favoritos persistentes.
-  - Selector de chat destino (`GET /api/chats`).
-  - Adjuntos multimedia con barra de progreso y cancelación (`POST /api/media`).
-  - Constructor de enlaces con separador `-` para `.packn` y `.packa`.
-  - Validadores locales para `.cortar`, `.dividir`, `.girar`, `.cv`, `.adub`, `.dado`, `.moneda`, `.ppt`, `.s`/`.mix` y `.vld`.
-- **Bandeja de resultados y medios (`/results`)**:
-  - Historial y actualizaciones en tiempo real (`command.result`).
-  - Previsualización de stickers/imágenes, reproductor de video (`video_player`) y audio (`just_audio`), descarga local y compartir (`share_plus`).
-- **Administración de accesos (`/access`)**:
-  - Listado por chat, añadir usuario (`POST /api/access`), retirar usuario (`DELETE /api/access/:chat/:jid`) y limpiar chat (`DELETE /api/access/:chat`). El acceso es permanente hasta que se retire.
-- **Ajustes (`/settings`)**:
-  - Configuración global y overrides por grupo (`GET/PUT /api/settings`).
-  - Cambio de tema claro/oscuro e idioma (`ES` / `EN`).
-  - Reinicio del bot (`POST /api/restart`) y cierre de sesión WhatsApp (`POST /api/logout`) con doble confirmación.
-- **Logs y diagnóstico (`/logs`, `/diagnostics`)**:
-  - Visor en vivo vía WebSocket, filtros por nivel (`INFO`, `WARN`, `ERROR`, `DEBUG`), búsqueda, copiar y exportar logs.
-  - Pantalla de diagnóstico con latencia REST, estado WebSocket, sesión, disco y dependencias del servidor.
+Aplicación móvil en **Flutter 3.x + Dart 3.x** que controla y ejecuta el bot **Citeva** (`Node.js + Baileys`) directamente en el mismo teléfono usando **Termux** en segundo plano, sin necesidad de un servidor backend externo.
 
 ---
 
-## ⚙️ Variables de entorno
+## ✨ Cómo funciona (sin servidor externo)
 
-Copia `.env.example` a `.env` (incluido como asset) o pásalas con `--dart-define`:
+1. La app se comunica con **Termux** mediante el servicio oficial `com.termux.app.RunCommandService` (`com.termux.permission.RUN_COMMAND`).
+2. Con un toque desde la pantalla **Motor Termux Local**:
+   - Instala automáticamente `git`, `nodejs-lts`, `ffmpeg`, `python`, `yt-dlp` y las dependencias de `bot-stickers` si faltan.
+   - Activa `termux-wake-lock` y arranca `node index.js` (`CITEVA_API_HEADLESS=1`) en `127.0.0.1:3000`.
+3. Desde el **Dashboard** de la app puedes:
+   - Vincular WhatsApp escaneando el **código QR** o generando el **código de 8 dígitos** por número telefónico.
+   - Monitorear el estado, métricas, gráfico horario y dependencias (`FFmpeg`, `yt-dlp`, `Ollama`, `Hugging Face`).
+   - Ejecutar comandos (`.s`, `.mix`, `.cortar`, `.dividir`, `.girar`, `.packn`, `.packa`, `.voz`, `.decir`, etc.), previsualizar resultados, administrar accesos y editar ajustes.
 
-```env
-CITEVA_API_URL=http://10.0.2.2:3000
-CITEVA_API_TOKEN=citeva-dev-token
-CITEVA_DEMO_MODE=false
+---
+
+## 📱 Requisito único en Termux
+
+1. Instala **Termux** desde [F-Droid](https://f-droid.org/packages/com.termux/) o [GitHub Releases](https://github.com/termux/termux-app/releases) (**no** uses Google Play Store).
+2. Abre Termux **una sola vez** y pega este comando para permitir que la app Citeva ejecute comandos en Termux (también puedes copiarlo con un botón dentro de la app):
+
+```bash
+mkdir -p ~/.termux && grep -q "allow-external-apps" ~/.termux/termux.properties 2>/dev/null || echo "allow-external-apps = true" >> ~/.termux/termux.properties && termux-reload-settings
 ```
 
-> Nota: en emulador Android, `10.0.2.2` apunta al `localhost` de tu PC; en dispositivo físico usa la IP local o dominio de tu servidor (ej. `https://mi-servidor:3000`).
+3. Luego abre **Citeva**, concede el permiso `RUN_COMMAND` cuando te lo pida y toca **"Primera vez: Instalar dependencias e iniciar"** (o **"Iniciar Citeva en Termux"** si ya lo tienes clonado en `~/bot-stickers`).
 
 ---
 
-## 🚀 Instalación y ejecución
+## 🛠️ Compilación y pruebas
 
 ```bash
 cd citeva_app
 flutter pub get
+flutter analyze
 flutter test
-flutter run
+flutter build apk --release --split-per-abi
 ```
 
-Con variables por línea de comandos:
+En la raíz del repositorio (`bot-stickers`):
 
 ```bash
-flutter run \
-  --dart-define=CITEVA_API_URL=http://192.168.1.50:3000 \
-  --dart-define=CITEVA_API_TOKEN=tu-token \
-  --dart-define=CITEVA_DEMO_MODE=false
+node --check index.js
+node --check utils/local-api.js
 ```
-
-Compilación para Android / iOS:
-
-```bash
-flutter build apk --release
-# En macOS para iOS:
-flutter build ios --release
-```
-
----
-
-## 🐳 Backend de ejemplo (Mock REST + WebSocket)
-
-Se incluye un servidor Node.js de ejemplo en [`mock-backend/`](mock-backend/) que implementa el contrato completo REST + `/ws`.
-
-Con Docker Compose:
-
-```bash
-cd citeva_app
-docker compose up --build
-```
-
-O directamente con Node.js 20+:
-
-```bash
-cd citeva_app/mock-backend
-npm install
-npm start
-```
-
----
-
-## 🖼️ Pantallas incluidas
-
-| Pantalla | Ruta | Descripción |
-| :--- | :--- | :--- |
-| Splash | `/splash` | Verifica credenciales guardadas o Modo Demo. |
-| Conectar | `/connect` | URL, token seguro, prueba `/api/health` y Modo Demo. |
-| Dashboard | `/dashboard` | Estado en tiempo real, QR, métricas, gráfico horario y servicios. |
-| Comandos | `/commands` | Consola con autocompletado, áreas, favoritos e historial. |
-| Ejecutar | `/commands/run` | Chat destino, validadores, constructor de packs y subida con progreso. |
-| Resultados | `/results` | Bandeja con vista previa de stickers/video/audio, descarga y compartir. |
-| Accesos | `/access` | Usuarios autorizados por chat (acceso permanente). |
-| Ajustes | `/settings` | Parámetros globales/por grupo, tema y acciones críticas con doble confirmación. |
-| Logs | `/logs` | Logs en vivo vía WS, filtros, búsqueda, copia y exportación. |
-| Diagnóstico | `/diagnostics` | Verificación de `/api/health`, WS, sesión, disco, FFmpeg, yt-dlp, Ollama y HF. |

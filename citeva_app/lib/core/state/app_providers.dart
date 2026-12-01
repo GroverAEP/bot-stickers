@@ -16,10 +16,15 @@ import '../api/mock_bot_repository.dart';
 import '../api/remote_bot_repository.dart';
 import '../l10n/app_strings.dart';
 import '../storage/app_storage.dart';
+import '../termux/termux_service.dart';
 import '../ws/ws_service.dart';
 
 final appStorageProvider = Provider<AppStorage>((ref) {
   throw UnimplementedError('appStorageProvider debe inicializarse en main.dart');
+});
+
+final termuxServiceProvider = Provider<TermuxService>((ref) {
+  return TermuxService();
 });
 
 class ThemeModeNotifier extends Notifier<ThemeMode> {
@@ -275,6 +280,20 @@ class DashboardStatusNotifier extends AsyncNotifier<BotStatus> {
     } else {
       await refresh();
     }
+  }
+
+  Future<String> requestPairingCode(String phone) async {
+    final code = await ref.read(botRepositoryProvider).requestPairingCode(phone);
+    final current = state.asData?.value;
+    if (current != null) {
+      state = AsyncData(
+        current.copyWith(
+          connectionState: WhatsAppConnectionState.awaitingQr,
+          pairingCode: code,
+        ),
+      );
+    }
+    return code;
   }
 }
 

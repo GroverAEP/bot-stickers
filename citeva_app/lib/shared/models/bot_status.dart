@@ -109,6 +109,7 @@ class BotStatus extends Equatable {
     required this.hourlyActivity,
     required this.services,
     this.qrData,
+    this.pairingCode,
     this.errorMessage,
   });
 
@@ -130,6 +131,7 @@ class BotStatus extends Equatable {
   final List<HourlyActivityPoint> hourlyActivity;
   final List<ExternalServiceInfo> services;
   final String? qrData;
+  final String? pairingCode;
   final String? errorMessage;
 
   bool get isConnected => connectionState == WhatsAppConnectionState.connected;
@@ -154,6 +156,8 @@ class BotStatus extends Equatable {
     List<ExternalServiceInfo>? services,
     String? qrData,
     bool clearQr = false,
+    String? pairingCode,
+    bool clearPairingCode = false,
     String? errorMessage,
   }) {
     return BotStatus(
@@ -175,6 +179,8 @@ class BotStatus extends Equatable {
       hourlyActivity: hourlyActivity ?? this.hourlyActivity,
       services: services ?? this.services,
       qrData: clearQr ? null : (qrData ?? this.qrData),
+      pairingCode:
+          clearPairingCode ? null : (pairingCode ?? this.pairingCode),
       errorMessage: errorMessage ?? this.errorMessage,
     );
   }
@@ -250,6 +256,7 @@ class BotStatus extends Equatable {
           .toList(),
       services: services,
       qrData: json['qr']?.toString(),
+      pairingCode: json['pairingCode']?.toString(),
       errorMessage: json['error']?.toString(),
     );
   }
@@ -274,6 +281,7 @@ class BotStatus extends Equatable {
         hourlyActivity,
         services,
         qrData,
+        pairingCode,
         errorMessage,
       ];
 }
