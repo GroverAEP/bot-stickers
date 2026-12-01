@@ -11,6 +11,7 @@ import {
   guardarSeleccion,
   resolverSeleccion
 } from '../utils/busquedas.js'
+import { crearEstado } from '../utils/estado.js'
 
 export const nombre = ['video', 'v', 'mp4']
 
@@ -136,6 +137,13 @@ export async function ejecutar(sock, msg) {
   const jid = msg.key.remoteJid
   const p = config.prefijo
 
+  // Un solo mensaje de estado que se edita durante todo el proceso.
+  let estado = null
+  const progreso = async (texto) => {
+    if (!estado) estado = await crearEstado(sock, jid, texto, msg)
+    else await estado.editar(texto)
+  }
+
   const textoPropio = msg.message?.conversation
     || msg.message?.extendedTextMessage?.text
     || msg.message?.videoMessage?.caption
@@ -166,36 +174,34 @@ export async function ejecutar(sock, msg) {
     }
 
     if (!url) {
-      await sock.sendMessage(jid, { text: `🔎 Buscando video: *${consulta}*...` }, { quoted: msg })
+      await progreso(`🔎 Buscando video: *${consulta}*...`)
       const resultados = await buscarVideos(consulta, { limite: 5 })
       if (!resultados.length) {
-        return sock.sendMessage(jid, {
-          text: `❌ No encontré resultados para *${consulta}*.`
-        }, { quoted: msg })
+        return progreso(`❌ No encontré resultados para *${consulta}*.`)
       }
       guardarSeleccion(jid, resultados)
       url = resultados[0].url
-      await sock.sendMessage(jid, {
-        text: `🎬 Elegí: *${resultados[0].titulo}*${resultados[0].canal ? ` — ${resultados[0].canal}` : ''}\n${url}`
-      }, { quoted: msg })
+      await progreso(
+        `🎬 Elegí: *${resultados[0].titulo}*` +
+        `${resultados[0].canal ? ` — ${resultados[0].canal}` : ''}\n${url}`
+      )
     }
   }
 
   if (url) {
-    await sock.sendMessage(jid, { text: `⏳ Descargando video desde el enlace...` }, { quoted: msg })
+    await progreso('⏳ Descargando video desde el enlace...')
 
     try {
       const videoBuffer = await descargarVideoUrl(url)
       if (!videoBuffer) {
-        return sock.sendMessage(jid, {
-          text: '❌ No se pudo descargar el video del enlace. Verifica que sea público y disponible.'
-        }, { quoted: msg })
+        return progreso('❌ No se pudo descargar el video del enlace. Verifica que sea público y disponible.')
       }
 
-      return enviarVideoConFallback(sock, jid, videoBuffer, '🎬 Video descargado con éxito', msg)
+      await progreso('✅ Video descargado. Enviando...')
+      return enviarVideoConFallback(sock, jid, videoBuffer, '', msg)
     } catch (err) {
       console.error('Error en descarga de video por URL:', err)
-      return sock.sendMessage(jid, { text: '❌ Ocurrió un error al procesar el enlace de video.' }, { quoted: msg })
+      return progreso('❌ Ocurrió un error al procesar el enlace de video.')
     }
   }
 
@@ -206,27 +212,28 @@ export async function ejecutar(sock, msg) {
 
   const m = target.message
   if (m?.stickerMessage) {
-    await sock.sendMessage(jid, { text: '⏳ Convirtiendo sticker a video MP4...' }, { quoted: msg })
+    await progreso('⏳ Convirtiendo sticker a video MP4...')
 
     try {
       const stickerBuffer = await downloadMediaMessage(target, 'buffer', {})
       if (!stickerBuffer) {
-        return sock.sendMessage(jid, { text: '❌ No se pudo descargar el sticker.' }, { quoted: msg })
+        return progreso('❌ No se pudo descargar el sticker.')
       }
 
       const videoBuffer = await stickerAMp4(stickerBuffer)
       if (!videoBuffer) {
-        return sock.sendMessage(jid, { text: '❌ Falló la conversión del sticker a video.' }, { quoted: msg })
+        return progreso('❌ Falló la conversión del sticker a video.')
       }
 
+      await progreso('✅ Sticker convertido. Enviando video...')
       return sock.sendMessage(jid, {
         video: videoBuffer,
         mimetype: 'video/mp4',
-        caption: '🎬 Sticker convertido a video con éxito'
+        caption: ''
       }, { quoted: msg })
     } catch (err) {
       console.error('Error al convertir sticker a video:', err)
-      return sock.sendMessage(jid, { text: '❌ Error al procesar el sticker.' }, { quoted: msg })
+      return progreso('❌ Error al procesar el sticker.')
     }
   }
 

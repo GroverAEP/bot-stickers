@@ -2,12 +2,19 @@ import { downloadMediaMessage } from '@whiskeysockets/baileys'
 import config from '../config.js'
 import { descargarAudioDeSticker } from '../utils/sound-sticker.js'
 import { stickerAVideo, esStickerAnimado } from '../utils/sticker-convert.js'
+import { crearEstado } from '../utils/estado.js'
 
 export const nombre = ['tovideo', 'tomp4', 'tovid']
 
 export async function ejecutar(sock, msg) {
   const jid = msg.key.remoteJid
   const p = config.prefijo
+
+  let estado = null
+  const progreso = async (texto) => {
+    if (!estado) estado = await crearEstado(sock, jid, texto, msg)
+    else await estado.editar(texto)
+  }
 
   const ctx = msg.message?.extendedTextMessage?.contextInfo
     || msg.message?.stickerMessage?.contextInfo
@@ -28,14 +35,11 @@ export async function ejecutar(sock, msg) {
     }, { quoted: msg })
   }
 
-  await sock.sendMessage(jid, {
-    text: '⏳ Convirtiendo sticker a video MP4...'
-  }, { quoted: msg })
-
   try {
+    await progreso('⏳ Convirtiendo sticker a video MP4...')
     const stickerBuffer = await downloadMediaMessage(target, 'buffer', {})
     if (!stickerBuffer) {
-      return sock.sendMessage(jid, { text: '❌ No se pudo descargar el sticker.' }, { quoted: msg })
+      return progreso('❌ No se pudo descargar el sticker.')
     }
 
     let audioBuffer = await descargarAudioDeSticker(target).catch(() => null)
@@ -57,7 +61,7 @@ export async function ejecutar(sock, msg) {
 
     const video = await stickerAVideo(stickerBuffer, { audioBuffer, animado })
     if (!video) {
-      return sock.sendMessage(jid, { text: '❌ No se pudo generar el video a partir del sticker.' }, { quoted: msg })
+      return progreso('❌ No se pudo generar el video a partir del sticker.')
     }
 
     const caption = audioBuffer
@@ -66,6 +70,7 @@ export async function ejecutar(sock, msg) {
         ? '🎬 *Sticker animado convertido a video*'
         : '🎬 *Sticker convertido a video*'
 
+    await progreso('✅ Video generado. Enviando...')
     return sock.sendMessage(jid, {
       video,
       mimetype: 'video/mp4',
@@ -73,6 +78,6 @@ export async function ejecutar(sock, msg) {
     }, { quoted: msg })
   } catch (err) {
     console.error('Error en comando tovideo:', err)
-    return sock.sendMessage(jid, { text: '❌ Error al procesar el sticker.' }, { quoted: msg })
+    return progreso('❌ Error al procesar el sticker.')
   }
 }

@@ -13,6 +13,7 @@ import config from '../config.js'
 import { marcarStickerConAudio, guardarAudioEnCache } from '../utils/sound-sticker.js'
 import { agregarExifAWebp } from '../utils/sticker-maker.js'
 import { obtenerUltimoMedia } from '../utils/ultimo-media.js'
+import { crearEstado } from '../utils/estado.js'
 
 export const nombre = ['mixsplit', 'mix2', 'partir', 'splitmix', '2mix']
 
@@ -258,6 +259,13 @@ async function enviarStickerConAudio(sock, jid, stickerWebp, audio, duracionAudi
 
 export async function ejecutar(sock, msg) {
   const jid = msg.key.remoteJid
+
+  let estado = null
+  const progreso = async (texto) => {
+    if (!estado) estado = await crearEstado(sock, jid, texto, msg)
+    else await estado.editar(texto)
+  }
+
   const texto = msg.message?.conversation
     || msg.message?.extendedTextMessage?.text
     || msg.message?.videoMessage?.caption
@@ -316,18 +324,14 @@ export async function ejecutar(sock, msg) {
     }, { quoted: msg })
   }
 
-  await sock.sendMessage(jid, {
-    text: '⏳ Cortando video a la mitad y generando los 2 stickers con audio...'
-  }, { quoted: msg })
+  await progreso('⏳ Cortando video a la mitad y generando los 2 stickers con audio...')
 
   try {
     const buffer = await descargarVideo(target, video)
     const duracionExacta = (await obtenerDuracionExacta(buffer)) || segundosVideo || 10
 
     if (duracionExacta < 1) {
-      return sock.sendMessage(jid, {
-        text: '❌ El video es demasiado corto para dividirlo.'
-      }, { quoted: msg })
+      return progreso('❌ El video es demasiado corto para dividirlo.')
     }
 
     const mitad = duracionExacta / 2
@@ -384,14 +388,12 @@ export async function ejecutar(sock, msg) {
     await enviarStickerConAudio(sock, jid, sticker2, audio2, duracionParte2, msg)
 
     if (!audio1 && !audio2) {
-      await sock.sendMessage(jid, {
-        text: 'ℹ️ El video no contenía pista de audio, por lo que ambos stickers se enviaron animados sin sonido.'
-      }, { quoted: msg })
+      await progreso('ℹ️ El video no contenía pista de audio, por lo que ambos stickers se enviaron animados sin sonido.')
+    } else {
+      await progreso('✅ Stickers generados y enviados.')
     }
   } catch (err) {
     console.error('Error en mixsplit:', err)
-    await sock.sendMessage(jid, {
-      text: '❌ Ocurrió un error al partir el video en 2 stickers.'
-    }, { quoted: msg })
+    return progreso('❌ Ocurrió un error al partir el video en 2 stickers.')
   }
 }

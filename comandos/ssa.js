@@ -17,6 +17,7 @@ import {
   guardarAudioEnCache
 } from '../utils/sound-sticker.js'
 import { convertirVideoAStickerWebp, extraerAudioOpus } from './mix.js'
+import { crearEstado } from '../utils/estado.js'
 
 export const nombre = ['ssa', 'sticker-sound', 'soundsticker', 'ssa-audio']
 
@@ -166,6 +167,13 @@ export async function ejecutar(sock, msg) {
   instalarParcheStickerConAudio()
 
   const jid = msg.key.remoteJid
+
+  let estado = null
+  const progreso = async (texto) => {
+    if (!estado) estado = await crearEstado(sock, jid, texto, msg)
+    else await estado.editar(texto)
+  }
+
   const contexto = contextoDe(msg.message)
   const { target, contenido } = targetDe(msg, contexto)
   const sticker = contenido?.stickerMessage
@@ -175,11 +183,11 @@ export async function ejecutar(sock, msg) {
   // Paso 1: guardar el sticker o la imagen en caché.
   if (sticker || imagen) {
     try {
-      await sock.sendMessage(jid, {
-        text: imagen && !sticker
+      await progreso(
+        imagen && !sticker
           ? '⏳ Convirtiendo imagen en sticker...'
           : '⏳ Guardando sticker en caché...'
-      }, { quoted: msg })
+      )
 
       const buffer = await downloadMediaMessage(target, 'buffer', {})
       if (!buffer?.length) throw new Error('Contenido vacío')
@@ -189,10 +197,10 @@ export async function ejecutar(sock, msg) {
         const seconds = animated ? await duracionSticker(buffer) : 0
         guardarEnCache(jid, { buffer, animated, seconds: seconds || 5 })
 
-        return sock.sendMessage(jid, {
-          text: `✅ Sticker guardado (${animated ? 'animado' : 'estático'}${animated && seconds ? `, ${seconds.toFixed(1)} s` : ''}).\n\n` +
-            `Ahora responde a un *audio* con *${config.prefijo}ssa* para fusionarlo y crear el sound sticker.`
-        }, { quoted: msg })
+        return progreso(
+          `✅ Sticker guardado (${animated ? 'animado' : 'estático'}${animated && seconds ? `, ${seconds.toFixed(1)} s` : ''}).\n\n` +
+          `Ahora responde a un *audio* con *${config.prefijo}ssa* para fusionarlo y crear el sound sticker.`
+        )
       }
 
       // Imagen (JPG, PNG, etc.): se convierte a sticker WebP estático.
@@ -205,15 +213,13 @@ export async function ejecutar(sock, msg) {
 
       guardarEnCache(jid, { buffer: stickerBuffer, animated: false, seconds: 0 })
 
-      return sock.sendMessage(jid, {
-        text: `✅ Imagen convertida y guardada (estática).\n\n` +
-          `Ahora responde a un *audio* con *${config.prefijo}ssa* para fusionarla y crear el sound sticker.`
-      }, { quoted: msg })
+      return progreso(
+        `✅ Imagen convertida y guardada (estática).\n\n` +
+        `Ahora responde a un *audio* con *${config.prefijo}ssa* para fusionarla y crear el sound sticker.`
+      )
     } catch (err) {
       console.error('Error al guardar sticker/imagen para .ssa:', err)
-      return sock.sendMessage(jid, {
-        text: '❌ No pude guardar el sticker o la imagen en caché.'
-      }, { quoted: msg })
+      return progreso('❌ No pude guardar el sticker o la imagen en caché.')
     }
   }
 
@@ -228,7 +234,7 @@ export async function ejecutar(sock, msg) {
     }
 
     try {
-      await sock.sendMessage(jid, { text: '⏳ Creando sticker con audio...' }, { quoted: msg })
+      await progreso('⏳ Creando sticker con audio...')
 
       const audioBuffer = await downloadMediaMessage(target, 'buffer', {})
       if (!audioBuffer?.length) throw new Error('Audio vacío')
@@ -306,11 +312,11 @@ export async function ejecutar(sock, msg) {
       // La caché se consume al enviar el sound sticker: el siguiente .ssa
       // empieza limpio con otro sticker o imagen.
       cache.delete(jid)
+
+      await progreso('✅ Sound sticker enviado.')
     } catch (err) {
       console.error('Error al crear sound sticker .ssa:', err)
-      return sock.sendMessage(jid, {
-        text: '❌ No pude fusionar el sticker con el audio.'
-      }, { quoted: msg })
+      return progreso('❌ No pude fusionar el sticker con el audio.')
     }
 
     return

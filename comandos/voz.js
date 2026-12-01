@@ -9,6 +9,7 @@ import {
   estadoMotores,
   limpiarEspacios
 } from '../utils/ia-audio.js'
+import { crearEstado } from '../utils/estado.js'
 
 export const nombre = ['voz', 'stt', 'transcribir', 'ia']
 
@@ -92,6 +93,12 @@ export async function ejecutar(sock, msg) {
   const p = config.prefijo
   const cfg = obtenerConfigIA()
 
+  let estado = null
+  const progreso = async (texto) => {
+    if (!estado) estado = await crearEstado(sock, jid, texto, msg)
+    else await estado.editar(texto)
+  }
+
   const texto = textoDelMensaje(msg.message)
   const partes = texto.slice(p.length).trim().split(/\s+/)
   const sub = (partes[1] || '').toLowerCase()
@@ -137,9 +144,7 @@ export async function ejecutar(sock, msg) {
 
   const limite = cfg.maxSegundos
 
-  await sock.sendMessage(jid, {
-    text: '⏳ Extrayendo audio y transcribiendo…'
-  }, { quoted: msg })
+  await progreso('⏳ Extrayendo audio y transcribiendo…')
 
   try {
     const buffer = await downloadMediaMessage(descargaTarget, 'buffer', {})
@@ -151,18 +156,14 @@ export async function ejecutar(sock, msg) {
     })
 
     if (!transcripcion) {
-      return sock.sendMessage(jid, {
-        text: '🤷 No se detectó voz inteligible en el audio.'
-      }, { quoted: msg })
+      return progreso('🤷 No se detectó voz inteligible en el audio.')
     }
 
     // La respuesta normal contiene solo el texto reconocido, sin detalles del modelo.
     let salida = transcripcion
 
     if (modo !== 'transcribir') {
-      await sock.sendMessage(jid, {
-        text: `🧠 Procesando con *Ollama* (${cfg.ollamaModelo})...`
-      }, { quoted: msg })
+      await progreso(`🧠 Procesando con *Ollama* (${cfg.ollamaModelo})...`)
 
       try {
         const resultado = await consultarOllama(transcripcion, {
@@ -177,6 +178,7 @@ export async function ejecutar(sock, msg) {
       }
     }
 
+    await progreso('✅ Transcripción lista.')
     return enviarTexto(sock, jid, salida, msg)
   } catch (err) {
     console.error('Error en comando voz:', err)
@@ -185,7 +187,7 @@ export async function ejecutar(sock, msg) {
       : /pista de audio|extraer el audio/.test(err.message)
         ? `❌ ${err.message}`
         : `❌ No se pudo transcribir el audio.\n${err.message}`
-    return sock.sendMessage(jid, { text: mensaje }, { quoted: msg })
+    return progreso(mensaje)
   }
 }
 

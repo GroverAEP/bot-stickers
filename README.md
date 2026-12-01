@@ -31,6 +31,7 @@ Bot personal multifuncional para WhatsApp basado en [@whiskeysockets/baileys](ht
 - 🗳️ **Administración de grupos** — Encuestas de expulsión con `.kick` (15 votos "Sí" y una sola encuesta abierta por grupo).
 - 🗄️ **Base de datos de usuarios y planes** — Esquema de grafo en Supabase para usuarios, roles, áreas, comandos y planes (ver [`supabase/`](supabase/)).
 - 📲 **Compatible con Termux** — El núcleo de stickers usa solo FFmpeg + Node.js; la transcripción con IA es un módulo opcional.
+- ✏️ **Progreso sin spam** — Los comandos que buscan, descargan o convierten medios editan un único mensaje de estado en lugar de enviar varios mensajes.
 - 📱 **App móvil Flutter** — Prompt y especificación para generar una app de monitoreo y control remoto del bot ([`PROMPT-APP-FLUTTER.md`](PROMPT-APP-FLUTTER.md)).
 
 ---

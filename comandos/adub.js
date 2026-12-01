@@ -5,6 +5,7 @@ import fs from 'fs'
 import path from 'path'
 import os from 'os'
 import config from '../config.js'
+import { crearEstado } from '../utils/estado.js'
 
 export const nombre = ['adub', 'insertaraudio', 'iaudio', 'segundoaudio', 'audioen', 'audiorango']
 
@@ -215,6 +216,12 @@ export async function ejecutar(sock, msg) {
   const jid = msg.key.remoteJid
   const p = config.prefijo
 
+  let estado = null
+  const progreso = async (texto) => {
+    if (!estado) estado = await crearEstado(sock, jid, texto, msg)
+    else await estado.editar(texto)
+  }
+
   const textoPropio = msg.message?.conversation
     || msg.message?.extendedTextMessage?.text
     || msg.message?.videoMessage?.caption
@@ -302,37 +309,34 @@ export async function ejecutar(sock, msg) {
     ? `en el rango de ${inicio}s a ${fin}s`
     : `a partir del segundo ${inicio}s`
 
-  await sock.sendMessage(jid, {
-    text: `⏳ Agregando segundo audio al video ${detalleTiempo}...`
-  }, { quoted: msg })
+  await progreso(`⏳ Agregando segundo audio al video ${detalleTiempo}...`)
 
   try {
     const videoBuffer = await downloadMediaMessage(vidTarget, 'buffer', {})
     if (!videoBuffer) {
-      return sock.sendMessage(jid, { text: '❌ No se pudo descargar el video.' }, { quoted: msg })
+      return progreso('❌ No se pudo descargar el video.')
     }
 
     let audioBuffer = null
     if (audioUrl) {
       audioBuffer = await descargarAudioUrl(audioUrl)
       if (!audioBuffer) {
-        return sock.sendMessage(jid, {
-          text: '❌ No se pudo descargar el audio del enlace proporcionado.'
-        }, { quoted: msg })
+        return progreso('❌ No se pudo descargar el audio del enlace proporcionado.')
       }
     } else {
       audioBuffer = await downloadMediaMessage(audTarget, 'buffer', {})
       if (!audioBuffer) {
-        return sock.sendMessage(jid, { text: '❌ No se pudo descargar el audio.' }, { quoted: msg })
+        return progreso('❌ No se pudo descargar el audio.')
       }
     }
 
     const resultadoVideo = await insertarAudioEnVideo(videoBuffer, audioBuffer, inicio, fin)
     if (!resultadoVideo) {
-      return sock.sendMessage(jid, { text: '❌ Ocurrió un error al insertar el segundo audio en el video.' }, { quoted: msg })
+      return progreso('❌ Ocurrió un error al insertar el segundo audio en el video.')
     }
 
-    await sock.sendMessage(jid, {
+    await progreso('✅ Segundo audio agregado. Enviando...')
+    return sock.sendMessage(jid, {
       video: resultadoVideo,
       mimetype: 'video/mp4',
       caption: `🎬 *Segundo audio agregado con éxito* (${detalleTiempo})`
@@ -340,6 +344,6 @@ export async function ejecutar(sock, msg) {
 
   } catch (err) {
     console.error('Error en comando adub:', err)
-    await sock.sendMessage(jid, { text: '❌ Ocurrió un error inesperado al procesar el video.' }, { quoted: msg })
+    return progreso('❌ Ocurrió un error inesperado al procesar el video.')
   }
 }

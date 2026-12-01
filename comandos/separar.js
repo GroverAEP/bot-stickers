@@ -5,6 +5,7 @@ import fs from 'fs'
 import path from 'path'
 import os from 'os'
 import config from '../config.js'
+import { crearEstado } from '../utils/estado.js'
 
 export const nombre = ['separar', 'split', 'desunir', 'separar-audio']
 
@@ -88,6 +89,12 @@ export async function ejecutar(sock, msg) {
   const jid = msg.key.remoteJid
   const p = config.prefijo
 
+  let estado = null
+  const progreso = async (texto) => {
+    if (!estado) estado = await crearEstado(sock, jid, texto, msg)
+    else await estado.editar(texto)
+  }
+
   const ctx = msg.message?.extendedTextMessage?.contextInfo
     || msg.message?.videoMessage?.contextInfo
     || msg.message?.imageMessage?.contextInfo
@@ -108,15 +115,15 @@ export async function ejecutar(sock, msg) {
   }
 
   try {
-    await sock.sendMessage(jid, { text: '⏳ Separando video y audio...' }, { quoted: msg })
+    await progreso('⏳ Separando video y audio...')
     const buffer = await downloadMediaMessage(target, 'buffer', {})
     const { videoMudo, audioMp3 } = await separarVideoYAudio(buffer)
 
     if (!videoMudo && !audioMp3) {
-      return sock.sendMessage(jid, {
-        text: '❌ No se pudo procesar el video.'
-      }, { quoted: msg })
+      return progreso('❌ No se pudo procesar el video.')
     }
+
+    await progreso('✅ Video y audio separados. Enviando...')
 
     // 1) Enviar el video silenciado
     if (videoMudo) {
@@ -124,7 +131,7 @@ export async function ejecutar(sock, msg) {
         video: videoMudo,
         mimetype: 'video/mp4',
         caption: '🎥 1/2 Video silenciado (sin audio)'
-      }, { quoted: msg })
+      })
     }
 
     // 2) Enviar el audio extraído en MP3
@@ -133,14 +140,12 @@ export async function ejecutar(sock, msg) {
         audio: audioMp3,
         mimetype: 'audio/mpeg',
         ptt: false
-      }, { quoted: msg })
+      })
     } else {
-      await sock.sendMessage(jid, {
-        text: 'ℹ️ El video no contenía pista de audio para extraer.'
-      }, { quoted: msg })
+      await progreso('ℹ️ El video no contenía pista de audio para extraer.')
     }
   } catch (err) {
     console.error('Error en comando separar:', err)
-    await sock.sendMessage(jid, { text: '❌ Ocurrió un error al separar el video.' }, { quoted: msg })
+    return progreso('❌ Ocurrió un error al separar el video.')
   }
 }

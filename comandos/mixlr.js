@@ -13,6 +13,7 @@ import config from '../config.js'
 import { marcarStickerConAudio, guardarAudioEnCache } from '../utils/sound-sticker.js'
 import { agregarExifAWebp } from '../utils/sticker-maker.js'
 import { obtenerUltimoMedia } from '../utils/ultimo-media.js'
+import { crearEstado } from '../utils/estado.js'
 
 export const nombre = ['mixlr', 'mixh', 'partirlr', 'mitades', 'doslados', 'mixlado', 'partirh']
 
@@ -238,6 +239,13 @@ async function enviarStickerConAudio(sock, jid, stickerWebp, audio, duracionAudi
 
 export async function ejecutar(sock, msg) {
   const jid = msg.key.remoteJid
+
+  let estado = null
+  const progreso = async (texto) => {
+    if (!estado) estado = await crearEstado(sock, jid, texto, msg)
+    else await estado.editar(texto)
+  }
+
   const texto = msg.message?.conversation
     || msg.message?.extendedTextMessage?.text
     || msg.message?.videoMessage?.caption
@@ -296,9 +304,7 @@ export async function ejecutar(sock, msg) {
     }, { quoted: msg })
   }
 
-  await sock.sendMessage(jid, {
-    text: '⏳ Cortando video horizontalmente en [Izquierda ◀ | ▶ Derecha] con audio...'
-  }, { quoted: msg })
+  await progreso('⏳ Cortando video horizontalmente en [Izquierda ◀ | ▶ Derecha] con audio...')
 
   try {
     const buffer = await descargarVideo(target, video)
@@ -344,14 +350,12 @@ export async function ejecutar(sock, msg) {
     await enviarStickerConAudio(sock, jid, stickerDer, audio, duracionAudio, msg)
 
     if (!audio) {
-      await sock.sendMessage(jid, {
-        text: 'ℹ️ El video no contenía pista de audio, por lo que ambos stickers se enviaron animados sin sonido.'
-      }, { quoted: msg })
+      await progreso('ℹ️ El video no contenía pista de audio, por lo que ambos stickers se enviaron animados sin sonido.')
+    } else {
+      await progreso('✅ Stickers generados y enviados.')
     }
   } catch (err) {
     console.error('Error en mixlr:', err)
-    await sock.sendMessage(jid, {
-      text: '❌ Ocurrió un error al partir el video horizontalmente en 2 stickers.'
-    }, { quoted: msg })
+    return progreso('❌ Ocurrió un error al partir el video horizontalmente en 2 stickers.')
   }
 }

@@ -7,6 +7,7 @@ import {
   argumentosComando
 } from '../utils/edicion-video.js'
 import { enviarVideoConFallback } from './video.js'
+import { crearEstado } from '../utils/estado.js'
 
 export const nombre = ['girar', 'rotar', 'voltear', 'flip']
 
@@ -36,6 +37,12 @@ export async function ejecutar(sock, msg) {
   const jid = msg.key.remoteJid
   const p = config.prefijo
   const args = argumentosComando(msg, p)
+
+  let estado = null
+  const progreso = async (texto) => {
+    if (!estado) estado = await crearEstado(sock, jid, texto, msg)
+    else await estado.editar(texto)
+  }
   const clave = (args[0] || '90').toLowerCase()
   const modo = MODOS[clave]
 
@@ -50,18 +57,19 @@ export async function ejecutar(sock, msg) {
     }, { quoted: msg })
   }
 
-  await sock.sendMessage(jid, { text: `⏳ Aplicando ${modo.etiqueta}...` })
+  await progreso(`⏳ Aplicando ${modo.etiqueta}...`)
 
   const buffer = await descargarVideo(objetivo)
   if (!buffer?.length) {
-    return sock.sendMessage(jid, { text: '❌ No pude descargar el video.' }, { quoted: msg })
+    return progreso('❌ No pude descargar el video.')
   }
 
   const salida = await procesarVideo(buffer, { filtro: modo.filtro })
   if (!salida?.length) {
-    return sock.sendMessage(jid, { text: '❌ No pude girar el video.' }, { quoted: msg })
+    return progreso('❌ No pude girar el video.')
   }
 
+  await progreso('✅ Video procesado. Enviando...')
   return enviarVideoConFallback(
     sock,
     jid,

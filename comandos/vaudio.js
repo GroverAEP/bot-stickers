@@ -5,6 +5,7 @@ import fs from 'fs'
 import path from 'path'
 import os from 'os'
 import config from '../config.js'
+import { crearEstado } from '../utils/estado.js'
 
 export const nombre = ['vaudio', 'merge', 'fusionar', 'unir', 'videoaudio', 'mixvideo']
 
@@ -152,6 +153,12 @@ export async function ejecutar(sock, msg) {
   const jid = msg.key.remoteJid
   const p = config.prefijo
 
+  let estado = null
+  const progreso = async (texto) => {
+    if (!estado) estado = await crearEstado(sock, jid, texto, msg)
+    else await estado.editar(texto)
+  }
+
   const textoPropio = msg.message?.conversation
     || msg.message?.extendedTextMessage?.text
     || msg.message?.videoMessage?.caption
@@ -217,39 +224,38 @@ export async function ejecutar(sock, msg) {
     }, { quoted: msg })
   }
 
-  await sock.sendMessage(jid, {
-    text: mezclar
+  await progreso(
+    mezclar
       ? '⏳ Mezclando audios y fusionando con el video...'
       : '⏳ Insertando audio en el video...'
-  }, { quoted: msg })
+  )
 
   try {
     const videoBuffer = await downloadMediaMessage(vidTarget, 'buffer', {})
     if (!videoBuffer) {
-      return sock.sendMessage(jid, { text: '❌ No se pudo descargar el video.' }, { quoted: msg })
+      return progreso('❌ No se pudo descargar el video.')
     }
 
     let audioBuffer = null
     if (audioUrl) {
       audioBuffer = await descargarAudioUrl(audioUrl)
       if (!audioBuffer) {
-        return sock.sendMessage(jid, {
-          text: '❌ No se pudo descargar el audio del enlace proporcionado.'
-        }, { quoted: msg })
+        return progreso('❌ No se pudo descargar el audio del enlace proporcionado.')
       }
     } else {
       audioBuffer = await downloadMediaMessage(audTarget, 'buffer', {})
       if (!audioBuffer) {
-        return sock.sendMessage(jid, { text: '❌ No se pudo descargar el audio.' }, { quoted: msg })
+        return progreso('❌ No se pudo descargar el audio.')
       }
     }
 
     const resultadoVideo = await fusionarVideoConAudio(videoBuffer, audioBuffer, mezclar)
     if (!resultadoVideo) {
-      return sock.sendMessage(jid, { text: '❌ Ocurrió un error al fusionar el video con el audio.' }, { quoted: msg })
+      return progreso('❌ Ocurrió un error al fusionar el video con el audio.')
     }
 
-    await sock.sendMessage(jid, {
+    await progreso('✅ Audio fusionado. Enviando...')
+    return sock.sendMessage(jid, {
       video: resultadoVideo,
       mimetype: 'video/mp4',
       caption: mezclar ? '🎬 *Video con audios mezclados con éxito*' : '🎬 *Video con audio fusionado con éxito*'
@@ -257,6 +263,6 @@ export async function ejecutar(sock, msg) {
 
   } catch (err) {
     console.error('Error en comando vaudio:', err)
-    await sock.sendMessage(jid, { text: '❌ Ocurrió un error inesperado al procesar el video.' }, { quoted: msg })
+    return progreso('❌ Ocurrió un error inesperado al procesar el video.')
   }
 }

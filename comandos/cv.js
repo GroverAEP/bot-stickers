@@ -5,6 +5,7 @@ import fs from 'fs'
 import path from 'path'
 import os from 'os'
 import config from '../config.js'
+import { crearEstado } from '../utils/estado.js'
 
 export const nombre = ['cv', 'velocidad', 'speed', 'cambiarvelocidad']
 
@@ -108,6 +109,12 @@ export async function ejecutar(sock, msg) {
   const jid = msg.key.remoteJid
   const p = config.prefijo
 
+  let estado = null
+  const progreso = async (texto) => {
+    if (!estado) estado = await crearEstado(sock, jid, texto, msg)
+    else await estado.editar(texto)
+  }
+
   const texto = msg.message?.conversation
     || msg.message?.extendedTextMessage?.text
     || msg.message?.videoMessage?.caption
@@ -158,28 +165,23 @@ export async function ejecutar(sock, msg) {
   }
 
   try {
-    await sock.sendMessage(jid, {
-      text: `⏳ Ajustando velocidad a *x${velocidad}*...`
-    }, { quoted: msg })
+    await progreso(`⏳ Ajustando velocidad a *x${velocidad}*...`)
 
     const buffer = await downloadMediaMessage(target, 'buffer', {})
     const videoAcelerado = await procesarVelocidadVideo(buffer, velocidad)
 
     if (!videoAcelerado) {
-      return sock.sendMessage(jid, {
-        text: '❌ No se pudo procesar la velocidad del video.'
-      }, { quoted: msg })
+      return progreso('❌ No se pudo procesar la velocidad del video.')
     }
 
-    await sock.sendMessage(jid, {
+    await progreso('✅ Video procesado. Enviando...')
+    return sock.sendMessage(jid, {
       video: videoAcelerado,
       mimetype: 'video/mp4',
       caption: `⏩ Video procesado a velocidad *x${velocidad}*`
     }, { quoted: msg })
   } catch (err) {
     console.error('Error en comando cv:', err)
-    await sock.sendMessage(jid, {
-      text: '❌ Ocurrió un error al cambiar la velocidad del video.'
-    }, { quoted: msg })
+    return progreso('❌ Ocurrió un error al cambiar la velocidad del video.')
   }
 }

@@ -10,6 +10,7 @@ import {
   argumentosComando
 } from '../utils/edicion-video.js'
 import { enviarVideoConFallback } from './video.js'
+import { crearEstado } from '../utils/estado.js'
 
 export const nombre = ['cortar', 'trim', 'clip']
 
@@ -29,6 +30,12 @@ export async function ejecutar(sock, msg) {
   const p = config.prefijo
   const args = argumentosComando(msg, p)
 
+  let estado = null
+  const progreso = async (texto) => {
+    if (!estado) estado = await crearEstado(sock, jid, texto, msg)
+    else await estado.editar(texto)
+  }
+
   const inicio = parsearSegundos(args[0])
   const finTexto = args[1]
   const fin = finTexto != null ? parsearSegundos(finTexto) : null
@@ -44,11 +51,11 @@ export async function ejecutar(sock, msg) {
     }, { quoted: msg })
   }
 
-  await sock.sendMessage(jid, { text: '⏳ Cortando video...' })
+  await progreso('⏳ Cortando video...')
 
   const buffer = await descargarVideo(objetivo)
   if (!buffer?.length) {
-    return sock.sendMessage(jid, { text: '❌ No pude descargar el video.' }, { quoted: msg })
+    return progreso('❌ No pude descargar el video.')
   }
 
   const duracion = await duracionDeBuffer(buffer)
@@ -57,13 +64,13 @@ export async function ejecutar(sock, msg) {
     : fin
 
   if (final == null) {
-    return sock.sendMessage(jid, { text: '❌ No pude determinar la duración del video. Indica el segundo final.' }, { quoted: msg })
+    return progreso('❌ No pude determinar la duración del video. Indica el segundo final.')
   }
 
   if (inicio >= final) {
-    return sock.sendMessage(jid, {
-      text: `❌ El inicio (${formatearTiempo(inicio)}) debe ser menor que el final (${formatearTiempo(final)}).`
-    }, { quoted: msg })
+    return progreso(
+      `❌ El inicio (${formatearTiempo(inicio)}) debe ser menor que el final (${formatearTiempo(final)}).`
+    )
   }
 
   const salida = await procesarVideo(buffer, {
@@ -72,9 +79,10 @@ export async function ejecutar(sock, msg) {
   })
 
   if (!salida?.length) {
-    return sock.sendMessage(jid, { text: '❌ No pude cortar el video.' }, { quoted: msg })
+    return progreso('❌ No pude cortar el video.')
   }
 
+  await progreso('✅ Video cortado. Enviando...')
   return enviarVideoConFallback(
     sock,
     jid,

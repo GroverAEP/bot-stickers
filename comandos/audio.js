@@ -11,6 +11,7 @@ import {
   guardarSeleccion,
   resolverSeleccion
 } from '../utils/busquedas.js'
+import { crearEstado } from '../utils/estado.js'
 
 export const nombre = ['audio', 'mp3', 'tomp3', 'a']
 
@@ -59,6 +60,12 @@ export async function ejecutar(sock, msg) {
   const jid = msg.key.remoteJid
   const p = config.prefijo
 
+  let estado = null
+  const progreso = async (texto) => {
+    if (!estado) estado = await crearEstado(sock, jid, texto, msg)
+    else await estado.editar(texto)
+  }
+
   const textoPropio = msg.message?.conversation
     || msg.message?.extendedTextMessage?.text
     || msg.message?.videoMessage?.caption
@@ -89,32 +96,30 @@ export async function ejecutar(sock, msg) {
     }
 
     if (!url) {
-      await sock.sendMessage(jid, { text: `🔎 Buscando audio: *${consulta}*...` }, { quoted: msg })
+      await progreso(`🔎 Buscando audio: *${consulta}*...`)
       const resultados = await buscarVideos(consulta, { limite: 5 })
       if (!resultados.length) {
-        return sock.sendMessage(jid, {
-          text: `❌ No encontré resultados para *${consulta}*.`
-        }, { quoted: msg })
+        return progreso(`❌ No encontré resultados para *${consulta}*.`)
       }
       guardarSeleccion(jid, resultados)
       url = resultados[0].url
-      await sock.sendMessage(jid, {
-        text: `🎵 Elegí: *${resultados[0].titulo}*${resultados[0].canal ? ` — ${resultados[0].canal}` : ''}\n${url}`
-      }, { quoted: msg })
+      await progreso(
+        `🎵 Elegí: *${resultados[0].titulo}*` +
+        `${resultados[0].canal ? ` — ${resultados[0].canal}` : ''}\n${url}`
+      )
     }
   }
 
   if (url) {
-    await sock.sendMessage(jid, { text: `⏳ Descargando audio desde el enlace...` }, { quoted: msg })
+    await progreso('⏳ Descargando audio desde el enlace...')
 
     try {
       const audioBuffer = await descargarAudioUrl(url)
       if (!audioBuffer) {
-        return sock.sendMessage(jid, {
-          text: '❌ No se pudo descargar el audio del enlace. Verifica que sea válido y público (máx. 60 MB).'
-        }, { quoted: msg })
+        return progreso('❌ No se pudo descargar el audio del enlace. Verifica que sea válido y público (máx. 60 MB).')
       }
 
+      await progreso('✅ Audio descargado. Enviando...')
       return sock.sendMessage(jid, {
         audio: audioBuffer,
         mimetype: 'audio/mpeg',
@@ -122,7 +127,7 @@ export async function ejecutar(sock, msg) {
       }, { quoted: msg })
     } catch (err) {
       console.error('Error en descarga de audio por URL:', err)
-      return sock.sendMessage(jid, { text: '❌ Ocurrió un error al procesar el audio del enlace.' }, { quoted: msg })
+      return progreso('❌ Ocurrió un error al procesar el audio del enlace.')
     }
   }
 
@@ -143,21 +148,22 @@ export async function ejecutar(sock, msg) {
   }
 
   try {
-    await sock.sendMessage(jid, { text: '⏳ Extrayendo audio del video...' }, { quoted: msg })
+    await progreso('⏳ Extrayendo audio del video...')
     const buffer = await downloadMediaMessage(target, 'buffer', {})
     const audioMp3 = await extraerAudioMp3(buffer)
 
     if (!audioMp3) {
-      return sock.sendMessage(jid, { text: '❌ No pude extraer el audio del video (puede que no tenga pista de sonido).' }, { quoted: msg })
+      return progreso('❌ No pude extraer el audio del video (puede que no tenga pista de sonido).')
     }
 
-    await sock.sendMessage(jid, {
+    await progreso('✅ Audio extraído. Enviando...')
+    return sock.sendMessage(jid, {
       audio: audioMp3,
       mimetype: 'audio/mpeg',
       ptt: false
     }, { quoted: msg })
   } catch (err) {
     console.error('Error en comando audio:', err)
-    await sock.sendMessage(jid, { text: '❌ Error al procesar el audio del video.' }, { quoted: msg })
+    return progreso('❌ Error al procesar el audio del video.')
   }
 }

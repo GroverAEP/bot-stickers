@@ -5,6 +5,7 @@ import fs from 'fs'
 import path from 'path'
 import os from 'os'
 import config from '../config.js'
+import { crearEstado } from '../utils/estado.js'
 
 export const nombre = ['vimg', 'imgvideo', 'fotoaudio', 'fa', 'videoimagen', 'videofoto']
 
@@ -114,6 +115,12 @@ export async function ejecutar(sock, msg) {
   const jid = msg.key.remoteJid
   const p = config.prefijo
 
+  let estado = null
+  const progreso = async (texto) => {
+    if (!estado) estado = await crearEstado(sock, jid, texto, msg)
+    else await estado.editar(texto)
+  }
+
   const textoPropio = msg.message?.conversation
     || msg.message?.extendedTextMessage?.text
     || msg.message?.imageMessage?.caption
@@ -189,13 +196,13 @@ export async function ejecutar(sock, msg) {
     }, { quoted: msg })
   }
 
-  await sock.sendMessage(jid, { text: '⏳ Procesando video a partir de la imagen y el audio...' }, { quoted: msg })
+  await progreso('⏳ Procesando video a partir de la imagen y el audio...')
 
   try {
     // Descargar imagen
     const imgBuffer = await downloadMediaMessage(imgTarget, 'buffer', {})
     if (!imgBuffer) {
-      return sock.sendMessage(jid, { text: '❌ No se pudo descargar la imagen.' }, { quoted: msg })
+      return progreso('❌ No se pudo descargar la imagen.')
     }
 
     // Obtener audio
@@ -203,24 +210,23 @@ export async function ejecutar(sock, msg) {
     if (audioUrl) {
       audioBuffer = await descargarAudioUrl(audioUrl)
       if (!audioBuffer) {
-        return sock.sendMessage(jid, {
-          text: '❌ No se pudo descargar el audio del enlace proporcionado.'
-        }, { quoted: msg })
+        return progreso('❌ No se pudo descargar el audio del enlace proporcionado.')
       }
     } else {
       audioBuffer = await downloadMediaMessage(audioTarget, 'buffer', {})
       if (!audioBuffer) {
-        return sock.sendMessage(jid, { text: '❌ No se pudo descargar el audio.' }, { quoted: msg })
+        return progreso('❌ No se pudo descargar el audio.')
       }
     }
 
     // Crear video
     const videoBuffer = await combinarImagenYAudio(imgBuffer, audioBuffer, esSticker)
     if (!videoBuffer) {
-      return sock.sendMessage(jid, { text: '❌ Ocurrió un error al generar el video con FFmpeg.' }, { quoted: msg })
+      return progreso('❌ Ocurrió un error al generar el video con FFmpeg.')
     }
 
-    await sock.sendMessage(jid, {
+    await progreso('✅ Video creado. Enviando...')
+    return sock.sendMessage(jid, {
       video: videoBuffer,
       mimetype: 'video/mp4',
       caption: '🎬 *Video creado con éxito*'
@@ -228,6 +234,6 @@ export async function ejecutar(sock, msg) {
 
   } catch (err) {
     console.error('Error en comando vimg:', err)
-    await sock.sendMessage(jid, { text: '❌ Ocurrió un error inesperado al procesar el video.' }, { quoted: msg })
+    return progreso('❌ Ocurrió un error inesperado al procesar el video.')
   }
 }

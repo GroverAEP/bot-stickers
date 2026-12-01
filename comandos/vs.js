@@ -6,6 +6,7 @@ import path from 'path'
 import os from 'os'
 import config from '../config.js'
 import { descargarAudioDeSticker } from '../utils/sound-sticker.js'
+import { crearEstado } from '../utils/estado.js'
 
 export const nombre = ['vs', 'vsa', 'desmix', 'unmix', 'stickervideo', 'svideo', 'sacarvideo']
 
@@ -104,6 +105,12 @@ export async function ejecutar(sock, msg) {
   const jid = msg.key.remoteJid
   const p = config.prefijo
 
+  let estado = null
+  const progreso = async (texto) => {
+    if (!estado) estado = await crearEstado(sock, jid, texto, msg)
+    else await estado.editar(texto)
+  }
+
   const ctx = msg.message?.extendedTextMessage?.contextInfo
     || msg.message?.stickerMessage?.contextInfo
     || msg.message?.imageMessage?.contextInfo
@@ -124,13 +131,13 @@ export async function ejecutar(sock, msg) {
     }, { quoted: msg })
   }
 
-  await sock.sendMessage(jid, { text: '⏳ Extrayendo video y audio del sticker...' }, { quoted: msg })
+  await progreso('⏳ Extrayendo video y audio del sticker...')
 
   try {
     // 1. Descarga el sticker (WebP)
     const stickerBuffer = await downloadMediaMessage(target, 'buffer', {})
     if (!stickerBuffer) {
-      return sock.sendMessage(jid, { text: '❌ No se pudo descargar el sticker.' }, { quoted: msg })
+      return progreso('❌ No se pudo descargar el sticker.')
     }
 
     // 2. Extrae el audio si es un Sound Sticker (en el sticker, cita o caché)
@@ -146,14 +153,15 @@ export async function ejecutar(sock, msg) {
     // 3. Convierte a video MP4 con audio incluido
     const videoBuffer = await stickerConAudioAMp4(stickerBuffer, audioBuffer)
     if (!videoBuffer) {
-      return sock.sendMessage(jid, { text: '❌ No se pudo generar el video a partir del sticker.' }, { quoted: msg })
+      return progreso('❌ No se pudo generar el video a partir del sticker.')
     }
 
     const caption = audioBuffer
       ? '🎬 *Video y audio extraídos del sticker con éxito*'
       : '🎬 *Video generado a partir del sticker (sin audio)*\n\n_Nota: Si el sticker fue enviado antes de actualizar el bot o WhatsApp no adjuntó la pista de audio en la cita, puedes enviar un video nuevo con .mix para probar._'
 
-    await sock.sendMessage(jid, {
+    await progreso('✅ Video generado. Enviando...')
+    return sock.sendMessage(jid, {
       video: videoBuffer,
       mimetype: 'video/mp4',
       caption
@@ -161,6 +169,6 @@ export async function ejecutar(sock, msg) {
 
   } catch (err) {
     console.error('Error en comando vs:', err)
-    await sock.sendMessage(jid, { text: '❌ Ocurrió un error al procesar el sticker.' }, { quoted: msg })
+    return progreso('❌ Ocurrió un error al procesar el sticker.')
   }
 }

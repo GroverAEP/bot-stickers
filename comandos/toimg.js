@@ -1,12 +1,19 @@
 import { downloadMediaMessage } from '@whiskeysockets/baileys'
 import config from '../config.js'
 import { stickerAImagen, esStickerAnimado } from '../utils/sticker-convert.js'
+import { crearEstado } from '../utils/estado.js'
 
 export const nombre = ['toimg', 'toimage', 'stickerimg']
 
 export async function ejecutar(sock, msg) {
   const jid = msg.key.remoteJid
   const p = config.prefijo
+
+  let estado = null
+  const progreso = async (texto) => {
+    if (!estado) estado = await crearEstado(sock, jid, texto, msg)
+    else await estado.editar(texto)
+  }
 
   const ctx = msg.message?.extendedTextMessage?.contextInfo
     || msg.message?.stickerMessage?.contextInfo
@@ -27,22 +34,20 @@ export async function ejecutar(sock, msg) {
     }, { quoted: msg })
   }
 
-  await sock.sendMessage(jid, {
-    text: '⏳ Convirtiendo sticker a imagen...'
-  }, { quoted: msg })
-
   try {
+    await progreso('⏳ Convirtiendo sticker a imagen...')
     const stickerBuffer = await downloadMediaMessage(target, 'buffer', {})
     if (!stickerBuffer) {
-      return sock.sendMessage(jid, { text: '❌ No se pudo descargar el sticker.' }, { quoted: msg })
+      return progreso('❌ No se pudo descargar el sticker.')
     }
 
     const animado = esStickerAnimado(stickerBuffer, sticker)
     const imagen = await stickerAImagen(stickerBuffer)
     if (!imagen) {
-      return sock.sendMessage(jid, { text: '❌ No se pudo convertir el sticker a imagen.' }, { quoted: msg })
+      return progreso('❌ No se pudo convertir el sticker a imagen.')
     }
 
+    await progreso('✅ Imagen generada. Enviando...')
     return sock.sendMessage(jid, {
       image: imagen,
       mimetype: 'image/png',
@@ -52,6 +57,6 @@ export async function ejecutar(sock, msg) {
     }, { quoted: msg })
   } catch (err) {
     console.error('Error en comando toimg:', err)
-    return sock.sendMessage(jid, { text: '❌ Error al procesar el sticker.' }, { quoted: msg })
+    return progreso('❌ Error al procesar el sticker.')
   }
 }

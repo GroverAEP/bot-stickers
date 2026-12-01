@@ -5,6 +5,7 @@ import fs from 'fs'
 import path from 'path'
 import os from 'os'
 import config from '../config.js'
+import { crearEstado } from '../utils/estado.js'
 
 export const nombre = ['mute', 'silenciar', 'sin-audio', 'sinaudio', 'quitar-audio']
 
@@ -71,6 +72,12 @@ export async function ejecutar(sock, msg) {
   const jid = msg.key.remoteJid
   const p = config.prefijo
 
+  let estado = null
+  const progreso = async (texto) => {
+    if (!estado) estado = await crearEstado(sock, jid, texto, msg)
+    else await estado.editar(texto)
+  }
+
   const ctx = msg.message?.extendedTextMessage?.contextInfo
     || msg.message?.videoMessage?.contextInfo
     || msg.message?.imageMessage?.contextInfo
@@ -91,23 +98,22 @@ export async function ejecutar(sock, msg) {
   }
 
   try {
-    await sock.sendMessage(jid, { text: '⏳ Eliminando audio del video...' }, { quoted: msg })
+    await progreso('⏳ Eliminando audio del video...')
     const buffer = await downloadMediaMessage(target, 'buffer', {})
     const videoMudo = await eliminarAudio(buffer)
 
     if (!videoMudo) {
-      return sock.sendMessage(jid, {
-        text: '❌ No se pudo silenciar el video.'
-      }, { quoted: msg })
+      return progreso('❌ No se pudo silenciar el video.')
     }
 
-    await sock.sendMessage(jid, {
+    await progreso('✅ Video silenciado. Enviando...')
+    return sock.sendMessage(jid, {
       video: videoMudo,
       mimetype: 'video/mp4',
       caption: '🔇 Video silenciado (sin audio)'
     }, { quoted: msg })
   } catch (err) {
     console.error('Error en comando mute:', err)
-    await sock.sendMessage(jid, { text: '❌ Ocurrió un error al procesar el video.' }, { quoted: msg })
+    return progreso('❌ Ocurrió un error al procesar el video.')
   }
 }

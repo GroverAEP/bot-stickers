@@ -8,6 +8,7 @@ import {
   argumentosComando
 } from '../utils/edicion-video.js'
 import { enviarVideoConFallback } from './video.js'
+import { crearEstado } from '../utils/estado.js'
 
 export const nombre = ['dividir', 'splitvideo', 'partes', 'partirvideo']
 
@@ -27,6 +28,12 @@ export async function ejecutar(sock, msg) {
   const p = config.prefijo
   const args = argumentosComando(msg, p)
 
+  let estado = null
+  const progreso = async (texto) => {
+    if (!estado) estado = await crearEstado(sock, jid, texto, msg)
+    else await estado.editar(texto)
+  }
+
   const cantidadTexto = args[0] || '2'
   const cantidad = /^\d+$/.test(cantidadTexto) ? Number(cantidadTexto) : NaN
   if (!Number.isInteger(cantidad) || cantidad < 2 || cantidad > MAX_PARTES) {
@@ -40,16 +47,16 @@ export async function ejecutar(sock, msg) {
     }, { quoted: msg })
   }
 
-  await sock.sendMessage(jid, { text: `⏳ Dividiendo el video en ${cantidad} partes...` })
+  await progreso(`⏳ Dividiendo el video en ${cantidad} partes...`)
 
   const buffer = await descargarVideo(objetivo)
   if (!buffer?.length) {
-    return sock.sendMessage(jid, { text: '❌ No pude descargar el video.' }, { quoted: msg })
+    return progreso('❌ No pude descargar el video.')
   }
 
   const duracion = await duracionDeBuffer(buffer)
   if (!duracion || duracion <= 0) {
-    return sock.sendMessage(jid, { text: '❌ No pude determinar la duración del video.' }, { quoted: msg })
+    return progreso('❌ No pude determinar la duración del video.')
   }
 
   const segmento = duracion / cantidad
@@ -83,8 +90,8 @@ export async function ejecutar(sock, msg) {
   }
 
   if (fallidos.length) {
-    return sock.sendMessage(jid, {
-      text: `⚠️ No se pudieron generar las partes: ${fallidos.join(', ')}.`
-    })
+    return progreso(`⚠️ No se pudieron generar las partes: ${fallidos.join(', ')}.`)
   }
+
+  return progreso('✅ Partes generadas y enviadas.')
 }

@@ -4,6 +4,7 @@ import {
   formatearResultados,
   guardarSeleccion
 } from '../utils/busquedas.js'
+import { crearEstado } from '../utils/estado.js'
 
 export const nombre = ['buscar', 'search', 'recomendar', 'recomendaciones']
 
@@ -26,6 +27,13 @@ function textoDe(msg) {
 export async function ejecutar(sock, msg) {
   const jid = msg.key.remoteJid
   const p = config.prefijo
+
+  let estado = null
+  const progreso = async (texto) => {
+    if (!estado) estado = await crearEstado(sock, jid, texto, msg)
+    else await estado.editar(texto)
+  }
+
   const texto = textoDe(msg).trim()
   const sinPrefijo = texto.startsWith(p) ? texto.slice(p.length).trim() : texto
   const partes = sinPrefijo.split(/\s+/).filter(Boolean).slice(1)
@@ -67,20 +75,18 @@ export async function ejecutar(sock, msg) {
     }, { quoted: msg })
   }
 
-  await sock.sendMessage(jid, { text: `🔎 Buscando en YouTube: *${consulta}*...` }, { quoted: msg })
+  await progreso(`🔎 Buscando en YouTube: *${consulta}*...`)
   const resultados = await buscarVideos(consulta, { limite: 5 })
 
   if (!resultados.length) {
-    return sock.sendMessage(jid, {
-      text: `❌ No encontré resultados para *${consulta}*.`
-    }, { quoted: msg })
+    return progreso(`❌ No encontré resultados para *${consulta}*.`)
   }
 
   guardarSeleccion(jid, resultados)
 
-  return sock.sendMessage(jid, {
-    text: `🎬 *Recomendaciones para "${consulta}"*\n\n` +
-      formatearResultados(resultados) +
-      `\n\nDescarga con *${p}mp3 <número>* o *${p}mp4 <número>*.`
-  }, { quoted: msg })
+  return progreso(
+    `🎬 *Recomendaciones para "${consulta}"*\n\n` +
+    formatearResultados(resultados) +
+    `\n\nDescarga con *${p}mp3 <número>* o *${p}mp4 <número>*.`
+  )
 }
