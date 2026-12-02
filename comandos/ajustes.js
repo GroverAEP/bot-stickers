@@ -20,6 +20,19 @@ import {
   obtenerModeloFish,
   restablecerModeloFish
 } from '../utils/fish-modelo.js'
+import {
+  ASPECTOS as GFLOW_ASPECTOS,
+  MODELOS as GFLOW_MODELOS,
+  ajustesGflow,
+  consultarCreditos,
+  estadoGflow,
+  formatearCreditos,
+  formatearCuentas,
+  instalarGflow,
+  listarCuentas,
+  renovarSesion,
+  usarCuenta
+} from '../utils/gflow.js'
 
 export const nombre = ['ajustes', 'config']
 
@@ -70,7 +83,8 @@ function ayuda(ajustes, alcance, prefijo) {
     `• Cierre de .revision: *${ajustes.revisionMinutos} min*\n` +
     `• Atajo de comandos: *${ajustes.atajo || '.'}*\n` +
     `• Avisos de progreso: *${ajustes.avisos ? 'Sí' : 'No'}*\n` +
-    `• IA: *${ajustes.iaMaxPalabras} palabras* · contexto *${ajustes.iaNumCtx}* · hilos *${ajustes.iaNumThread}*\n\n` +
+    `• IA: *${ajustes.iaMaxPalabras} palabras* · contexto *${ajustes.iaNumCtx}* · hilos *${ajustes.iaNumThread}*\n` +
+    `• Flow: cuenta *${ajustes.gflowCuenta || 'predeterminada'}* · ${ajustes.gflowModelo} · ${ajustes.gflowAspecto}\n\n` +
     `*Comandos:*\n` +
     `• ${prefijo}ajustes votos <1-100>\n` +
     `• ${prefijo}ajustes minutos <0-1440>\n` +
@@ -79,6 +93,7 @@ function ayuda(ajustes, alcance, prefijo) {
     `• ${prefijo}ajustes atajo <símbolo>\n` +
     `• ${prefijo}ajustes avisos <si|no>\n` +
     `• ${prefijo}ajustes ia — ver y configurar la IA\n` +
+    `• ${prefijo}ajustes gflow — cuentas, créditos e instalación de Google Flow\n` +
     `• ${prefijo}ajustes reset\n\n` +
     `_0 minutos = la encuesta no se cierra automáticamente._`
 }
@@ -297,6 +312,167 @@ export async function ejecutar(sock, msg) {
 
     return sock.sendMessage(jid, {
       text: `❌ Opción de IA desconocida: *${sub}*\n\n${estadoIA(p)}`
+    }, { quoted: msg })
+  }
+
+  // ── Google Flow (gflow-cli): solo propietario y solo en chat privado ──
+  if (['gflow', 'flow', 'imagenes', 'imágenes'].includes(sub)) {
+    if (enGrupo) {
+      return sock.sendMessage(jid, {
+        text: '❌ Los ajustes de Google Flow son globales; cámbialos en un chat privado.'
+      }, { quoted: msg })
+    }
+    if (!esPropietario(msg)) {
+      return sock.sendMessage(jid, {
+        text: '❌ Solo el propietario del bot puede configurar Google Flow.'
+      }, { quoted: msg })
+    }
+
+    const accion = (valor.split(/\s+/)[0] || '').toLowerCase()
+    const resto = valor.split(/\s+/).slice(1).join(' ').trim()
+    const cfg = ajustesGflow()
+
+    if (!accion || ['ver', 'estado', 'status', 'ayuda', 'help'].includes(accion)) {
+      const datos = await estadoGflow()
+      return sock.sendMessage(jid, {
+        text: `${formatearEstadoGflow(datos)}\n\n` +
+          `*Opciones de ${p}ajustes gflow:*\n` +
+          `• cuentas\n` +
+          `• cuenta <nombre>\n` +
+          `• creditos\n` +
+          `• modelo <${GFLOW_MODELOS.join('|')}>\n` +
+          `• aspecto <${GFLOW_ASPECTOS.join('|')}>\n` +
+          `• cantidad <1-4>\n` +
+          `• espera <60-900>\n` +
+          `• instalar\n` +
+          `• renovar [cuenta|todas]`
+      }, { quoted: msg })
+    }
+
+    if (['cuentas', 'lista', 'list', 'perfiles'].includes(accion)) {
+      return sock.sendMessage(jid, { text: formatearCuentas(await listarCuentas()) }, { quoted: msg })
+    }
+
+    if (['cuenta', 'usar', 'use', 'perfil'].includes(accion)) {
+      if (!resto) {
+        const lista = await listarCuentas()
+        return sock.sendMessage(jid, {
+          text: `${formatearCuentas(lista)}\n\n` +
+            `*Cuenta actual del bot:* ${cfg.cuenta || 'la predeterminada de gflow'}\n` +
+            `Elige una con *${p}ajustes gflow cuenta <nombre>*.`
+        }, { quoted: msg })
+      }
+
+      if (['auto', 'default', 'predeterminada', 'ninguna'].includes(resto.toLowerCase())) {
+        guardarAjustes(jid, { gflowCuenta: '' }, { global: true })
+        return sock.sendMessage(jid, {
+          text: '✅ El bot usará la cuenta predeterminada de gflow.'
+        }, { quoted: msg })
+      }
+
+      const lista = await listarCuentas()
+      if (!lista.ok) {
+        return sock.sendMessage(jid, { text: formatearCuentas(lista) }, { quoted: msg })
+      }
+      const cuenta = lista.cuentas.find((c) => c.nombre.toLowerCase() === resto.toLowerCase())
+      if (!cuenta) {
+        return sock.sendMessage(jid, {
+          text: `❌ No existe la cuenta *${resto}*.\n\n${formatearCuentas(lista)}`
+        }, { quoted: msg })
+      }
+      const cambio = await usarCuenta(cuenta.nombre)
+      if (!cambio.ok) {
+        return sock.sendMessage(jid, {
+          text: `❌ No pude activar la cuenta *${cuenta.nombre}*.\n${cambio.error || ''}`.trim()
+        }, { quoted: msg })
+      }
+      guardarAjustes(jid, { gflowCuenta: cuenta.nombre }, { global: true })
+      return sock.sendMessage(jid, {
+        text: `✅ Cuenta de Flow para el bot: *${cuenta.nombre}*` +
+          (cuenta.email ? ` (${cuenta.email})` : '')
+      }, { quoted: msg })
+    }
+
+    if (['creditos', 'credits', 'saldo', 'balance'].includes(accion)) {
+      const refrescar = ['refresh', 'refrescar'].includes(resto.toLowerCase())
+      const resultado = await consultarCreditos({
+        cuenta: refrescar ? cfg.cuenta : (resto || cfg.cuenta),
+        refrescar
+      })
+      return sock.sendMessage(jid, { text: formatearCreditos(resultado) }, { quoted: msg })
+    }
+
+    if (['modelo', 'model'].includes(accion)) {
+      if (!GFLOW_MODELOS.includes(resto)) {
+        return sock.sendMessage(jid, {
+          text: `❌ Modelo no válido.\nOpciones: ${GFLOW_MODELOS.join(', ')}`
+        }, { quoted: msg })
+      }
+      guardarAjustes(jid, { gflowModelo: resto }, { global: true })
+      return sock.sendMessage(jid, { text: `✅ Modelo de Flow: *${resto}*` }, { quoted: msg })
+    }
+
+    if (['aspecto', 'aspect', 'ratio'].includes(accion)) {
+      if (!GFLOW_ASPECTOS.includes(resto)) {
+        return sock.sendMessage(jid, {
+          text: `❌ Aspecto no válido.\nOpciones: ${GFLOW_ASPECTOS.join(', ')}`
+        }, { quoted: msg })
+      }
+      guardarAjustes(jid, { gflowAspecto: resto }, { global: true })
+      return sock.sendMessage(jid, { text: `✅ Aspecto de Flow: *${resto}*` }, { quoted: msg })
+    }
+
+    if (['cantidad', 'count', 'imagenes', 'imágenes'].includes(accion)) {
+      const numero = Number(resto)
+      if (!Number.isInteger(numero) || numero < 1 || numero > 4) {
+        return sock.sendMessage(jid, {
+          text: `❌ Indica un número entre *1* y *4*.\nEjemplo: *${p}ajustes gflow cantidad 2*`
+        }, { quoted: msg })
+      }
+      guardarAjustes(jid, { gflowCantidad: numero }, { global: true })
+      return sock.sendMessage(jid, { text: `✅ Imágenes por orden: *${numero}*` }, { quoted: msg })
+    }
+
+    if (['espera', 'timeout', 'tiempo'].includes(accion)) {
+      const numero = Number(resto)
+      if (!Number.isInteger(numero) || numero < 60 || numero > 900) {
+        return sock.sendMessage(jid, {
+          text: `❌ Indica segundos entre *60* y *900*.\nEjemplo: *${p}ajustes gflow espera 300*`
+        }, { quoted: msg })
+      }
+      guardarAjustes(jid, { gflowEspera: numero }, { global: true })
+      return sock.sendMessage(jid, { text: `✅ Espera máxima: *${numero} s*` }, { quoted: msg })
+    }
+
+    if (['instalar', 'install', 'setup'].includes(accion)) {
+      const resultado = await instalarGflow()
+      const lineas = resultado.pasos.map((paso) =>
+        `${paso.ok ? '✅' : '❌'} ${paso.nombre}${paso.detalle ? `\n${paso.detalle}` : ''}`
+      )
+      return sock.sendMessage(jid, {
+        text: `${resultado.ok ? '✅ Instalación completada' : '⚠️ Instalación con errores'}\n\n` +
+          `${lineas.join('\n')}\n\n` +
+          (resultado.estado.instalado
+            ? `gflow: ${resultado.estado.version || 'instalado'}`
+            : 'Revisa Termux y vuelve a intentar.')
+      }, { quoted: msg })
+    }
+
+    if (['renovar', 'renew', 'refrescar'].includes(accion)) {
+      const todas = ['todas', 'all', '--all'].includes(resto.toLowerCase())
+      const resultado = await renovarSesion({
+        cuenta: todas ? '' : (resto || cfg.cuenta),
+        todas
+      })
+      return sock.sendMessage(jid, {
+        text: `${resultado.ok ? '✅ Sesiones renovadas' : '⚠️ No se pudieron renovar todas'}\n\n` +
+          `${resultado.salida || resultado.error || ''}`.trim()
+      }, { quoted: msg })
+    }
+
+    return sock.sendMessage(jid, {
+      text: `❌ Opción de Flow desconocida: *${accion}*\n\n` +
+        `Escribe *${p}ajustes gflow* para ver las opciones.`
     }, { quoted: msg })
   }
 

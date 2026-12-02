@@ -150,6 +150,21 @@ export async function ejecutar(sock, msg) {
 ┃   Recupera una imagen, video o audio de una sola visualización.
 ┃   _Uso: Responde al contenido con ${p}showme_
 ┃
+┣━━〔 🎨 *Imágenes con Google Flow* 〕━━
+┃
+┃ • *${p}img* ó *${p}imagen*
+┃   Genera imágenes desde un texto con Google Flow (gflow-cli).
+┃   _Uso: ${p}img un gato astronauta kawaii, --aspecto 16:9, -n 2_
+┃
+┃ • *${p}editar* ó *${p}i2i*
+┃   Edita o transforma una imagen citada con una instrucción.
+┃   _Uso: Responde a una imagen con ${p}editar cambia solo el fondo por una playa_
+┃
+┃ • *${p}gflow credits*
+┃   Muestra los créditos de Google Flow de tus cuentas.
+┃   _También: ${p}gflow cuentas, ${p}gflow cuenta <nombre>, ${p}gflow estado._
+┃   _Configuración: ${p}ajustes gflow (cuenta, modelo, aspecto, cantidad)._
+┃
 ┣━━〔 🧠 *IA / Voz* 〕━━
 ┃
 ┃ • *${p}chat* ó *${p}asistente*
@@ -264,6 +279,7 @@ export async function ejecutar(sock, msg) {
 ┃   • ${p}ajustes ia_contexto <256-8192>
 ┃   • ${p}ajustes ia_hilos <1-16>
 ┃   • ${p}ajustes ia_keep_alive <0-60>
+┃   • ${p}ajustes gflow  (cuentas, créditos, modelo, aspecto)
 ┃   • ${p}ajustes reset
 ┃
 ┣━━〔 ℹ️ *Información* 〕━━

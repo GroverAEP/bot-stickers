@@ -31,7 +31,13 @@ export const AJUSTES_POR_DEFECTO = Object.freeze({
   iaMaxPalabras: 25,  // Límite de palabras por respuesta (5-200)
   iaNumCtx: 1024,     // Contexto de Ollama en tokens (256-8192)
   iaNumThread: 2,     // Hilos de CPU que puede usar Ollama (1-16)
-  iaKeepAlive: '2m'   // Tiempo que el modelo permanece cargado (0 = descargar)
+  iaKeepAlive: '2m',   // Tiempo que el modelo permanece cargado (0 = descargar)
+  // Google Flow (gflow-cli): cuenta, valores de generación de imágenes.
+  gflowCuenta: '',     // Perfil de gflow ('' = cuenta predeterminada de gflow)
+  gflowAspecto: '1:1',
+  gflowModelo: 'nano2',
+  gflowCantidad: 1,    // Imágenes por orden (1-4)
+  gflowEspera: 300     // Segundos máximos de espera por generación (60-900)
 })
 
 let cache = null
