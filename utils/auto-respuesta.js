@@ -24,12 +24,6 @@ const MODOS = new Set(['texto', 'voz'])
 const MAX_RESPUESTA = 900
 const enCurso = new Set()
 
-const SISTEMA = 'Eres Citeva, un asistente directo, útil y honesto. ' +
-  'Respondes en español salvo que el usuario pida otro idioma. ' +
-  'Si no sabes algo, dilo; no inventes datos. ' +
-  'Tus respuestas se leen en voz alta: no uses markdown, listas, enlaces ni emojis. ' +
-  'Sé breve: entre una y cuatro frases, máximo 700 caracteres.'
-
 let cache = null
 
 function cargar() {
@@ -247,9 +241,8 @@ export async function procesarAutoRespuesta(sock, msg, opciones = {}) {
     }
 
     const salida = await generarTexto([
-      { role: 'system', content: SISTEMA },
       { role: 'user', content: construirPregunta(texto, citado) }
-    ], { numPredict: 380, temperatura: 0.5 })
+    ])
 
     const respuesta = recortar(salida.texto)
     if (!respuesta) throw new Error('El modelo devolvió una respuesta vacía.')

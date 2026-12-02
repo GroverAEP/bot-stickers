@@ -76,6 +76,8 @@ export default {
     ollamaModelo: 'gemma3:1b',
     // Tiempo máximo de espera de Ollama (ms).
     ollamaTimeoutMs: 90000,
+    // El prompt, el límite de palabras, el contexto, los hilos y el
+    // keep_alive se configuran con `.ajustes ia_*` (global, sin reiniciar).
     // Generación de voz (.decir). Modelos MMS-TTS cuantizados de Hugging Face.
     // Español: 'Xenova/mms-tts-spa'. Inglés: 'Xenova/mms-tts-eng'.
     // Otros idiomas: 'Xenova/mms-tts-por', '-fra', '-deu', '-ita', etc.

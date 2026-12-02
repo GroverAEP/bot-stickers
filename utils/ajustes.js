@@ -1,16 +1,23 @@
-// Ajustes persistentes de las encuestas de expulsión (.kick).
+// Ajustes persistentes del bot (encuestas .kick, IA global y Fish).
 //
 // Se guardan en `data/ajustes.json` con dos niveles:
-//   - `global`: valores por defecto para todos los grupos.
+//   - `global`: valores por defecto para todos los grupos y para la IA.
 //   - `grupos`: overrides por grupo (solo los valores modificados).
 //
 // Configurar desde un chat privado modifica los valores globales; hacerlo en
-// un grupo crea/actualiza el override de ese grupo.
+// un grupo crea/actualiza el override de ese grupo. Los ajustes de IA son
+// siempre globales y solo los cambia el propietario.
 import fs from 'node:fs'
 import path from 'node:path'
 import { normalizarJid } from './acceso.js'
 
 const RUTA = path.resolve('data', 'ajustes.json')
+
+// Personaje por defecto de las respuestas de IA. Se puede cambiar con
+// `.ajustes ia_prompt <texto>` sin editar código ni reiniciar el bot.
+export const PROMPT_IA_POR_DEFECTO =
+  'Eres Cite, un personaje neutral, alegre y carismático, siempre entusiasmado. ' +
+  'Responde de forma natural y limita cada respuesta a un máximo de 25 palabras.'
 
 export const AJUSTES_POR_DEFECTO = Object.freeze({
   votos: 15,          // Votos "Sí" necesarios (1-100)
@@ -18,7 +25,13 @@ export const AJUSTES_POR_DEFECTO = Object.freeze({
   accesoMinutos: 60,  // Cierre automático de .autorizar en minutos (0 = sin límite)
   revisionMinutos: 5, // Cierre automático de .revision en minutos (1-15)
   atajo: '.',         // Símbolo/atajo para ejecutar comandos (solo global)
-  avisos: false       // Anunciar progreso de la votación
+  avisos: false,      // Anunciar progreso de la votación
+  // Modelo de IA: valores globales para no saturar el equipo.
+  iaPrompt: PROMPT_IA_POR_DEFECTO,
+  iaMaxPalabras: 25,  // Límite de palabras por respuesta (5-200)
+  iaNumCtx: 1024,     // Contexto de Ollama en tokens (256-8192)
+  iaNumThread: 2,     // Hilos de CPU que puede usar Ollama (1-16)
+  iaKeepAlive: '2m'   // Tiempo que el modelo permanece cargado (0 = descargar)
 })
 
 let cache = null

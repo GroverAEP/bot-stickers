@@ -13,10 +13,6 @@ import {
 
 export const nombre = ['chat', 'asistente', 'charla']
 
-const SYSTEM = 'Eres Citeva, un asistente útil, directo y honesto. ' +
-  'Responde en español salvo que el usuario pida otro idioma. ' +
-  'Si no sabes algo, dilo; no inventes datos. Sé breve cuando la pregunta sea simple.'
-
 const MAX_HISTORIAL = 12
 const MAX_TEXTO = 3200
 const historiales = new Map()
@@ -56,6 +52,7 @@ function ayuda(p) {
     `• *${p}chat estado* — Muestra servidor y modelo activo.\n` +
     `• *${p}chat modelo* — Indica qué modelo estás usando.\n\n` +
     `_También puedes citar un texto con *${p}chat* para usarlo como pregunta._\n` +
+    `_Personalidad y límite de palabras: *${p}ajustes ia*._\n` +
     `_Administra el modelo con *${p}ollama* (iniciar, instalar, usar)._`
 }
 
@@ -172,10 +169,9 @@ export async function ejecutar(sock, msg) {
 
     const historial = historialDe(jid)
     const salida = await generarTexto([
-      { role: 'system', content: SYSTEM },
       ...historial,
       { role: 'user', content: mensaje }
-    ], { numPredict: 512 })
+    ])
 
     const respuesta = salida.texto || '(sin respuesta)'
     recordar(jid, mensaje, respuesta)

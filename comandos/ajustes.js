@@ -1,6 +1,7 @@
 import config from '../config.js'
 import { normalizarJid } from '../utils/acceso.js'
 import {
+  AJUSTES_POR_DEFECTO,
   guardarAjustes,
   obtenerAjustes,
   restablecerAjustes
@@ -62,13 +63,14 @@ function buscarParticipante(meta, jids) {
 
 function ayuda(ajustes, alcance, prefijo) {
   const minutos = ajustes.minutos === 0 ? 'sin límite' : `${ajustes.minutos} min`
-  return `⚙️ *Ajustes de .kick* — ${alcance}\n\n` +
+  return `⚙️ *Ajustes* — ${alcance}\n\n` +
     `• Votos "Sí" necesarios: *${ajustes.votos}*\n` +
     `• Cierre automático (.kick): *${minutos}*\n` +
     `• Cierre de .autorizar: *${ajustes.accesoMinutos === 0 ? 'sin límite' : ajustes.accesoMinutos + ' min'}*\n` +
     `• Cierre de .revision: *${ajustes.revisionMinutos} min*\n` +
     `• Atajo de comandos: *${ajustes.atajo || '.'}*\n` +
-    `• Avisos de progreso: *${ajustes.avisos ? 'Sí' : 'No'}*\n\n` +
+    `• Avisos de progreso: *${ajustes.avisos ? 'Sí' : 'No'}*\n` +
+    `• IA: *${ajustes.iaMaxPalabras} palabras* · contexto *${ajustes.iaNumCtx}* · hilos *${ajustes.iaNumThread}*\n\n` +
     `*Comandos:*\n` +
     `• ${prefijo}ajustes votos <1-100>\n` +
     `• ${prefijo}ajustes minutos <0-1440>\n` +
@@ -76,8 +78,28 @@ function ayuda(ajustes, alcance, prefijo) {
     `• ${prefijo}ajustes revision_minutos <1-15>\n` +
     `• ${prefijo}ajustes atajo <símbolo>\n` +
     `• ${prefijo}ajustes avisos <si|no>\n` +
+    `• ${prefijo}ajustes ia — ver y configurar la IA\n` +
     `• ${prefijo}ajustes reset\n\n` +
     `_0 minutos = la encuesta no se cierra automáticamente._`
+}
+
+function estadoIA(prefijo) {
+  const ajustes = obtenerAjustes('')
+  return `🧠 *Ajustes de IA* (global)\n\n` +
+    `• *Prompt:* ${ajustes.iaPrompt}\n` +
+    `• *Máx. palabras:* ${ajustes.iaMaxPalabras}\n` +
+    `• *Contexto (num_ctx):* ${ajustes.iaNumCtx} tokens\n` +
+    `• *Hilos de CPU:* ${ajustes.iaNumThread}\n` +
+    `• *Modelo en memoria:* ${ajustes.iaKeepAlive === 0 ? 'se descarga al terminar' : ajustes.iaKeepAlive}\n\n` +
+    `*Comandos (solo propietario, en privado):*\n` +
+    `• ${prefijo}ajustes ia_prompt <texto>\n` +
+    `• ${prefijo}ajustes ia_palabras <5-200>\n` +
+    `• ${prefijo}ajustes ia_contexto <256-8192>\n` +
+    `• ${prefijo}ajustes ia_hilos <1-16>\n` +
+    `• ${prefijo}ajustes ia_keep_alive <0-60>\n` +
+    `• ${prefijo}ajustes ia_reset\n\n` +
+    `_Menos contexto, menos hilos y un keep_alive corto reducen el consumo._\n` +
+    `_El límite se aplica a .chat, .preguntar, .auto y .ollama probar._`
 }
 
 export async function ejecutar(sock, msg) {
@@ -135,6 +157,146 @@ export async function ejecutar(sock, msg) {
         ? 'Ajustes propios de este grupo eliminados; se usarán los globales.'
         : 'Ajustes globales restablecidos a los valores por defecto.'}\n\n` +
         ayuda(ajustes, alcance, config.prefijo)
+    }, { quoted: msg })
+  }
+
+  if (['ia', 'ia_estado', 'ia_config', 'ia_ver'].includes(sub)) {
+    if (enGrupo) {
+      return sock.sendMessage(jid, {
+        text: '❌ Los ajustes de IA son globales; cámbialos en un chat privado.'
+      }, { quoted: msg })
+    }
+    if (!esPropietario(msg)) {
+      return sock.sendMessage(jid, {
+        text: '❌ Solo el propietario del bot puede ver o cambiar los ajustes de IA.'
+      }, { quoted: msg })
+    }
+    return sock.sendMessage(jid, { text: estadoIA(p) }, { quoted: msg })
+  }
+
+  if (sub.startsWith('ia_')) {
+    if (enGrupo) {
+      return sock.sendMessage(jid, {
+        text: '❌ Los ajustes de IA son globales; cámbialos en un chat privado.'
+      }, { quoted: msg })
+    }
+    if (!esPropietario(msg)) {
+      return sock.sendMessage(jid, {
+        text: '❌ Solo el propietario del bot puede cambiar los ajustes de IA.'
+      }, { quoted: msg })
+    }
+
+    if (['ia_reset', 'ia_default', 'ia_defecto'].includes(sub)) {
+      guardarAjustes(jid, {
+        iaPrompt: AJUSTES_POR_DEFECTO.iaPrompt,
+        iaMaxPalabras: AJUSTES_POR_DEFECTO.iaMaxPalabras,
+        iaNumCtx: AJUSTES_POR_DEFECTO.iaNumCtx,
+        iaNumThread: AJUSTES_POR_DEFECTO.iaNumThread,
+        iaKeepAlive: AJUSTES_POR_DEFECTO.iaKeepAlive
+      }, { global: true })
+      return sock.sendMessage(jid, {
+        text: `✅ Ajustes de IA restablecidos.\n\n${estadoIA(p)}`
+      }, { quoted: msg })
+    }
+
+    if (['ia_prompt', 'ia_persona', 'ia_personalidad'].includes(sub)) {
+      if (!valor) {
+        return sock.sendMessage(jid, {
+          text: `🧠 Prompt actual:\n\n${obtenerAjustes('').iaPrompt}\n\n` +
+            `Cámbialo con *${p}ajustes ia_prompt <texto>*.`
+        }, { quoted: msg })
+      }
+      if (valor.length < 5 || valor.length > 1200) {
+        return sock.sendMessage(jid, {
+          text: '❌ El prompt debe tener entre 5 y 1200 caracteres.'
+        }, { quoted: msg })
+      }
+      const ajustes = guardarAjustes(jid, { iaPrompt: valor }, { global: true })
+      return sock.sendMessage(jid, {
+        text: `✅ Prompt de IA actualizado.\n\n*Prompt:* ${ajustes.iaPrompt}`
+      }, { quoted: msg })
+    }
+
+    if (['ia_palabras', 'ia_words', 'ia_max_palabras'].includes(sub)) {
+      if (!/^\d+$/.test(valor)) {
+        return sock.sendMessage(jid, {
+          text: `❌ Indica un número entero entre *5* y *200*.\nEjemplo: *${p}ajustes ia_palabras 25*`
+        }, { quoted: msg })
+      }
+      const numero = Number(valor)
+      if (numero < 5 || numero > 200) {
+        return sock.sendMessage(jid, {
+          text: '❌ El límite debe estar entre *5* y *200* palabras.'
+        }, { quoted: msg })
+      }
+      const ajustes = guardarAjustes(jid, { iaMaxPalabras: numero }, { global: true })
+      return sock.sendMessage(jid, {
+        text: `✅ Límite de respuesta: *${ajustes.iaMaxPalabras} palabras*.`
+      }, { quoted: msg })
+    }
+
+    if (['ia_contexto', 'ia_ctx', 'ia_context'].includes(sub)) {
+      if (!/^\d+$/.test(valor)) {
+        return sock.sendMessage(jid, {
+          text: `❌ Indica un número entero entre *256* y *8192*.\n` +
+            `Ejemplo: *${p}ajustes ia_contexto 1024*`
+        }, { quoted: msg })
+      }
+      const numero = Number(valor)
+      if (numero < 256 || numero > 8192) {
+        return sock.sendMessage(jid, {
+          text: '❌ El contexto debe estar entre *256* y *8192* tokens.'
+        }, { quoted: msg })
+      }
+      const ajustes = guardarAjustes(jid, { iaNumCtx: numero }, { global: true })
+      return sock.sendMessage(jid, {
+        text: `✅ Contexto de IA: *${ajustes.iaNumCtx} tokens*.\n` +
+          `_Valores bajos (512-1024) usan menos memoria._`
+      }, { quoted: msg })
+    }
+
+    if (['ia_hilos', 'ia_threads', 'ia_cpu'].includes(sub)) {
+      if (!/^\d+$/.test(valor)) {
+        return sock.sendMessage(jid, {
+          text: `❌ Indica un número entero entre *1* y *16*.\nEjemplo: *${p}ajustes ia_hilos 2*`
+        }, { quoted: msg })
+      }
+      const numero = Number(valor)
+      if (numero < 1 || numero > 16) {
+        return sock.sendMessage(jid, {
+          text: '❌ Los hilos deben estar entre *1* y *16*.'
+        }, { quoted: msg })
+      }
+      const ajustes = guardarAjustes(jid, { iaNumThread: numero }, { global: true })
+      return sock.sendMessage(jid, {
+        text: `✅ Hilos de IA: *${ajustes.iaNumThread}*.\n` +
+          `_En Termux conviene usar 1 o 2 para no saturar el teléfono._`
+      }, { quoted: msg })
+    }
+
+    if (['ia_keep_alive', 'ia_keepalive', 'ia_memoria'].includes(sub)) {
+      if (!/^\d+$/.test(valor)) {
+        return sock.sendMessage(jid, {
+          text: `❌ Indica minutos entre *0* y *60*.\n` +
+            `Ejemplo: *${p}ajustes ia_keep_alive 2* (0 = descargar al terminar)`
+        }, { quoted: msg })
+      }
+      const numero = Number(valor)
+      if (numero < 0 || numero > 60) {
+        return sock.sendMessage(jid, {
+          text: '❌ El tiempo debe estar entre *0* y *60* minutos.'
+        }, { quoted: msg })
+      }
+      const keepAlive = numero === 0 ? 0 : `${numero}m`
+      const ajustes = guardarAjustes(jid, { iaKeepAlive: keepAlive }, { global: true })
+      return sock.sendMessage(jid, {
+        text: `✅ Modelo en memoria: *${ajustes.iaKeepAlive === 0 ? 'se descarga al terminar' : ajustes.iaKeepAlive}*.\n` +
+          `_0 libera la RAM inmediatamente, pero la próxima respuesta tarda más._`
+      }, { quoted: msg })
+    }
+
+    return sock.sendMessage(jid, {
+      text: `❌ Opción de IA desconocida: *${sub}*\n\n${estadoIA(p)}`
     }, { quoted: msg })
   }
 

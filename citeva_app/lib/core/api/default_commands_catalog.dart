@@ -435,9 +435,9 @@ const List<CommandDef> kDefaultCitevaCommands = [
     name: 'ajustes',
     aliases: [],
     area: CommandArea.access,
-    description: 'Muestra o edita los ajustes de encuestas y atajo.',
-    parameters: '[votos|minutos|avisos|atajo|reset]',
-    example: '.ajustes votos 20',
+    description: 'Muestra o edita ajustes de encuestas, atajo, IA y Fish.',
+    parameters: '[votos|minutos|avisos|atajo|ia|ia_prompt|ia_palabras|ia_contexto|ia_hilos|ia_keep_alive|reset]',
+    example: '.ajustes ia',
   ),
 
   // Información

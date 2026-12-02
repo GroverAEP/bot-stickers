@@ -72,6 +72,7 @@ function ayuda(p) {
     `• *${p}ollama probar <texto>* — Prueba el modelo activo.\n` +
     `• *${p}ollama logs* — Últimas líneas del servidor.\n\n` +
     `_Para conversar usa *${p}chat <texto>*._\n` +
+    `_Consumo y prompt: *${p}ajustes ia*._\n` +
     `_En Termux: pkg install ollama && ${p}ollama iniciar_`
 }
 
@@ -92,7 +93,9 @@ function estadoTexto(estado) {
     '',
     `• *Servidor:* ${servidor}`,
     `• *Modelo activo:* ${activo}`,
-    `• *Modelos instalados:* ${modelos}`
+    `• *Modelos instalados:* ${modelos}`,
+    `• *Recursos:* contexto ${cfg.numCtx} · hilos ${cfg.numThread} · keep_alive ${cfg.keepAlive}`,
+    `• *Respuestas:* máximo ${cfg.maxPalabras} palabras`
   ]
 
   if (estado.disponible && estado.modelos.length) {
@@ -367,9 +370,8 @@ export async function ejecutar(sock, msg) {
 
       await progreso(`⏳ Probando *${estado.modelo}*...`)
       const salida = await generarTexto([
-        { role: 'system', content: 'Eres un asistente breve. Responde en español en una sola oración.' },
         { role: 'user', content: resto }
-      ], { numPredict: 160 })
+      ])
 
       return progreso(`🧪 *${salida.modelo}*\n\n${salida.texto || '(sin respuesta)'}`)
     }

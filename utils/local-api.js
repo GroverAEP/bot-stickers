@@ -245,7 +245,7 @@ const METADATA_COMANDOS = {
   grant_top: { area: 'Acceso', description: 'Autoriza al azar del top 5 likes.', parameters: '', example: '.grant_top' },
   cerrar: { area: 'Acceso', description: 'Cierra encuesta abierta.', parameters: '', example: '.cerrar' },
   top: { area: 'Acceso', description: 'Top 5 miembros con más likes.', parameters: '', example: '.top' },
-  ajustes: { area: 'Acceso', description: 'Configura parámetros de encuestas y atajo.', parameters: '[votos|minutos|atajo|reset]', example: '.ajustes votos 20' },
+  ajustes: { area: 'Acceso', description: 'Configura encuestas, atajo, IA y Fish.', parameters: '[votos|minutos|atajo|ia|ia_prompt|ia_palabras|ia_contexto|ia_hilos|ia_keep_alive|reset]', example: '.ajustes ia' },
   help: { area: 'Información', description: 'Lista todos los comandos.', parameters: '', example: '.help' }
 }
 

@@ -48,11 +48,17 @@ export function obtenerConfigIA() {
     ...cfg,
     cacheDir,
     maxSegundos: Math.max(1, Math.min(600, Number(cfg.maxSegundos) || DEFAULTS.maxSegundos)),
-    // El modelo y la URL de Ollama pueden cambiarse en caliente con .ollama
-    // sin editar config.js ni reiniciar el bot.
+    // El modelo, la URL y los límites de recursos pueden cambiarse en
+    // caliente con `.ollama` y `.ajustes ia_*` sin editar config.js.
     ollamaUrl: ollama.url,
     ollamaModelo: ollama.modelo,
-    ollamaTimeoutMs: ollama.timeoutMs
+    ollamaTimeoutMs: ollama.timeoutMs,
+    ollamaPrompt: ollama.prompt,
+    ollamaMaxPalabras: ollama.maxPalabras,
+    ollamaNumCtx: ollama.numCtx,
+    ollamaNumThread: ollama.numThread,
+    ollamaKeepAlive: ollama.keepAlive,
+    ollamaNumPredict: ollama.numPredict
   }
 }
 
@@ -408,10 +414,13 @@ export async function consultarOllama(texto, opciones = {}) {
     model: modelo,
     prompt: construirPrompt(texto, opciones),
     stream: false,
-    keep_alive: '10m',
+    keep_alive: cfg.ollamaKeepAlive,
     options: {
       temperature: 0.2,
-      num_predict: modo === 'limpio' ? 400 : modo === 'resumen' ? 300 : 160
+      num_predict: modo === 'limpio' ? 400 : modo === 'resumen' ? 300 : 160,
+      num_ctx: cfg.ollamaNumCtx,
+      num_thread: cfg.ollamaNumThread,
+      num_batch: 32
     }
   }
 

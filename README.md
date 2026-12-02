@@ -26,6 +26,7 @@ Bot personal multifuncional para WhatsApp basado en [@whiskeysockets/baileys](ht
 - 🧠 **Ollama local en Termux** — Inicia/detiene el servidor, descarga modelos ligeros y conversa con ellos sin depender de la nube (`.ollama`, `.chat`).
 - 🔊 **IA que responde con voz** — Pregunta a Ollama y recibe la respuesta como nota de voz generada con Fish Audio (`.preguntar`).
 - 🤖 **Respuestas automáticas** — El propietario puede activar por chat respuestas a menciones y citas del bot, en texto o en audio (`.auto`).
+- 🪶 **IA ligera y configurable** — Prompt, límite de palabras, contexto, hilos de CPU y tiempo en memoria se ajustan con `.ajustes ia_*` para no saturar Termux.
 - 🗣️ **Generación de voz (TTS)** — Convierte texto en notas de voz con un modelo MMS/VITS cuantizado de Hugging Face (`.decir`).
 - 👁️ **Ver una vez** — Recupera imágenes, videos y audios de una sola visualización que estén disponibles en el chat (`.showme`).
 - 🎵 **Sound Sticker desde enlace** — Descarga un video de YouTube/TikTok/Instagram y lo convierte en sticker con audio (`.mixlink`).
@@ -237,6 +238,7 @@ Luego, desde WhatsApp:
 - Los modelos recomendados para empezar son `qwen2.5:0.5b` (~400 MB) o `gemma3:270m` (~300 MB). En teléfonos con 4 GB o más de RAM libre puedes probar `gemma3:1b`.
 - El historial de `.chat` es por chat y vive en memoria; `.chat nuevo` lo reinicia.
 - Los comandos de administración (`iniciar`, `detener`, `instalar`, `usar`, `borrar`) solo los puede ejecutar el propietario.
+- Al iniciar Ollama desde el bot se fuerza `OLLAMA_NUM_PARALLEL=1` y `OLLAMA_MAX_LOADED_MODELS=1` para reducir el consumo de RAM/CPU. Si quieres otros valores, expórtalos en el entorno antes de arrancar.
 
 #### Respuestas con voz y automáticas
 
@@ -345,6 +347,30 @@ Los valores se guardan por grupo en `data/ajustes.json` (en un chat privado conf
 - `atajo` cambia el símbolo para ejecutar comandos en todos los chats (solo desde un chat privado).
 - `avisos` anuncia el progreso cada 5 votos y cuando falta 1 voto.
 - Solo el propietario o un administrador del grupo puede cambiar los ajustes.
+
+### 🧠 Ajustes de IA (`.ajustes ia`)
+
+El prompt, el límite de palabras y el consumo de Ollama se configuran **globalmente** desde un chat privado con el propietario:
+
+```text
+.ajustes ia                 # Ver prompt, palabras, contexto, hilos y keep_alive
+.ajustes ia_prompt <texto>  # Cambiar la personalidad de Cite
+.ajustes ia_palabras 25     # Máximo de palabras por respuesta (5-200)
+.ajustes ia_contexto 1024   # Contexto de Ollama en tokens (256-8192)
+.ajustes ia_hilos 2         # Hilos de CPU para Ollama (1-16)
+.ajustes ia_keep_alive 2    # Minutos que el modelo sigue en RAM (0 = descargar)
+.ajustes ia_reset           # Restablecer los valores de IA
+```
+
+Prompt por defecto:
+
+> Eres Cite, un personaje neutral, alegre y carismático, siempre entusiasmado. Responde de forma natural y limita cada respuesta a un máximo de 25 palabras.
+
+- `ia_contexto` bajo (512–1024) reduce mucho la memoria usada por el modelo.
+- `ia_hilos` en 1 o 2 evita saturar la CPU en Termux y equipos modestos.
+- `ia_keep_alive` controla cuánto tiempo el modelo permanece cargado; `0` libera la RAM al terminar, pero la siguiente respuesta tarda más.
+- El límite de palabras se aplica a `.chat`, `.preguntar`, `.auto` y `.ollama probar`; las tareas de transcripción (`.voz limpio/resumen`) mantienen su propio formato.
+- Estos ajustes son globales y solo puede cambiarlos el propietario desde un chat privado.
 
 ### 📝 Revisión de solicitudes (`.revision`)
 
@@ -514,6 +540,8 @@ export default {
     ollamaUrl: 'http://127.0.0.1:11434',
     ollamaModelo: 'gemma3:1b',       // Modelo GGUF pequeño de Ollama (Q4_K_M)
     ollamaTimeoutMs: 90000,           // Modelo/URL se pueden cambiar con .ollama
+    // Prompt, palabras por respuesta, contexto, hilos y keep_alive se
+    // configuran en caliente con .ajustes ia_* (data/ajustes.json).
     ttsModelo: 'Xenova/mms-tts-spa', // Voz (TTS) cuantizada de Hugging Face
     ttsCuantizacion: 'q8',
     ttsMaxCaracteres: 600,
@@ -655,7 +683,7 @@ bot-stickers/
 │   ├── kick.js           # .kick — encuesta para expulsar del grupo
 │   ├── revision.js       # .revision — encuesta para aceptar solicitudes pendientes
 │   ├── top.js            # .top — top 5 de likes por reacciones
-│   ├── ajustes.js        # .ajustes — configuración de .kick
+│   ├── ajustes.js        # .ajustes — configuración de .kick, IA y Fish
 │   ├── quitar-todos.js   # .quitar_todos — quita todos los accesos
 │   ├── voz.js            # .voz — transcripción y procesamiento con IA
 │   ├── ollama.js         # .ollama — servidor y modelos locales de Ollama
@@ -681,7 +709,7 @@ bot-stickers/
     ├── ultimo-media.js   # Caché del último video/imagen por chat
     ├── edicion-video.js  # Video objetivo, duración y FFmpeg para .cortar/.dividir/.girar
     ├── encuestas.js      # Encuestas de expulsión (.kick) y conteo de votos
-    ├── ajustes.js        # Ajustes persistentes de .kick
+    ├── ajustes.js        # Ajustes persistentes de .kick, IA y Fish
     └── acceso.js         # Reglas de acceso por propietario/chat/grupo
 └── supabase/
     ├── schema.sql        # Esquema de grafo (usuarios, roles, áreas, comandos, planes)
@@ -695,7 +723,7 @@ bot-stickers/
 - **Sin dependencias nativas (núcleo):** Se eliminaron `sharp` y `wa-sticker-formatter` para garantizar compatibilidad con Termux ARM64. Los stickers se crean con FFmpeg + `node-webpmux` (100% JavaScript puro). El módulo opcional `.voz` sí usa ONNX Runtime a través de `@huggingface/transformers`.
 - **Sound Stickers:** Baileys no decodifica el campo 26 (`AudioMessage`) de `StickerMessage` ni el campo 134 de `Message`. El módulo `utils/sound-sticker.js` parchea `StickerMessage.decode` para extraer y cachear el audio automáticamente.
 - **IA de audio/voz:** `utils/ia-audio.js` convierte el audio a PCM 16 kHz con FFmpeg, transcribe localmente con Whisper cuantizado (ONNX q8) de Hugging Face y envía el texto a Ollama (`/api/chat`) para limpiarlo, resumirlo o responder preguntas. Los modelos se descargan una sola vez y quedan cacheados.
-- **Ollama independiente:** `utils/ollama.js` administra `ollama serve` como proceso aparte (inicio, parada, logs y PID), descarga/elimina modelos vía `/api/pull` y `/api/delete`, y guarda el modelo/URL elegidos en `data/ollama-modelo.txt` y `data/ollama-url.txt`. Los comandos `.ollama` y `.chat` usan ese módulo; los cambios de modelo o servidor se aplican sin reiniciar el bot.
+- **Ollama independiente:** `utils/ollama.js` administra `ollama serve` como proceso aparte (inicio, parada, logs y PID), descarga/elimina modelos vía `/api/pull` y `/api/delete`, y guarda el modelo/URL elegidos en `data/ollama-modelo.txt` y `data/ollama-url.txt`. Los comandos `.ollama` y `.chat` usan ese módulo; los cambios de modelo o servidor se aplican sin reiniciar el bot. Las llamadas limitan `num_ctx`, `num_thread`, `num_batch`, `num_predict` y `keep_alive` con los valores de `.ajustes ia_*` para reducir el consumo.
 - **Respuestas automáticas:** `utils/auto-respuesta.js` detecta menciones (`mentionedJid`) y citas cuyo autor es el bot, consulta a Ollama y responde en texto o con Fish Audio según `.auto`. El estado por chat vive en `data/auto-respuesta.json` y solo lo modifica el propietario.
 - **Generación de voz:** `.decir` usa un modelo TTS MMS/VITS cuantizado (`Xenova/mms-tts-spa`, ~37 MB) para crear el audio y FFmpeg lo convierte a OGG/Opus. Whisper solo se usa para transcribir, no para generar voz.
 - **Acceso en otros chats:** si `permitirPropietarioEnOtrosChats` es `true`, la cuenta propietaria puede usar cualquier comando en chats privados (`@s.whatsapp.net` o `@lid`). Si `permitirPropietarioEnGrupos` es `true`, puede usarlos también en grupos (`@g.us`), pero **solo el propietario**: los mensajes de otros miembros se ignoran. Además, un contacto autorizado con `.add_user` puede usar el bot en **su chat privado** aunque `soloMiChat` sea `true`; el permiso se evalúa antes que esa opción. La lógica está centralizada en `utils/acceso.js`.

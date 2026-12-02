@@ -20,12 +20,6 @@ import { textoCitado, textoDe } from '../utils/auto-respuesta.js'
 
 export const nombre = ['preguntar', 'vozia', 'audioia', 'respuestavoz', 'pensar']
 
-const SISTEMA = 'Eres Citeva, un asistente directo, útil y honesto. ' +
-  'Respondes en español salvo que el usuario pida otro idioma. ' +
-  'Si no sabes algo, dilo; no inventes datos. ' +
-  'Tus respuestas se convierten a voz: no uses markdown, listas, enlaces ni emojis. ' +
-  'Sé claro y breve, entre una y cuatro frases, máximo 700 caracteres.'
-
 const MAX_RESPUESTA = 900
 
 function ayuda(p) {
@@ -34,6 +28,7 @@ function ayuda(p) {
     `• *${p}preguntar ¿Por qué el cielo es azul?*\n` +
     `• Responde a un texto con *${p}preguntar* para usar ese texto como pregunta.\n\n` +
     `_Alias: ${p}vozia, ${p}audioia, ${p}respuestavoz, ${p}pensar_\n` +
+    `_Personalidad y límite: *${p}ajustes ia*._\n` +
     `_Si Fish Audio no está disponible, la respuesta llega como texto._\n` +
     `_Configura el modelo con *${p}ollama* y la voz con *${p}fish voz*._`
 }
@@ -89,9 +84,8 @@ export async function ejecutar(sock, msg) {
     }
 
     const salida = await generarTexto([
-      { role: 'system', content: SISTEMA },
       { role: 'user', content: pregunta }
-    ], { numPredict: 420, temperatura: 0.6 })
+    ])
 
     respuesta = recortar(salida.texto)
     if (!respuesta) throw new Error('El modelo devolvió una respuesta vacía.')

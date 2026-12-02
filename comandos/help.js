@@ -235,7 +235,7 @@ export async function ejecutar(sock, msg) {
 ┃   Muestra el top 5 de miembros con más likes (reacciones recibidas).
 ┃
 ┃ • *${p}ajustes*
-┃   Configura las encuestas de expulsión de este grupo.
+┃   Configura encuestas, IA, Fish y el atajo del bot.
 ┃   _En privado configura los valores globales._
 ┃   • ${p}ajustes votos <1-100>
 ┃   • ${p}ajustes minutos <0-1440m|15-86400s>  (0 = sin límite)
@@ -245,6 +245,12 @@ export async function ejecutar(sock, msg) {
 ┃   • ${p}ajustes acceso_minutos <0-1440>  (0 = sin límite)
 ┃   • ${p}ajustes revision_minutos <1-15>
 ┃   • ${p}ajustes atajo <símbolo>  (global)
+┃   • ${p}ajustes ia  (prompt, palabras, contexto, hilos, memoria)
+┃   • ${p}ajustes ia_prompt <texto>  (solo propietario)
+┃   • ${p}ajustes ia_palabras <5-200>
+┃   • ${p}ajustes ia_contexto <256-8192>
+┃   • ${p}ajustes ia_hilos <1-16>
+┃   • ${p}ajustes ia_keep_alive <0-60>
 ┃   • ${p}ajustes reset
 ┃
 ┣━━〔 ℹ️ *Información* 〕━━

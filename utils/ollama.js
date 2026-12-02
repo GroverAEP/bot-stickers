@@ -9,6 +9,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { Readable } from 'node:stream'
 import config from '../config.js'
+import { obtenerAjustes, PROMPT_IA_POR_DEFECTO } from './ajustes.js'
 
 const DIR_DATOS = path.resolve('data')
 const RUTA_MODELO = path.join(DIR_DATOS, 'ollama-modelo.txt')
@@ -126,13 +127,47 @@ export function restablecerUrlOllama() {
   return true
 }
 
-/** URL, modelo y timeout efectivos, combinando config.js y los ajustes del bot. */
+function numeroEnRango(valor, minimo, maximo, porDefecto) {
+  const numero = Number(valor)
+  if (!Number.isFinite(numero)) return porDefecto
+  return Math.min(maximo, Math.max(minimo, numero))
+}
+
+function normalizarKeepAlive(valor) {
+  if (typeof valor === 'number') return valor <= 0 ? 0 : `${Math.round(valor)}m`
+  const texto = String(valor ?? '').trim().toLowerCase()
+  if (!texto) return '2m'
+  if (/^\d+$/.test(texto)) return Number(texto) <= 0 ? 0 : `${Number(texto)}m`
+  if (/^\d+(s|m|h)$/.test(texto)) return texto
+  return '2m'
+}
+
+/** URL, modelo, prompt y límites efectivos, combinando config.js y ajustes. */
 export function obtenerConfigOllama() {
   const cfg = config.ia || {}
+  const ajustes = obtenerAjustes('')
+  const maxPalabras = Math.round(
+    numeroEnRango(ajustes.iaMaxPalabras, 5, 200, 25)
+  )
+  const numCtx = Math.round(
+    numeroEnRango(ajustes.iaNumCtx, 256, 8192, 1024)
+  )
+  const numThread = Math.round(
+    numeroEnRango(ajustes.iaNumThread, 1, 16, 2)
+  )
+  const prompt = String(ajustes.iaPrompt || '').trim() || PROMPT_IA_POR_DEFECTO
+
   return {
     url: limpiarUrl(obtenerUrlOllama() || cfg.ollamaUrl || URL_POR_DEFECTO),
     modelo: obtenerModeloOllama() || cfg.ollamaModelo || MODELO_POR_DEFECTO,
-    timeoutMs: Math.max(1000, Number(cfg.ollamaTimeoutMs) || 90000)
+    timeoutMs: Math.max(1000, Number(cfg.ollamaTimeoutMs) || 90000),
+    prompt,
+    maxPalabras,
+    // Limita el contexto y los hilos para no saturar Termux o equipos modestos.
+    numCtx,
+    numThread,
+    keepAlive: normalizarKeepAlive(ajustes.iaKeepAlive),
+    numPredict: Math.max(32, Math.min(512, Math.ceil(maxPalabras * 4)))
   }
 }
 
@@ -222,7 +257,13 @@ export async function iniciarServidor({ esperarMs = 25000 } = {}) {
 
   const u = new URL(url)
   const hostOllama = `${u.hostname}:${u.port || '11434'}`
-  const env = { ...process.env, OLLAMA_HOST: hostOllama }
+  const env = {
+    ...process.env,
+    OLLAMA_HOST: hostOllama,
+    // Un solo modelo y una sola petición a la vez para no saturar Termux.
+    OLLAMA_NUM_PARALLEL: process.env.OLLAMA_NUM_PARALLEL || '1',
+    OLLAMA_MAX_LOADED_MODELS: process.env.OLLAMA_MAX_LOADED_MODELS || '1'
+  }
   asegurarDirectorio()
 
   let descriptor = null
@@ -429,6 +470,15 @@ export async function eliminarModelo(modelo) {
   return estadoServidor()
 }
 
+function limitarPalabras(texto = '', maximo = 0) {
+  const limpio = String(texto).trim()
+  if (!maximo || maximo < 1) return limpio
+  const palabras = limpio.split(/\s+/).filter(Boolean)
+  if (palabras.length <= maximo) return limpio
+  const recorte = palabras.slice(0, maximo).join(' ').replace(/[.,;:!?…-]+$/u, '')
+  return `${recorte}…`
+}
+
 /**
  * Genera texto con /api/chat.
  * @param {Array<{role: string, content: string}>} mensajes
@@ -439,7 +489,23 @@ export async function generarTexto(mensajes, opciones = {}) {
   const modelo = opciones.modelo || cfg.modelo
   const timeoutMs = Math.max(1000, Number(opciones.timeoutMs) || cfg.timeoutMs)
   const temperatura = Number.isFinite(opciones.temperatura) ? opciones.temperatura : 0.4
-  const numPredict = Math.max(32, Number(opciones.numPredict) || 512)
+  const numPredict = Math.max(
+    16,
+    Math.min(1024, Number(opciones.numPredict) || cfg.numPredict)
+  )
+  const maxPalabras = Math.max(
+    5,
+    Math.min(200, Number(opciones.maxPalabras) || cfg.maxPalabras)
+  )
+  const prompt = String(opciones.prompt || cfg.prompt).trim()
+  const incluirPrompt = opciones.incluirPrompt !== false
+
+  const mensajesFinales = incluirPrompt
+    ? [
+        { role: 'system', content: prompt },
+        ...mensajes.filter((m) => m?.role !== 'system')
+      ]
+    : mensajes
 
   let respuesta
   try {
@@ -448,12 +514,15 @@ export async function generarTexto(mensajes, opciones = {}) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         model: modelo,
-        messages: mensajes,
+        messages: mensajesFinales,
         stream: false,
-        keep_alive: '10m',
+        keep_alive: opciones.keepAlive ?? cfg.keepAlive,
         options: {
           temperature: temperatura,
-          num_predict: numPredict
+          num_predict: numPredict,
+          num_ctx: cfg.numCtx,
+          num_thread: cfg.numThread,
+          num_batch: 32
         }
       }),
       signal: AbortSignal.timeout(timeoutMs)
@@ -475,7 +544,7 @@ export async function generarTexto(mensajes, opciones = {}) {
   }
 
   return {
-    texto: String(datos.message?.content || '').trim(),
+    texto: limitarPalabras(String(datos.message?.content || '').trim(), maxPalabras),
     modelo,
     tokens: Number(datos.eval_count || 0),
     duracionMs: Number(datos.total_duration || 0) / 1e6
