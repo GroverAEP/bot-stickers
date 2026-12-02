@@ -1,4 +1,3 @@
-import { downloadMediaMessage } from '@whiskeysockets/baileys'
 import { FFMPEG_PATH as FFMPEG } from '../setup.js'
 import { spawn } from 'child_process'
 import fs from 'fs'
@@ -6,6 +5,10 @@ import path from 'path'
 import os from 'os'
 import config from '../config.js'
 import { crearEstado } from '../utils/estado.js'
+import {
+  descargarMediaConRespaldo,
+  obtenerUltimoMedia
+} from '../utils/ultimo-media.js'
 
 export const nombre = ['separar', 'split', 'desunir', 'separar-audio']
 
@@ -100,12 +103,21 @@ export async function ejecutar(sock, msg) {
     || msg.message?.imageMessage?.contextInfo
   const quoted = ctx?.quotedMessage
 
-  const target = quoted
+  let target = quoted
     ? { key: { remoteJid: jid, id: ctx.stanzaId, participant: ctx.participant }, message: quoted }
     : msg
 
-  const m = target.message
-  const esVideo = !!m?.videoMessage || !!m?.ptvMessage
+  let esVideo = !!target.message?.videoMessage || !!target.message?.ptvMessage
+
+  // Si no hay video citado ni en el propio mensaje, usa el último video
+  // reciente del chat (igual que .mix).
+  if (!esVideo) {
+    const ultimo = obtenerUltimoMedia(jid)
+    if (ultimo && (ultimo.message?.videoMessage || ultimo.message?.ptvMessage)) {
+      target = { key: ultimo.key, message: ultimo.message }
+      esVideo = true
+    }
+  }
 
   if (!esVideo) {
     return sock.sendMessage(jid, {
@@ -116,7 +128,7 @@ export async function ejecutar(sock, msg) {
 
   try {
     await progreso('⏳ Separando video y audio...')
-    const buffer = await downloadMediaMessage(target, 'buffer', {})
+    const buffer = await descargarMediaConRespaldo(target, jid, sock)
     const { videoMudo, audioMp3 } = await separarVideoYAudio(buffer)
 
     if (!videoMudo && !audioMp3) {

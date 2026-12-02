@@ -1,4 +1,3 @@
-import { downloadMediaMessage } from '@whiskeysockets/baileys'
 import { FFMPEG_PATH as FFMPEG } from '../setup.js'
 import { spawn } from 'child_process'
 import fs from 'fs'
@@ -12,6 +11,10 @@ import {
   resolverSeleccion
 } from '../utils/busquedas.js'
 import { crearEstado } from '../utils/estado.js'
+import {
+  descargarMediaConRespaldo,
+  obtenerUltimoMedia
+} from '../utils/ultimo-media.js'
 
 export const nombre = ['audio', 'mp3', 'tomp3', 'a']
 
@@ -132,12 +135,21 @@ export async function ejecutar(sock, msg) {
   }
 
   // 2) ¿Se está respondiendo o enviando un video en WhatsApp?
-  const target = quoted
+  let target = quoted
     ? { key: { remoteJid: jid, id: ctx.stanzaId, participant: ctx.participant }, message: quoted }
     : msg
 
-  const m = target.message
-  const media = m?.videoMessage || m?.audioMessage
+  let media = target.message?.videoMessage || target.message?.audioMessage
+
+  // Si no hay video/audio citado ni propio, usa el último video del chat.
+  if (!media) {
+    const ultimo = obtenerUltimoMedia(jid)
+    const ultimoMedia = ultimo?.message?.videoMessage || ultimo?.message?.audioMessage
+    if (ultimo && ultimoMedia) {
+      target = { key: ultimo.key, message: ultimo.message }
+      media = ultimoMedia
+    }
+  }
 
   if (!media) {
     return sock.sendMessage(jid, {
@@ -149,7 +161,7 @@ export async function ejecutar(sock, msg) {
 
   try {
     await progreso('⏳ Extrayendo audio del video...')
-    const buffer = await downloadMediaMessage(target, 'buffer', {})
+    const buffer = await descargarMediaConRespaldo(target, jid, sock)
     const audioMp3 = await extraerAudioMp3(buffer)
 
     if (!audioMp3) {

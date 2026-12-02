@@ -1,5 +1,4 @@
 import {
-  downloadMediaMessage,
   downloadContentFromMessage,
   generateWAMessage,
   prepareWAMessageMedia
@@ -12,7 +11,10 @@ import os from 'os'
 import config from '../config.js'
 import { marcarStickerConAudio, guardarAudioEnCache } from '../utils/sound-sticker.js'
 import { agregarExifAWebp } from '../utils/sticker-maker.js'
-import { obtenerUltimoMedia } from '../utils/ultimo-media.js'
+import {
+  descargarMediaConRespaldo,
+  obtenerUltimoMedia
+} from '../utils/ultimo-media.js'
 import { crearEstado } from '../utils/estado.js'
 
 export const nombre = ['mixlr', 'mixh', 'partirlr', 'mitades', 'doslados', 'mixlado', 'partirh']
@@ -31,7 +33,7 @@ function tieneImagen(m = {}) {
 }
 
 /** Descarga el video, soportando notas de video y mensajes estándar. */
-async function descargarVideo(target, video) {
+async function descargarVideo(target, video, sock = null) {
   const esPtv = !!target?.message?.ptvMessage && target.message.ptvMessage === video
   if (esPtv) {
     const stream = await downloadContentFromMessage(video, 'video')
@@ -39,7 +41,7 @@ async function descargarVideo(target, video) {
     for await (const parte of stream) partes.push(parte)
     return Buffer.concat(partes)
   }
-  return downloadMediaMessage(target, 'buffer', {})
+  return descargarMediaConRespaldo(target, target?.key?.remoteJid, sock)
 }
 
 function obtenerFiltroEscala(modo, scale) {
@@ -307,7 +309,7 @@ export async function ejecutar(sock, msg) {
   await progreso('⏳ Cortando video horizontalmente en [Izquierda ◀ | ▶ Derecha] con audio...')
 
   try {
-    const buffer = await descargarVideo(target, video)
+    const buffer = await descargarVideo(target, video, sock)
     const duracionVideo = Math.min(segundosVideo || maxSegundos, maxSegundos)
     const duracionAudio = Math.min(config.audioStickerSegundos || maxSegundos, duracionVideo)
 

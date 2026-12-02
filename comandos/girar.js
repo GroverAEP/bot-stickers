@@ -59,7 +59,7 @@ export async function ejecutar(sock, msg) {
 
   await progreso(`⏳ Aplicando ${modo.etiqueta}...`)
 
-  const buffer = await descargarVideo(objetivo)
+  const buffer = await descargarVideo(objetivo, sock)
   if (!buffer?.length) {
     return progreso('❌ No pude descargar el video.')
   }

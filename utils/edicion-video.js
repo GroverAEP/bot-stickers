@@ -1,14 +1,16 @@
 // Utilidades compartidas para los comandos de edición de video
 // (.cortar, .dividir, .girar): localizar el video, descargarlo, medir su
 // duración y procesarlo con FFmpeg.
-import { downloadMediaMessage } from '@whiskeysockets/baileys'
 import { spawn } from 'child_process'
 import fs from 'fs'
 import path from 'path'
 import os from 'os'
 import { FFMPEG_PATH as FFMPEG } from '../setup.js'
 import { normalizarMedia } from './media-message.js'
-import { obtenerUltimoMedia } from './ultimo-media.js'
+import {
+  descargarMediaConRespaldo,
+  obtenerUltimoMedia
+} from './ultimo-media.js'
 
 function idTemporal() {
   return `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`
@@ -88,9 +90,13 @@ export function objetivoVideo(msg) {
 }
 
 /** Descarga el video a un Buffer. */
-export async function descargarVideo(objetivo) {
+export async function descargarVideo(objetivo, sock = null) {
   try {
-    return await downloadMediaMessage(objetivo.target, 'buffer', {})
+    return await descargarMediaConRespaldo(
+      objetivo.target,
+      objetivo.target?.key?.remoteJid,
+      sock
+    )
   } catch (err) {
     console.error('No se pudo descargar el video:', err?.message || err)
     return null
