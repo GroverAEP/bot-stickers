@@ -27,7 +27,7 @@ Bot personal multifuncional para WhatsApp basado en [@whiskeysockets/baileys](ht
 - 🎙️ **Transcripción de voz con IA** — Transcribe notas de voz, audios o videos con Whisper cuantizado de Hugging Face y procesa el texto con modelos pequeños de Ollama (`.voz`).
 - 🧠 **Ollama local en Termux** — Inicia/detiene el servidor, descarga modelos ligeros y conversa con ellos sin depender de la nube (`.ollama`, `.chat`).
 - 🔊 **IA que responde con voz** — Pregunta a Ollama y recibe la respuesta como nota de voz generada con Fish Audio (`.preguntar`).
-- 🤖 **Respuestas automáticas** — El propietario puede activar por chat respuestas a menciones y citas del bot, en texto o en audio (`.auto`).
+- 🤖 **Respuestas automáticas** — El propietario puede activar por chat respuestas a menciones y citas del bot, en texto o en audio (`.auto`). Solo envía la respuesta final (texto o voz), sin mensajes de carga/progreso intermedios.
 - 🪶 **IA ligera y configurable** — Prompt, límite de palabras, contexto, hilos de CPU y tiempo en memoria se ajustan con `.ajustes ia_*` para no saturar Termux.
 - 🗣️ **Generación de voz (TTS)** — Convierte texto en notas de voz con un modelo MMS/VITS cuantizado de Hugging Face (`.decir`).
 - 👁️ **Ver una vez** — Recupera imágenes, videos y audios de una sola visualización que estén disponibles en el chat (`.showme`).
@@ -323,6 +323,7 @@ Luego, desde WhatsApp:
 - Solo el propietario puede activarlo, desactivarlo o cambiar el formato.
 - El estado se guarda en `data/auto-respuesta.json`.
 - Las respuestas automáticas no se disparan con mensajes propios ni con comandos, para evitar bucles.
+- No usan mensaje de estado intermedio: la respuesta se envía directamente como texto o como nota de voz (`.auto on voz`, por defecto).
 - En modo voz, si Fish Audio falla, la respuesta automática se envía como texto.
 
 
@@ -788,7 +789,7 @@ bot-stickers/
 - **IA de audio/voz:** `utils/ia-audio.js` convierte el audio a PCM 16 kHz con FFmpeg, transcribe localmente con Whisper cuantizado (ONNX q8) de Hugging Face y envía el texto a Ollama (`/api/chat`) para limpiarlo, resumirlo o responder preguntas. Los modelos se descargan una sola vez y quedan cacheados.
 - **Ollama independiente:** `utils/ollama.js` administra `ollama serve` como proceso aparte (inicio, parada, logs y PID), descarga/elimina modelos vía `/api/pull` y `/api/delete`, y guarda el modelo/URL elegidos en `data/ollama-modelo.txt` y `data/ollama-url.txt`. Los comandos `.ollama` y `.chat` usan ese módulo; los cambios de modelo o servidor se aplican sin reiniciar el bot. Las llamadas limitan `num_ctx`, `num_thread`, `num_batch`, `num_predict` y `keep_alive` con los valores de `.ajustes ia_*` para reducir el consumo.
 - **Scraper de anime:** `comandos/anime.js` ejecuta `scraper.py` con Python/Playwright en una carpeta temporal, lee los JSON de salida y los formatea para WhatsApp. Las búsquedas y fichas usan Playwright en modo headless; si Python o el navegador no están instalados, el comando responde con instrucciones en lugar de afectar al resto del bot.
-- **Respuestas automáticas:** `utils/auto-respuesta.js` detecta menciones (`mentionedJid`) y citas cuyo autor es el bot, consulta a Ollama y responde en texto o con Fish Audio según `.auto`. El estado por chat vive en `data/auto-respuesta.json` y solo lo modifica el propietario.
+- **Respuestas automáticas:** `utils/auto-respuesta.js` detecta menciones (`mentionedJid`) y citas cuyo autor es el bot, consulta a Ollama y responde en texto o con Fish Audio según `.auto`. El envío de la respuesta ya no usa mensajes de progreso: solo la respuesta final (texto o nota de voz), o un único mensaje de error si falla. El estado por chat vive en `data/auto-respuesta.json` y solo lo modifica el propietario.
 - **Generación de voz:** `.decir` usa un modelo TTS MMS/VITS cuantizado (`Xenova/mms-tts-spa`, ~37 MB) para crear el audio y FFmpeg lo convierte a OGG/Opus. Whisper solo se usa para transcribir, no para generar voz.
 - **Acceso en otros chats:** si `permitirPropietarioEnOtrosChats` es `true`, la cuenta propietaria puede usar cualquier comando en chats privados (`@s.whatsapp.net` o `@lid`). Si `permitirPropietarioEnGrupos` es `true`, puede usarlos también en grupos (`@g.us`), pero **solo el propietario**: los mensajes de otros miembros se ignoran. Además, un contacto autorizado con `.add_user` puede usar el bot en **su chat privado** aunque `soloMiChat` sea `true`; el permiso se evalúa antes que esa opción. La lógica está centralizada en `utils/acceso.js`.
 - **FFmpeg:** el bot usa exclusivamente el FFmpeg del sistema (`ffmpeg` en PATH). En Termux, instálalo con `pkg install ffmpeg`; esto evita binarios precompilados incompatibles con Android ARM64.

@@ -4,9 +4,10 @@
 // bot contesta únicamente si lo mencionan con @ o si citan uno de sus mensajes.
 // La respuesta sale del modelo local de Ollama y, opcionalmente, se convierte
 // en nota de voz con Fish Audio.
+// No genera mensajes de progreso: envía directamente la respuesta final (texto
+// o nota de voz) o, en caso de error, un único mensaje final.
 import fs from 'node:fs'
 import path from 'node:path'
-import { crearEstado } from './estado.js'
 import {
   estadoServidor,
   generarTexto,
@@ -221,22 +222,22 @@ export async function procesarAutoRespuesta(sock, msg, opciones = {}) {
   if (enCurso.has(jid)) return false
   enCurso.add(jid)
 
-  const marca = await crearEstado(sock, jid, '⏳ Pensando...', msg)
+  // Sin mensajes de progreso: se envía directamente el texto final o la nota
+  // de voz. Solo puede haber la respuesta del modelo (o el error final).
   try {
     const estado = await estadoServidor({ timeoutMs: 2500 })
     if (!estado.disponible) {
-      const cfg = obtenerConfigOllama()
-      await marca.editar(
-        `🔴 Ollama no responde en ${estado.url}. ` +
-        `Inícialo con *${opciones.prefijo || '.'}ollama iniciar* e instala *${cfg.modelo}*.`
-      )
+      await sock.sendMessage(jid, {
+        text: `🔴 Ollama no responde en ${estado.url}. ` +
+          `Inícialo con *${opciones.prefijo || '.'}ollama iniciar* e instala *${obtenerConfigOllama().modelo}*.`
+      }, { quoted: msg })
       return true
     }
     if (!estado.modeloInstalado) {
-      await marca.editar(
-        `⚠️ El modelo *${estado.modelo}* no está instalado. ` +
-        `Instálalo con *${opciones.prefijo || '.'}ollama instalar ${estado.modelo}*.`
-      )
+      await sock.sendMessage(jid, {
+        text: `⚠️ El modelo *${estado.modelo}* no está instalado. ` +
+          `Instálalo con *${opciones.prefijo || '.'}ollama instalar ${estado.modelo}*.`
+      }, { quoted: msg })
       return true
     }
 
@@ -248,21 +249,27 @@ export async function procesarAutoRespuesta(sock, msg, opciones = {}) {
     if (!respuesta) throw new Error('El modelo devolvió una respuesta vacía.')
 
     if (ajustes.modo === 'texto') {
-      await marca.editar(respuesta)
+      await sock.sendMessage(jid, { text: respuesta }, { quoted: msg })
       return true
     }
 
-    await marca.editar('🔊 Generando nota de voz...')
     try {
       await responderConVoz(sock, jid, respuesta, msg)
-      await marca.eliminar()
+      return true
     } catch (errFish) {
       console.error('Error de Fish Audio en respuesta automática:', errFish)
-      await marca.editar(`⚠️ No pude generar el audio: ${errFish.message}\n\n${respuesta}`)
+      await sock.sendMessage(jid, {
+        text: `⚠️ No pude generar el audio: ${errFish.message}\n\n${respuesta}`
+      }, { quoted: msg })
+      return true
     }
   } catch (err) {
     console.error('Error en respuesta automática:', err)
-    await marca.editar(`❌ ${err?.message || 'No pude generar la respuesta automática.'}`)
+    try {
+      await sock.sendMessage(jid, {
+        text: `❌ ${err?.message || 'No pude generar la respuesta automática.'}`
+      }, { quoted: msg })
+    } catch {}
   } finally {
     enCurso.delete(jid)
   }
