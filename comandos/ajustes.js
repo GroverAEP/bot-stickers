@@ -28,6 +28,7 @@ import {
   estadoGflow,
   formatearCreditos,
   formatearCuentas,
+  formatearEstadoGflow,
   instalarGflow,
   listarCuentas,
   renovarSesion,
