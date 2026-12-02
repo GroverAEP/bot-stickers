@@ -115,6 +115,23 @@ export async function ejecutar(sock, msg) {
   )
 
   try {
+    const enviadas = new Set()
+
+    // Se entrega cada imagen en cuanto gflow la escribe en disco.
+    const entregar = async (imagen) => {
+      if (enviadas.size === 0) await estado.eliminar()
+      const caption = enviadas.size === 0
+        ? `🎨 *Imagen generada* · ${modelo} · ${aspecto}` +
+          (cantidad > 1 ? `\n_${cantidad} variantes_` : '')
+        : ''
+      await sock.sendMessage(jid, {
+        image: imagen.buffer,
+        mimetype: imagen.mimetype || 'image/png',
+        caption
+      }, { quoted: msg })
+      enviadas.add(imagen.nombre)
+    }
+
     const resultado = await generarImagen({
       prompt,
       aspecto,
@@ -122,26 +139,17 @@ export async function ejecutar(sock, msg) {
       cantidad,
       cuenta,
       prefijo: p,
-      timeoutMs: cfg.esperaSegundos * 1000
+      timeoutMs: cfg.esperaSegundos * 1000,
+      onImagen: entregar
     })
 
-    if (!resultado.ok) {
+    if (!resultado.ok && !enviadas.size) {
       return estado.editar(`❌ No se pudo generar la imagen.\n\n${resultado.error || ''}`.trim())
     }
 
-    await estado.eliminar()
-
-    for (let i = 0; i < resultado.imagenes.length; i++) {
-      const imagen = resultado.imagenes[i]
-      const caption = i === 0
-        ? `🎨 *Imagen generada* · ${modelo} · ${aspecto}` +
-          (cantidad > 1 ? `\n_${resultado.imagenes.length} variantes_` : '')
-        : ''
-      await sock.sendMessage(jid, {
-        image: imagen.buffer,
-        mimetype: imagen.mimetype || 'image/png',
-        caption
-      }, { quoted: msg })
+    // Por si alguna imagen no se detectó durante la generación.
+    for (const imagen of resultado.imagenes) {
+      if (!enviadas.has(imagen.nombre)) await entregar(imagen)
     }
   } catch (err) {
     console.error('Error en comando imagen:', err)

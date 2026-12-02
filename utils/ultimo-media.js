@@ -17,7 +17,8 @@ function esMedia(m = {}) {
     m.videoMessage ||
     m.ptvMessage ||
     m.imageMessage ||
-    (m.documentMessage && /^(video|image)\//i.test(m.documentMessage.mimetype || ''))
+    m.audioMessage ||
+    (m.documentMessage && /^(video|image|audio)\//i.test(m.documentMessage.mimetype || ''))
   )
 }
 

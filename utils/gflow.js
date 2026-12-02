@@ -331,7 +331,8 @@ async function ejecutarGeneracion(subcomando, {
   cantidad,
   cuenta,
   timeoutMs,
-  prefijo = '.'
+  prefijo = '.',
+  onImagen = null
 }) {
   const instalacion = await estadoInstalacion()
   if (!instalacion.instalado) {
@@ -353,27 +354,77 @@ async function ejecutarGeneracion(subcomando, {
   for (const ref of referencias) args.push('--ref', ref)
   if (cuenta) args.push('--profile', cuenta)
 
-  const resultado = await gflow(args, { timeoutMs })
+  // gflow escribe cada imagen en disco en cuanto está lista. Se entregan en
+  // cuanto aparecen para que la primera llegue sin esperar a las demás.
+  const recolectadas = new Map()
+  const tamanos = new Map()
+  let escaneando = false
 
-  let imagenes = []
-  try {
-    if (fs.existsSync(temporal)) {
-      imagenes = fs.readdirSync(temporal)
+  async function escanear(forzar = false) {
+    if (!fs.existsSync(temporal)) return
+    let archivos = []
+    try {
+      archivos = fs.readdirSync(temporal)
         .filter((f) => /\.(png|jpe?g|webp)$/i.test(f))
         .sort()
-        .map((f) => ({
-          nombre: f,
-          mimetype: mimetypeDeArchivo(f),
-          buffer: fs.readFileSync(path.join(temporal, f))
-        }))
+    } catch {
+      return
     }
-  } catch (err) {
-    return { ok: false, imagenes: [], error: `No se pudieron leer las imágenes: ${err.message}` }
+
+    for (const nombre of archivos) {
+      if (recolectadas.has(nombre)) continue
+      const ruta = path.join(temporal, nombre)
+      let info
+      try { info = fs.statSync(ruta) } catch { continue }
+      if (!info.size) continue
+
+      // Espera a que el archivo deje de crecer para no leer una imagen a medias.
+      const previo = tamanos.get(nombre)
+      if (!forzar && previo !== info.size) {
+        tamanos.set(nombre, info.size)
+        continue
+      }
+
+      let buffer
+      try { buffer = fs.readFileSync(ruta) } catch { continue }
+      const imagen = { nombre, mimetype: mimetypeDeArchivo(nombre), buffer }
+      recolectadas.set(nombre, imagen)
+
+      if (typeof onImagen === 'function') {
+        try {
+          await onImagen(imagen, recolectadas.size)
+        } catch (err) {
+          console.error('Error al entregar una imagen de gflow:', err?.message || err)
+        }
+      }
+    }
+  }
+
+  async function escanearSeguro(forzar = false) {
+    if (escaneando) return
+    escaneando = true
+    try {
+      await escanear(forzar)
+    } finally {
+      escaneando = false
+    }
+  }
+
+  const intervalo = setInterval(() => { escanearSeguro(false) }, 500)
+
+  let resultado
+  try {
+    resultado = await gflow(args, { timeoutMs })
   } finally {
+    clearInterval(intervalo)
+    while (escaneando) await new Promise((r) => setTimeout(r, 100))
+    await escanearSeguro(true)
     try { fs.rmSync(temporal, { recursive: true, force: true }) } catch {}
   }
 
-  if (!resultado?.ok) {
+  const imagenes = [...recolectadas.values()]
+
+  if (!resultado?.ok && !imagenes.length) {
     return { ok: false, imagenes: [], error: describirErrorGflow(resultado, prefijo) }
   }
   if (!imagenes.length) {
@@ -384,7 +435,12 @@ async function ejecutarGeneracion(subcomando, {
     }
   }
 
-  return { ok: true, imagenes, error: null }
+  return {
+    ok: true,
+    imagenes,
+    error: null,
+    aviso: resultado?.ok ? null : describirErrorGflow(resultado, prefijo)
+  }
 }
 
 /** Genera imagen(es) desde un prompt de texto (text-to-image). */
