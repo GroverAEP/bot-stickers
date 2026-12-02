@@ -12,7 +12,15 @@ import {
   listarTodosLosAccesos
 } from './acceso.js'
 import { guardarAjustes, obtenerAjustes } from './ajustes.js'
-import { obtenerConfigOllama } from './ollama.js'
+import {
+  MODELOS_RECOMENDADOS,
+  detenerServidor,
+  estadoServidor,
+  guardarModeloOllama,
+  guardarUrlOllama,
+  iniciarServidor,
+  obtenerConfigOllama
+} from './ollama.js'
 
 const MEDIA_DIR = path.join(os.tmpdir(), 'citeva-app-media')
 fs.mkdirSync(MEDIA_DIR, { recursive: true })
@@ -445,17 +453,24 @@ export function crearServidorLocal({
           const buf = fs.readFileSync(item.path)
           let sendPayload
           if (item.mimeType.startsWith('video/') || /\.(mp4|mov|mkv|webm)$/i.test(item.filename)) {
-            sendPayload = { video: buf, caption: fullText, mimetype: item.mimeType || 'video/mp4' }
+            // Se envía SIN caption: el texto del comando se agrega después al
+            // contenido enviado para que la ejecución interna lo detecte.
+            sendPayload = { video: buf, mimetype: item.mimeType || 'video/mp4' }
           } else if (item.mimeType.startsWith('audio/') || /\.(mp3|ogg|opus|wav|m4a)$/i.test(item.filename)) {
             sendPayload = { audio: buf, mimetype: item.mimeType || 'audio/mpeg' }
           } else if (/\.webp$/i.test(item.filename)) {
             sendPayload = { sticker: buf }
           } else {
-            sendPayload = { image: buf, caption: fullText, mimetype: item.mimeType || 'image/jpeg' }
+            sendPayload = { image: buf, mimetype: item.mimeType || 'image/jpeg' }
           }
 
           const sent = await sock.sendMessage(chat, sendPayload)
           if (sent?.message) {
+            // El caption (texto del comando) se agrega DESPUÉS de enviar el
+            // media, así el comando solo lo ejecuta la ruta interna y el eco
+            // del propio envío no vuelve a dispararlo.
+            const contenidoMedia = sent.message?.videoMessage || sent.message?.imageMessage
+            if (fullText && contenidoMedia) contenidoMedia.caption = fullText
             triggerMsg = sendPayload.audio || sendPayload.sticker
               ? {
                   key: { remoteJid: chat, fromMe: true, id: runId },
@@ -496,12 +511,12 @@ export function crearServidorLocal({
 
   let servicesCache = null
   let servicesCacheAt = 0
-  function getServicesStatus() {
-    if (servicesCache && Date.now() - servicesCacheAt < 30000) return servicesCache
+  async function getServicesStatus() {
+    if (servicesCache && Date.now() - servicesCacheAt < 10000) return servicesCache
     const ffmpeg = checkCmdExists('ffmpeg -version')
     const ytdlp = checkCmdExists('yt-dlp --version')
     const ollamaBin = checkCmdExists('ollama --version')
-    const ollamaCfg = obtenerConfigOllama()
+    const ollamaState = await estadoServidor({ timeoutMs: 800 })
     let hfOk = false
     try {
       hfOk = fs.existsSync(path.resolve('node_modules/@huggingface/transformers'))
@@ -510,10 +525,12 @@ export function crearServidorLocal({
       FFmpeg: ffmpeg,
       'yt-dlp': ytdlp,
       Ollama: {
-        available: ollamaBin.available,
-        detail: ollamaBin.available
-          ? `${ollamaCfg.modelo} · ${ollamaCfg.url}`
-          : 'No instalado (pkg install ollama)'
+        available: ollamaState.disponible,
+        detail: ollamaState.disponible
+          ? `${ollamaState.modelo} · ${ollamaState.modelos.length} modelo(s) en ${ollamaState.url}`
+          : (ollamaBin.available
+              ? `Instalado pero detenido (${ollamaState.url})`
+              : 'No instalado (pkg install ollama)')
       },
       'Hugging Face': { available: hfOk, detail: hfOk ? 'Instalado' : 'Módulo opcional no instalado' }
     }
@@ -575,8 +592,32 @@ export function crearServidorLocal({
           },
           disk: getDiskInfo(),
           hourlyActivity: [...hourlyBuckets.values()],
-          services: getServicesStatus()
+          services: await getServicesStatus()
         })
+      }
+
+      if (req.method === 'GET' && pathname === '/api/ollama/status') {
+        const ollamaBin = checkCmdExists('ollama --version')
+        const estado = await estadoServidor({ timeoutMs: 1500 })
+        return sendJson(res, 200, {
+          ...estado,
+          installedBinary: ollamaBin.available,
+          recommended: MODELOS_RECOMENDADOS
+        })
+      }
+
+      if (req.method === 'POST' && pathname === '/api/ollama/start') {
+        const resStart = await iniciarServidor({ esperarMs: 25000 })
+        servicesCacheAt = 0
+        pushLog('info', `Servidor Ollama iniciado en ${resStart.url}`, 'ollama')
+        return sendJson(res, 200, resStart)
+      }
+
+      if (req.method === 'POST' && pathname === '/api/ollama/stop') {
+        const resStop = await detenerServidor()
+        servicesCacheAt = 0
+        pushLog('warn', 'Servidor Ollama detenido desde la app móvil', 'ollama')
+        return sendJson(res, 200, resStop)
       }
 
       if (req.method === 'GET' && pathname === '/api/qr') {
@@ -713,6 +754,7 @@ export function crearServidorLocal({
       if (req.method === 'GET' && pathname === '/api/settings') {
         const chat = url.searchParams.get('chat') || ''
         const aj = obtenerAjustes(chat)
+        const ollamaCfg = obtenerConfigOllama()
         return sendJson(res, 200, {
           ...aj,
           chat: chat || null,
@@ -726,7 +768,9 @@ export function crearServidorLocal({
           packSegundos: config.packSegundos,
           calidadSticker: config.calidadSticker,
           fpsSticker: config.fpsSticker,
-          modoAspecto: config.modoAspecto
+          modoAspecto: config.modoAspecto,
+          ollamaUrl: ollamaCfg.url,
+          ollamaModelo: ollamaCfg.modelo
         })
       }
 
@@ -759,8 +803,17 @@ export function crearServidorLocal({
           if (body.calidadSticker !== undefined) config.calidadSticker = Number(body.calidadSticker)
           if (body.fpsSticker !== undefined) config.fpsSticker = Number(body.fpsSticker)
           if (body.modoAspecto) config.modoAspecto = String(body.modoAspecto)
+          if (body.iaPrompt !== undefined) cambiosAjustes.iaPrompt = String(body.iaPrompt)
+          if (body.iaMaxPalabras !== undefined) cambiosAjustes.iaMaxPalabras = Number(body.iaMaxPalabras)
+          if (body.iaNumCtx !== undefined) cambiosAjustes.iaNumCtx = Number(body.iaNumCtx)
+          if (body.iaNumThread !== undefined) cambiosAjustes.iaNumThread = Number(body.iaNumThread)
+          if (body.iaKeepAlive !== undefined) cambiosAjustes.iaKeepAlive = String(body.iaKeepAlive)
+          if (body.ollamaUrl) guardarUrlOllama(String(body.ollamaUrl))
+          if (body.ollamaModelo) guardarModeloOllama(String(body.ollamaModelo))
         }
         const saved = guardarAjustes(chat, cambiosAjustes, { global: isGlobal })
+        const ollamaCfg = obtenerConfigOllama()
+        servicesCacheAt = 0
         return sendJson(res, 200, {
           ...saved,
           chat: chat || null,
@@ -774,7 +827,9 @@ export function crearServidorLocal({
           packSegundos: config.packSegundos,
           calidadSticker: config.calidadSticker,
           fpsSticker: config.fpsSticker,
-          modoAspecto: config.modoAspecto
+          modoAspecto: config.modoAspecto,
+          ollamaUrl: ollamaCfg.url,
+          ollamaModelo: ollamaCfg.modelo
         })
       }
 

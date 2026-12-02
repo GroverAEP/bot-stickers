@@ -339,6 +339,11 @@ async function iniciar() {
         })
       }
 
+      // Ignora mensajes enviados por el propio bot (eco de sus envíos) en chats
+      // que no sean el personal con el bot. Evita que comandos internos como
+      // .mix se ejecuten una y otra vez por el mismo envío.
+      if (msg.key.fromMe && !esPropio) continue
+
       // Control de acceso.
       const texto =
         msg.message.conversation ||
