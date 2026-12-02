@@ -45,6 +45,11 @@ export async function ejecutar(sock, msg) {
 ┃   Crea un Sound Sticker a partir de un enlace de video (YouTube, TikTok, etc.).
 ┃   _Uso: ${p}mixlink <link> (opciones: crop, full, aspect)._
 ┃
+┃ • *${p}remix* ó *${p}reemplazar*
+┃   Crea un sticker con el audio de TikTok u otra red, o reemplaza el audio de un sticker.
+┃   _Uso: ${p}remix <enlace>, o responde a un sticker con ${p}remix <enlace>._
+┃   _Conserva la imagen o animación y usa el nuevo audio._
+┃
 ┃ • *${p}ssa*
 ┃   Guarda un sticker o una imagen y luego lo fusiona con el audio de un audio o video citado.
 ┃   _Uso: 1) cita un sticker o imagen con ${p}ssa. 2) responde a un audio/video con ${p}ssa._

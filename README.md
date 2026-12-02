@@ -32,6 +32,7 @@ Bot personal multifuncional para WhatsApp basado en [@whiskeysockets/baileys](ht
 - 🗣️ **Generación de voz (TTS)** — Convierte texto en notas de voz con un modelo MMS/VITS cuantizado de Hugging Face (`.decir`).
 - 👁️ **Ver una vez** — Recupera imágenes, videos y audios de una sola visualización que estén disponibles en el chat (`.showme`).
 - 🎵 **Sound Sticker desde enlace** — Descarga un video de YouTube/TikTok/Instagram y lo convierte en sticker con audio (`.mixlink`).
+- 🔁 **Remix de audio** — Crea un Sound Sticker con el video y audio de TikTok, YouTube o Instagram, o cambia el sonido de cualquier sticker existente con `.remix <enlace>`.
 - 🌐 **Traducción ES ↔ EN** — Traduce texto entre español e inglés, con dirección automática o forzada (`.traducir`).
 - 🎮 **Juegos** — Dados, moneda y piedra-papel-tijera (`.dado`, `.moneda`, `.ppt`).
 - 👾 **ROMs retro legales** — Busca juegos homebrew/open source de Game Boy y analiza ROMs `.gb`/`.gbc` que tú envíes (`.rom`).
@@ -71,6 +72,7 @@ El prefijo por defecto es `.` (configurable en `config.js`).
 | `.mixsplit` | `.mix2`, `.partir`, `.splitmix` | Divide un video temporalmente a la mitad en **2 stickers animados con audio** (Parte 1 y Parte 2). |
 | `.mixlr` | `.mixh`, `.partirlr`, `.mitades` | Divide un video horizontalmente en **2 stickers [Izquierda ◀ \| ▶ Derecha] con sonido**, que al unirse forman el video completo. |
 | `.mixlink` | `.mixurl`, `.saurl` | Descarga un video de YouTube/TikTok/Instagram (o usa un video citado) y crea un **Sound Sticker**. |
+| `.remix` | `.reemplazar`, `.cambiar-audio`, `.tiktok-audio` | Crea un Sound Sticker con el video/audio de TikTok, YouTube, Instagram u otra red, o reemplaza el audio de un sticker citado conservando su imagen/animación. |
 | `.mixcolor` | `.mixc`, `.coloraudio` | Crea un Sound Sticker con un ecualizador multicolor que se anima con el audio. |
 | `.ssa` | `.sticker-sound`, `.soundsticker` | Guarda un sticker o una imagen en caché y luego lo fusiona con el audio de un audio o video citado para crear un Sound Sticker. La caché se limpia al enviar el resultado. Si el sticker dura más que el audio, se recorta a la duración del audio. |
 | `.calidad` | `.hd`, `.mejorar`, `.upscale`, `.nitido`, `.sharp`, `.enfoque`, `.restaurar` | Mejora un sticker WebP: re-codifica en alta calidad, escala hasta 512 px, conserva transparencia/animación y el audio si es Sound Sticker. Acepta stickers, imágenes y videos. |
@@ -101,6 +103,27 @@ El prefijo por defecto es `.` (configurable en `config.js`).
 2. Responde a un audio o video con `.ssa`; el bot extrae el audio y lo fusiona con el sticker guardado.
 3. Si el sticker animado es más largo que el audio, se recorta automáticamente a la duración del audio. Si es más corto, el movimiento se repite hasta cubrir el audio.
 4. Al enviar el sound sticker, la caché de ese chat se limpia automáticamente para que puedas crear el siguiente sin reiniciar nada.
+
+#### Uso de `.remix`
+
+```text
+.remix https://vm.tiktok.com/XXXXXXX/       # crea el sticker con el video/audio del enlace
+.remix crop https://www.tiktok.com/@usuario/video/123456
+.remix https://youtu.be/xxxx                 # también acepta YouTube, Instagram, etc.
+```
+
+1. Si usas solo el enlace, el bot descarga el video y crea un **Sound Sticker** con su imagen y audio.
+2. Si respondes a un **sticker**, imagen o video con `.remix <enlace>`, conserva ese visual y reemplaza su audio.
+3. En el modo respuesta, el bot descarga solo el audio del enlace con `yt-dlp` (no el video completo).
+4. Si el sticker es animado, el movimiento se repite hasta cubrir la duración del audio.
+5. Si respondes a un **Sound Sticker**, su audio anterior se reemplaza por el nuevo.
+6. Opciones de aspecto: `aspect` (por defecto), `crop` (1:1) o `full` (con márgenes).
+
+> [!TIP]
+> Para TikTok puedes usar el enlace corto (`vm.tiktok.com`) o el enlace completo del video. Si el audio es privado o requiere inicio de sesión, configura `cookies.txt` o `navegadorCookies` como en `.mixlink`.
+
+> [!NOTE]
+> Usa este comando solo con audio y contenido que tengas derecho a utilizar.
 
 #### Uso de `.calidad`
 
@@ -692,6 +715,7 @@ bot-stickers/
 │   ├── mixsplit.js       # .mixsplit — partir video por tiempo en 2 stickers con audio
 │   ├── mixlr.js          # .mixlr — partir video horizontalmente [Izq / Der] con audio
 │   ├── mixlink.js        # .mixlink — Sound Sticker desde enlace/video
+│   ├── remix.js          # .remix — cambiar el audio de un sticker desde una URL
 │   ├── mixcolor.js       # .mixcolor — Sound Sticker con ecualizador
 │   ├── ssa.js            # .ssa — guarda sticker/imagen y lo fusiona con audio
 │   ├── calidad.js        # .calidad/.hd/.nitido — mejora stickers WebP
@@ -760,6 +784,7 @@ bot-stickers/
 
 - **Sin dependencias nativas (núcleo):** Se eliminaron `sharp` y `wa-sticker-formatter` para garantizar compatibilidad con Termux ARM64. Los stickers se crean con FFmpeg + `node-webpmux` (100% JavaScript puro). El módulo opcional `.voz` sí usa ONNX Runtime a través de `@huggingface/transformers`.
 - **Sound Stickers:** Baileys no decodifica el campo 26 (`AudioMessage`) de `StickerMessage` ni el campo 134 de `Message`. El módulo `utils/sound-sticker.js` parchea `StickerMessage.decode` para extraer y cachear el audio automáticamente.
+- **Remix de audio:** `comandos/remix.js` descarga solo el audio del enlace con `yt-dlp`, lo convierte a Opus y reutiliza el WebP del sticker. Si es animado, lo pasa por `stickerAVideo` y `convertirVideoAStickerWebp` para repetir el movimiento durante el audio; si es estático o una imagen, conserva el fotograma y añade el sonido.
 - **IA de audio/voz:** `utils/ia-audio.js` convierte el audio a PCM 16 kHz con FFmpeg, transcribe localmente con Whisper cuantizado (ONNX q8) de Hugging Face y envía el texto a Ollama (`/api/chat`) para limpiarlo, resumirlo o responder preguntas. Los modelos se descargan una sola vez y quedan cacheados.
 - **Ollama independiente:** `utils/ollama.js` administra `ollama serve` como proceso aparte (inicio, parada, logs y PID), descarga/elimina modelos vía `/api/pull` y `/api/delete`, y guarda el modelo/URL elegidos en `data/ollama-modelo.txt` y `data/ollama-url.txt`. Los comandos `.ollama` y `.chat` usan ese módulo; los cambios de modelo o servidor se aplican sin reiniciar el bot. Las llamadas limitan `num_ctx`, `num_thread`, `num_batch`, `num_predict` y `keep_alive` con los valores de `.ajustes ia_*` para reducir el consumo.
 - **Scraper de anime:** `comandos/anime.js` ejecuta `scraper.py` con Python/Playwright en una carpeta temporal, lee los JSON de salida y los formatea para WhatsApp. Las búsquedas y fichas usan Playwright en modo headless; si Python o el navegador no están instalados, el comando responde con instrucciones en lugar de afectar al resto del bot.

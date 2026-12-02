@@ -57,6 +57,22 @@ const List<CommandDef> kDefaultCitevaCommands = [
     requiresArgs: true,
   ),
   CommandDef(
+    name: 'remix',
+    aliases: [
+      'reemplazar',
+      'reemplazar-audio',
+      'cambiar-audio',
+      'sticker-remix',
+      'audio-remix',
+      'tiktok-audio',
+    ],
+    area: CommandArea.stickers,
+    description: 'Crea un sticker con audio de TikTok u otra red, o reemplaza el audio de un sticker.',
+    parameters: '<url> [aspect|crop|full]',
+    example: '.remix https://vm.tiktok.com/XXXX',
+    requiresArgs: true,
+  ),
+  CommandDef(
     name: 'ssa',
     aliases: ['sticker-sound', 'soundsticker'],
     area: CommandArea.stickers,
