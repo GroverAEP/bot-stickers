@@ -29,8 +29,98 @@ function limpiarSalida(texto = '') {
 function resumen(resultado) {
   const salida = limpiarSalida(resultado?.stderr) || limpiarSalida(resultado?.stdout)
   if (!salida) return 'gflow no devolvió detalles del error.'
-  // Conserva las últimas líneas, que suelen tener el error real.
+  // gflow imprime eventos JSON; para el mensaje genérico preferimos el texto
+  // legible y, si no hay, conservamos las últimas líneas.
+  const visible = salida
+    .split('\n')
+    .filter((linea) => !linea.trim().startsWith('{'))
+    .join('\n')
+    .trim()
+  if (visible) return visible.split('\n').slice(-8).join('\n').slice(0, 1200)
   return salida.split('\n').slice(-8).join('\n').slice(0, 1200)
+}
+
+/** Extrae los eventos JSON que gflow escribe en stdout/stderr. */
+function eventosJson(texto = '') {
+  const limpio = limpiarSalida(texto)
+  const eventos = []
+
+  for (const linea of limpio.split('\n')) {
+    const t = linea.trim()
+    if (!t.startsWith('{') || !t.endsWith('}')) continue
+    try { eventos.push(JSON.parse(t)) } catch {}
+  }
+
+  if (!eventos.length) {
+    try {
+      const datos = JSON.parse(limpio)
+      if (Array.isArray(datos)) eventos.push(...datos)
+      else if (datos && typeof datos === 'object') eventos.push(datos)
+    } catch {}
+  }
+
+  return eventos
+}
+
+/**
+ * Traduce los errores JSON de gflow a un mensaje claro para WhatsApp.
+ * En especial ContentPolicyError, que es el rechazo por políticas de Google.
+ */
+export function describirErrorGflow(resultado, prefijo = '.') {
+  const salida = `${resultado?.stderr || ''}\n${resultado?.stdout || ''}`
+  const eventos = eventosJson(salida)
+  const errorEvento = [...eventos]
+    .reverse()
+    .find((e) => e?.problem || e?.error_class || e?.level === 'error')
+
+  const problema = errorEvento?.problem || {}
+  const clase = String(errorEvento?.error_class || problema.error_class || '')
+  const tipo = String(problema.type || '')
+  const detalle = String(problema.detail || errorEvento?.detail || '')
+  const cobro = String(problema.charged || '')
+  const id = errorEvento?.correlation_id
+  const texto = `${clase} ${tipo} ${detalle}`
+
+  if (/ContentPolicy|content-policy|UNSAFE_GENERATION/i.test(texto)) {
+    return `🚫 *Google Flow rechazó el prompt por políticas de contenido.*\n\n` +
+      (detalle ? `Detalle: _${detalle}_\n\n` : '') +
+      `Prueba con:\n` +
+      `• Un prompt más corto y directo.\n` +
+      `• Describir una sola persona o escena.\n` +
+      `• Evitar contenido sensible, violento o ambiguo.\n` +
+      `\n${cobro === 'yes'
+        ? '_Se descontó un crédito._'
+        : cobro === 'maybe'
+          ? '_Puede que se haya descontado un crédito._'
+          : '_No se generó ninguna imagen._'}` +
+      (id ? `\n\nID: ${id}` : '')
+  }
+
+  if (/auth|session|login|token|cookie|unauthor|sign.?in|401|403/i.test(texto)) {
+    return `🔐 *Google Flow rechazó la sesión de la cuenta.*\n\n` +
+      `Prueba a renovarla:\n` +
+      `• *${prefijo}gflow renovar*\n` +
+      `• *${prefijo}gflow cuentas* para revisar la sesión\n` +
+      `• *${prefijo}ajustes gflow cuenta <nombre>* para cambiar de cuenta\n\n` +
+      `_Si la sesión fue revocada, vuelve a iniciar sesión en Termux con:_\n` +
+      `\`gflow auth login --profile <nombre> --browser chrome\`` +
+      (id ? `\n\nID: ${id}` : '')
+  }
+
+  if (/Tiempo de espera agotado|timeout/i.test(salida)) {
+    return `⏱️ *Google Flow tardó demasiado en responder.*\n\n` +
+      `• Inténtalo de nuevo.\n` +
+      `• Si se repite, sube el límite con *${prefijo}ajustes gflow espera 600*.`
+  }
+
+  if (/not installed|No se encontró el ejecutable/i.test(salida)) {
+    return `⚙️ *gflow no está instalado.*\n\n` +
+      `Instálalo con *${prefijo}ajustes gflow instalar* o desde Termux:\n` +
+      `\`uv tool install gflow-cli\`\n` +
+      `\`uv tool run --from gflow-cli playwright install chromium\``
+  }
+
+  return `❌ *Google Flow devolvió un error.*\n\n${resumen(resultado)}`
 }
 
 function extraerJson(texto = '') {
@@ -240,14 +330,15 @@ async function ejecutarGeneracion(subcomando, {
   modelo,
   cantidad,
   cuenta,
-  timeoutMs
+  timeoutMs,
+  prefijo = '.'
 }) {
   const instalacion = await estadoInstalacion()
   if (!instalacion.instalado) {
     return {
       ok: false,
       imagenes: [],
-      error: `gflow no está instalado.\nUsa *ajustes gflow instalar* desde un chat privado.\n${instalacion.error || ''}`.trim()
+      error: `⚙️ gflow no está instalado.\nUsa *${prefijo}ajustes gflow instalar* desde un chat privado.\n${instalacion.error || ''}`.trim()
     }
   }
 
@@ -283,7 +374,7 @@ async function ejecutarGeneracion(subcomando, {
   }
 
   if (!resultado?.ok) {
-    return { ok: false, imagenes: [], error: resumen(resultado) }
+    return { ok: false, imagenes: [], error: describirErrorGflow(resultado, prefijo) }
   }
   if (!imagenes.length) {
     return {

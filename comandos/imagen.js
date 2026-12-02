@@ -44,6 +44,7 @@ function ayuda(p) {
     `Aspectos: ${ASPECTOS.join(', ')}\n` +
     `Modelos: ${MODELOS.join(', ')}\n\n` +
     `_También puedes responder a un texto con ${p}img._\n` +
+    `_Si Google rechaza el prompt por políticas, acórtalo o describe una sola persona._\n` +
     `_Configura la cuenta con ${p}ajustes gflow._`
 }
 
@@ -120,6 +121,7 @@ export async function ejecutar(sock, msg) {
       modelo,
       cantidad,
       cuenta,
+      prefijo: p,
       timeoutMs: cfg.esperaSegundos * 1000
     })
 

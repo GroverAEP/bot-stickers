@@ -46,6 +46,7 @@ function ayuda(p) {
     `Aspectos: ${ASPECTOS.join(', ')}\n` +
     `Modelos: ${MODELOS.join(', ')}\n\n` +
     `_i2i no edita píxeles exactos: genera una imagen nueva guiada por tu referencia._\n` +
+    `_Si Google rechaza la instrucción por políticas, acórtala o indica un solo cambio._\n` +
     `_Configura la cuenta con ${p}ajustes gflow._`
 }
 
@@ -197,6 +198,7 @@ export async function ejecutar(sock, msg) {
       modelo,
       cantidad,
       cuenta,
+      prefijo: p,
       timeoutMs: cfg.esperaSegundos * 1000
     })
 
