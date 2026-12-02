@@ -2,9 +2,11 @@ export default {
   prefijo: '.',
   // La atribución de los stickers está fijada internamente como "Citeva".
   // No se configura aquí para preservar la identidad del creador.
+  // false = responde en tu chat personal, en chats privados y en grupos.
+  // Siempre limitado al propietario; otros usuarios solo con .add_user.
   // true = el bot SOLO responde en tu chat personal (el chat contigo mismo "Tú").
   // Ignora grupos y chats de otras personas.
-  soloMiChat: true,
+  soloMiChat: false,
   // true = el propietario (la cuenta que ejecuta el bot) puede usar CUALQUIER
   // comando en otros chats privados, nunca en grupos. false = solo tu chat "Tú".
   permitirPropietarioEnOtrosChats: true,
