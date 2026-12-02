@@ -15,6 +15,7 @@ Bot personal multifuncional para WhatsApp basado en [@whiskeysockets/baileys](ht
 - 📐 **Relación de aspecto inteligente** — Modo `aspect` (proporción natural), `crop` (1:1) o `full` (con márgenes).
 - 💎 **Mejorar calidad de stickers** — Re-codifica stickers en alta calidad, escala hasta 512 px y conserva animación, transparencia y audio (`.calidad`, `.hd`, `.nitido`).
 - 🍪 **Descargas con Cookies de Navegador** — Extrae audio/video desde enlaces de YouTube, TikTok, Instagram con `yt-dlp` usando cookies de tu navegador local o `cookies.txt` para evitar bloqueos.
+- 🐦 **Descargas de X/Twitter** — Obtén todas las imágenes y videos de una publicación pública con `.x <enlace>` (hasta 10 archivos por post).
 - 🔇 **Silenciar / Separar** — Elimina el audio de un video (`.mute`) o sepáralo en video mudo + MP3 (`.separar`).
 - ⚡ **Control de velocidad** — Modifica la velocidad de videos entre 1.0x y 3.0x (`.cv`).
 - ✂️ **Edición de video** — Recorta entre segundos (`.cortar`), divide en partes iguales (`.dividir`) y gira o voltea (`.girar`).
@@ -121,6 +122,7 @@ El prefijo por defecto es `.` (configurable en `config.js`).
 | :--- | :--- | :--- |
 | `.audio` | `.mp3`, `.tomp3` | Extrae audio MP3 de un video o descarga desde un enlace. |
 | `.video` | `.v`, `.mp4` | Descarga video desde URL sin límite de descarga o convierte sticker animado a MP4. Si WhatsApp rechaza el original, lo optimiza y reintenta. |
+| `.x` | `.post`, `.tweet`, `.twitter` | Descarga todas las imágenes y videos de una publicación pública de X/Twitter (hasta 10 archivos). Ej: `.x https://x.com/usuario/status/1234567890`. |
 | `.mute` | `.silenciar`, `.sin-audio` | Elimina la pista de audio de un video. |
 | `.separar` | `.split` | Separa un video en video mudo (MP4) + pista de audio (MP3). |
 | `.cv` | `.velocidad`, `.speed` | Cambia la velocidad del video y su audio (1.0x – 3.0x). |
@@ -663,6 +665,7 @@ bot-stickers/
 │   ├── pack.js           # .packn/.packa — packs con y sin audio desde enlaces
 │   ├── audio.js          # .audio — extraer/descargar audio
 │   ├── video.js          # .video — descargar/convertir video
+│   ├── x.js              # .x — descargar imágenes/videos de X/Twitter
 │   ├── mute.js           # .mute — silenciar video
 │   ├── separar.js        # .separar — separar video y audio
 │   ├── cv.js             # .cv — cambiar velocidad
@@ -705,6 +708,7 @@ bot-stickers/
     ├── auto-respuesta.js # Detección de menciones/citas y respuesta automática
     ├── estado.js         # Edición de un único mensaje de progreso
     ├── descargas.js      # Descarga robusta con yt-dlp (YouTube/TikTok/IG)
+    ├── x-post.js         # Metadatos y media de publicaciones de X/Twitter
     ├── media-message.js  # Citas y contenido multimedia normalizado
     ├── ultimo-media.js   # Caché del último video/imagen por chat
     ├── edicion-video.js  # Video objetivo, duración y FFmpeg para .cortar/.dividir/.girar

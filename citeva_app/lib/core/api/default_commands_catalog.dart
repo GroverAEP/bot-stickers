@@ -229,6 +229,15 @@ const List<CommandDef> kDefaultCitevaCommands = [
     example: '.audio https://youtu.be/dQw4w9WgXcQ',
   ),
   CommandDef(
+    name: 'x',
+    aliases: ['post', 'tweet', 'twitter', 'xpost', 'xdl'],
+    area: CommandArea.downloads,
+    description: 'Descarga imágenes y videos de una publicación de X/Twitter.',
+    parameters: '<enlace|id>',
+    example: '.x https://x.com/usuario/status/1234567890',
+    requiresArgs: true,
+  ),
+  CommandDef(
     name: 'buscar',
     aliases: ['search'],
     area: CommandArea.downloads,

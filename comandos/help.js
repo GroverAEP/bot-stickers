@@ -81,6 +81,10 @@ export async function ejecutar(sock, msg) {
 ┃   3) Busca por nombre y descarga el primer resultado.
 ┃   _Uso: ${p}video <link>, ${p}video <nombre> o ${p}video <número>_
 ┃
+┃ • *${p}x* ó *${p}tweet* ó *${p}post*
+┃   Descarga todas las imágenes y videos de una publicación de X/Twitter.
+┃   _Uso: ${p}x <enlace> (máx. 10 archivos por publicación)._
+┃
 ┃ • *${p}buscar* ó *${p}search*
 ┃   Muestra las 5 primeras recomendaciones de YouTube para una búsqueda.
 ┃   _Uso: ${p}buscar <texto> y luego ${p}mp3 <1-5> o ${p}mp4 <1-5>._
