@@ -105,6 +105,17 @@ logBanner({
 
 const soloNumero = (jid = '') => jid.split('@')[0].split(':')[0]
 const procesados = new Set()
+// IDs de mensajes que el propio bot envía. Sirve para ignorar sus ecos sin
+// bloquear los mensajes que el propietario escribe desde su misma cuenta.
+const enviadosPorElBot = new Set()
+
+function recordarEnvio(id) {
+  if (!id) return
+  enviadosPorElBot.add(id)
+  if (enviadosPorElBot.size > 500) {
+    enviadosPorElBot.delete(enviadosPorElBot.values().next().value)
+  }
+}
 let sockActual = null
 let reconectando = false
 let metodoConexion = null
@@ -231,6 +242,21 @@ async function iniciar() {
   })
   sockActual = sock
 
+  // Registra los IDs de los mensajes enviados por el bot para poder
+  // distinguir sus ecos de los mensajes reales del propietario.
+  const enviarOriginal = sock.sendMessage.bind(sock)
+  sock.sendMessage = async (...args) => {
+    const enviado = await enviarOriginal(...args)
+    recordarEnvio(enviado?.key?.id)
+    return enviado
+  }
+  const relayOriginal = sock.relayMessage.bind(sock)
+  sock.relayMessage = async (...args) => {
+    const resultado = await relayOriginal(...args)
+    recordarEnvio(args[2]?.messageId || resultado?.key?.id)
+    return resultado
+  }
+
   if (!sock.authState.creds.registered && metodoConexion.tipo === 'codigo') {
     setTimeout(async () => {
       try {
@@ -338,6 +364,11 @@ async function iniciar() {
           esGrupo
         })
       }
+
+      // Ignora únicamente los ecos de mensajes que el propio bot envió, para
+      // evitar bucles. Los comandos que el propietario escribe en grupos o
+      // chats privados llegan con fromMe=true pero NO están en este set.
+      if (msg.key.fromMe && enviadosPorElBot.has(msg.key.id)) continue
 
       // Control de acceso.
       // Nota: no se descartan los mensajes con fromMe. El bot suele correr con
