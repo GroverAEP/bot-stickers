@@ -63,6 +63,7 @@ import * as chat from './comandos/chat.js'
 import * as preguntar from './comandos/preguntar.js'
 import * as auto from './comandos/auto.js'
 import * as x from './comandos/x.js'
+import * as anime from './comandos/anime.js'
 import { instalarParcheStickerConAudio } from './utils/sound-sticker.js'
 import { MARCA_BOT } from './utils/branding.js'
 import { permitirComando, usuarioPermitidoEnChat } from './utils/acceso.js'
@@ -89,7 +90,7 @@ const ajustesIniciales = obtenerAjustes('')
 if (ajustesIniciales.atajo) config.prefijo = ajustesIniciales.atajo
 
 const comandos = new Map()
-for (const cmd of [sticker, mix, mixsplit, mixlr, mixlink, mixcolor, help, audio, video, mute, separar, cv, vimg, vaudio, adub, vs, voz, decir, toimg, tovideo, vld, showme, traducir, dado, moneda, ppt, kick, autorizar, revision, grantTop, cerrarEncuestaCmd, ssa, pack, cortar, dividir, girar, top, buscar, ajustes, quitarTodos, fish, accesoGrupo, rom, calidad, ollama, chat, preguntar, auto, x]) {
+for (const cmd of [sticker, mix, mixsplit, mixlr, mixlink, mixcolor, help, audio, video, mute, separar, cv, vimg, vaudio, adub, vs, voz, decir, toimg, tovideo, vld, showme, traducir, dado, moneda, ppt, kick, autorizar, revision, grantTop, cerrarEncuestaCmd, ssa, pack, cortar, dividir, girar, top, buscar, ajustes, quitarTodos, fish, accesoGrupo, rom, calidad, ollama, chat, preguntar, auto, x, anime]) {
   for (const n of cmd.nombre) comandos.set(n, cmd)
 }
 

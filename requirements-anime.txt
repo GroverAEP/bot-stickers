@@ -1,0 +1,8 @@
+# Dependencias del comando .anime (scraper.py)
+# Instalación:
+#   pip install -r requirements-anime.txt
+#   playwright install chromium
+playwright>=1.40
+requests>=2.31
+beautifulsoup4>=4.12
+tqdm>=4.66

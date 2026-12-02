@@ -223,6 +223,7 @@ const METADATA_COMANDOS = {
   audio: { area: 'Descargas', description: 'Extrae o descarga audio MP3.', parameters: '<url|nombre>', example: '.audio https://youtu.be/xxx' },
   buscar: { area: 'Descargas', description: 'Busca videos en YouTube.', parameters: '<texto>', example: '.buscar lofi', requiresArgs: true },
   x: { area: 'Descargas', description: 'Descarga imágenes y videos de una publicación de X/Twitter.', parameters: '<enlace|id>', example: '.x https://x.com/usuario/status/1234567890', requiresArgs: true },
+  anime: { area: 'Descargas', description: 'Busca anime y obtiene enlaces para ver o descargar episodios.', parameters: '<texto|info|ep|poster>', example: '.anime busco dark machine', requiresArgs: true },
   showme: { area: 'Descargas', description: 'Recupera medios de una sola visualización.', parameters: '', example: '.showme' },
   voz: { area: 'IA / Voz', description: 'Transcribe audio y procesa con Ollama.', parameters: '[limpio|resumen|pregunta|estado]', example: '.voz resumen', mediaType: 'audio' },
   chat: { area: 'IA / Voz', description: 'Conversa con el modelo local de Ollama.', parameters: '<texto|nuevo|estado|modelo>', example: '.chat ¿Qué es Termux?', requiresArgs: true },

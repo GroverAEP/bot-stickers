@@ -238,6 +238,15 @@ const List<CommandDef> kDefaultCitevaCommands = [
     requiresArgs: true,
   ),
   CommandDef(
+    name: 'anime',
+    aliases: ['animeflv', 'animes'],
+    area: CommandArea.downloads,
+    description: 'Busca anime y obtiene enlaces para ver o descargar episodios.',
+    parameters: '<texto|info|ep|poster>',
+    example: '.anime dark machine',
+    requiresArgs: true,
+  ),
+  CommandDef(
     name: 'buscar',
     aliases: ['search'],
     area: CommandArea.downloads,

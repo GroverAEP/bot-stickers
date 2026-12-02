@@ -38,6 +38,10 @@ confi_error.txt
 config_error.txt
 sticker/
 fish-audio/
+output/
+descargas/
+__pycache__/
+*.pyc
 
 # Tests y fuentes de la app Flutter
 !citeva_app/test/

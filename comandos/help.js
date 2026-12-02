@@ -85,6 +85,10 @@ export async function ejecutar(sock, msg) {
 ┃   Descarga todas las imágenes y videos de una publicación de X/Twitter.
 ┃   _Uso: ${p}x <enlace> (máx. 10 archivos por publicación)._
 ┃
+┃ • *${p}anime* ó *${p}animeflv*
+┃   Busca animes y muestra enlaces para ver o descargar episodios.
+┃   _Uso: ${p}anime <texto>, ${p}anime info <slug|url>, ${p}anime ep <slug|url> <n>_
+┃
 ┃ • *${p}buscar* ó *${p}search*
 ┃   Muestra las 5 primeras recomendaciones de YouTube para una búsqueda.
 ┃   _Uso: ${p}buscar <texto> y luego ${p}mp3 <1-5> o ${p}mp4 <1-5>._

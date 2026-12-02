@@ -16,6 +16,7 @@ Bot personal multifuncional para WhatsApp basado en [@whiskeysockets/baileys](ht
 - 💎 **Mejorar calidad de stickers** — Re-codifica stickers en alta calidad, escala hasta 512 px y conserva animación, transparencia y audio (`.calidad`, `.hd`, `.nitido`).
 - 🍪 **Descargas con Cookies de Navegador** — Extrae audio/video desde enlaces de YouTube, TikTok, Instagram con `yt-dlp` usando cookies de tu navegador local o `cookies.txt` para evitar bloqueos.
 - 🐦 **Descargas de X/Twitter** — Obtén todas las imágenes y videos de una publicación pública con `.x <enlace>` (hasta 10 archivos por post).
+- 🍥 **AnimeFLV** — Busca animes, consulta su ficha y obtén enlaces para ver o descargar episodios con `.anime` (integrado con `scraper.py` y Playwright).
 - 🔇 **Silenciar / Separar** — Elimina el audio de un video (`.mute`) o sepáralo en video mudo + MP3 (`.separar`).
 - ⚡ **Control de velocidad** — Modifica la velocidad de videos entre 1.0x y 3.0x (`.cv`).
 - ✂️ **Edición de video** — Recorta entre segundos (`.cortar`), divide en partes iguales (`.dividir`) y gira o voltea (`.girar`).
@@ -123,6 +124,7 @@ El prefijo por defecto es `.` (configurable en `config.js`).
 | `.audio` | `.mp3`, `.tomp3` | Extrae audio MP3 de un video o descarga desde un enlace. |
 | `.video` | `.v`, `.mp4` | Descarga video desde URL sin límite de descarga o convierte sticker animado a MP4. Si WhatsApp rechaza el original, lo optimiza y reintenta. |
 | `.x` | `.post`, `.tweet`, `.twitter` | Descarga todas las imágenes y videos de una publicación pública de X/Twitter (hasta 10 archivos). Ej: `.x https://x.com/usuario/status/1234567890`. |
+| `.anime` | `.animeflv`, `.animes` | Busca anime, muestra su ficha y obtiene enlaces para ver o descargar episodios desde AnimeFLV. |
 | `.mute` | `.silenciar`, `.sin-audio` | Elimina la pista de audio de un video. |
 | `.separar` | `.split` | Separa un video en video mudo (MP4) + pista de audio (MP3). |
 | `.cv` | `.velocidad`, `.speed` | Cambia la velocidad del video y su audio (1.0x – 3.0x). |
@@ -151,6 +153,35 @@ El prefijo por defecto es `.` (configurable en `config.js`).
 
 > [!IMPORTANT]
 > El bot solo puede recuperar medios que WhatsApp aún permita descargar desde la conversación. No puede restaurar contenido que ya no esté disponible en los servidores de WhatsApp.
+
+### 🍥 Anime (`.anime`)
+
+Busca animes y consulta sus episodios usando `scraper.py` (Playwright). El bot devuelve la ficha y los enlaces de los servidores; **no reenvía el video completo** por WhatsApp.
+
+```text
+.anime dark machine                        # busca animes por nombre
+.anime info dark-machine-the-animation     # ficha, sinopsis y episodios
+.anime info https://animeflv.or.at/anime/dark-machine-the-animation/
+.anime ep dark-machine-the-animation 1     # servidores y descargas del episodio 1
+.anime ep https://animeflv.or.at/2026/10/13/dark-machine-the-animation-episodio-1/
+.anime poster dark-machine-the-animation   # envía la portada
+```
+
+- `info` muestra título, sinopsis, rango de episodios y la portada del anime.
+- `ep` muestra enlaces para ver online y para descargar (TransferIt, MEGA, 1fichier, MP4Upload).
+- `poster` envía la imagen de portada.
+- También puedes usar `.animeflv` o `.animes` como alias.
+
+**Requisitos del scraper:**
+
+```bash
+pip install -r requirements-anime.txt
+playwright install chromium
+```
+
+- Si usas Termux, Playwright/Chromium puede requerir `proot-distro` o ejecutar el bot desde una PC; el resto de comandos funciona sin Python.
+- Puedes indicar otro intérprete con la variable `PYTHON_BIN` (por ejemplo, `PYTHON_BIN=python`).
+- Los enlaces y el contenido pertenecen a AnimeFLV y a sus servidores externos; úsalos solo para contenido al que tengas derecho de acceso.
 
 ### 🎮 Juegos
 
@@ -651,6 +682,8 @@ bot-stickers/
 ├── index.js              # Punto de entrada, conexión con Baileys
 ├── config.js             # Configuración del bot
 ├── setup.js              # Verificación de FFmpeg del sistema
+├── scraper.py            # Scraper de AnimeFLV usado por .anime
+├── requirements-anime.txt # Dependencias Python del scraper
 ├── README.md             # Documentación principal
 ├── PROMPT-APP-FLUTTER.md # Prompt/especificación de la app móvil Flutter
 ├── comandos/
@@ -666,6 +699,7 @@ bot-stickers/
 │   ├── audio.js          # .audio — extraer/descargar audio
 │   ├── video.js          # .video — descargar/convertir video
 │   ├── x.js              # .x — descargar imágenes/videos de X/Twitter
+│   ├── anime.js          # .anime — buscar anime y enlaces de episodios (AnimeFLV)
 │   ├── mute.js           # .mute — silenciar video
 │   ├── separar.js        # .separar — separar video y audio
 │   ├── cv.js             # .cv — cambiar velocidad
@@ -728,6 +762,7 @@ bot-stickers/
 - **Sound Stickers:** Baileys no decodifica el campo 26 (`AudioMessage`) de `StickerMessage` ni el campo 134 de `Message`. El módulo `utils/sound-sticker.js` parchea `StickerMessage.decode` para extraer y cachear el audio automáticamente.
 - **IA de audio/voz:** `utils/ia-audio.js` convierte el audio a PCM 16 kHz con FFmpeg, transcribe localmente con Whisper cuantizado (ONNX q8) de Hugging Face y envía el texto a Ollama (`/api/chat`) para limpiarlo, resumirlo o responder preguntas. Los modelos se descargan una sola vez y quedan cacheados.
 - **Ollama independiente:** `utils/ollama.js` administra `ollama serve` como proceso aparte (inicio, parada, logs y PID), descarga/elimina modelos vía `/api/pull` y `/api/delete`, y guarda el modelo/URL elegidos en `data/ollama-modelo.txt` y `data/ollama-url.txt`. Los comandos `.ollama` y `.chat` usan ese módulo; los cambios de modelo o servidor se aplican sin reiniciar el bot. Las llamadas limitan `num_ctx`, `num_thread`, `num_batch`, `num_predict` y `keep_alive` con los valores de `.ajustes ia_*` para reducir el consumo.
+- **Scraper de anime:** `comandos/anime.js` ejecuta `scraper.py` con Python/Playwright en una carpeta temporal, lee los JSON de salida y los formatea para WhatsApp. Las búsquedas y fichas usan Playwright en modo headless; si Python o el navegador no están instalados, el comando responde con instrucciones en lugar de afectar al resto del bot.
 - **Respuestas automáticas:** `utils/auto-respuesta.js` detecta menciones (`mentionedJid`) y citas cuyo autor es el bot, consulta a Ollama y responde en texto o con Fish Audio según `.auto`. El estado por chat vive en `data/auto-respuesta.json` y solo lo modifica el propietario.
 - **Generación de voz:** `.decir` usa un modelo TTS MMS/VITS cuantizado (`Xenova/mms-tts-spa`, ~37 MB) para crear el audio y FFmpeg lo convierte a OGG/Opus. Whisper solo se usa para transcribir, no para generar voz.
 - **Acceso en otros chats:** si `permitirPropietarioEnOtrosChats` es `true`, la cuenta propietaria puede usar cualquier comando en chats privados (`@s.whatsapp.net` o `@lid`). Si `permitirPropietarioEnGrupos` es `true`, puede usarlos también en grupos (`@g.us`), pero **solo el propietario**: los mensajes de otros miembros se ignoran. Además, un contacto autorizado con `.add_user` puede usar el bot en **su chat privado** aunque `soloMiChat` sea `true`; el permiso se evalúa antes que esa opción. La lógica está centralizada en `utils/acceso.js`.
