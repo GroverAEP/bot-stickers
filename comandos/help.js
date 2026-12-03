@@ -155,7 +155,10 @@ function furryzone(p) {
     `*Opciones de generación:*\n` +
     `• *--estilo "<nombre>"* — elige un estilo artístico.\n` +
     `• *--neg "<texto>"* — prompt negativo.\n` +
+    `• *--n <cantidad>* — genera varias imágenes (1-10).\n` +
     `_Entrecomilla los valores con espacios._\n\n` +
+    `*Ejemplo con cantidad:*\n` +
+    `${p}fz un lobo con bufanda --n 4\n\n` +
     `_También puedes responder a un texto con ${p}furryzone._\n` +
     `_Motor: Perchance / Furchance con Chromium (Playwright)._`
 }

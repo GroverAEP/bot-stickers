@@ -243,7 +243,7 @@ const METADATA_COMANDOS = {
   vld: { area: 'IA / Voz', description: 'Genera voz de personaje (miku/teto).', parameters: '<miku|teto> <texto>', example: '.vld miku Hola', requiresArgs: true },
   fish: { area: 'IA / Voz', description: 'Genera voz con Fish Audio.', parameters: '<texto|buscar|voz>', example: '.fish Hola', requiresArgs: true },
   traducir: { area: 'IA / Voz', description: 'Traduce texto ES <-> EN.', parameters: '[es|en] <texto>', example: '.tr en Hola', requiresArgs: true },
-  furryzone: { area: 'Furryzone', description: 'Genera una imagen furry desde texto con Perchance/Furchance.', parameters: '<descripción> [--estilo <nombre>] [--neg <texto>]', example: '.furryzone un zorro rojo con sombrero de mago', requiresArgs: true },
+  furryzone: { area: 'Furryzone', description: 'Genera una o varias imágenes furry desde texto con Perchance/Furchance.', parameters: '<descripción> [--n <cantidad>] [--estilo <nombre>] [--neg <texto>]', example: '.furryzone un zorro rojo --n 4 --estilo "Furry - Cinematic"', requiresArgs: true },
   furrystyles: { area: 'Furryzone', description: 'Lista o filtra los estilos artísticos de Furryzone.', parameters: '[texto]', example: '.furrystyles kawaii' },
   dado: { area: 'Juegos', description: 'Lanza 1 a 10 dados.', parameters: '[1-10]', example: '.dado 3' },
   moneda: { area: 'Juegos', description: 'Lanza una moneda.', parameters: '[cara|cruz]', example: '.moneda cara' },

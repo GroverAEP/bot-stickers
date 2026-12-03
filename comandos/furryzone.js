@@ -25,6 +25,7 @@ export const nombre = [
 ]
 
 const MAX_PROMPT = 4000
+const MAX_IMAGENES = 10
 
 // Solo una generación a la vez: Chromium consume bastante memoria.
 let cola = Promise.resolve()
@@ -62,7 +63,10 @@ function ayuda(p) {
     `*Opciones:*\n` +
     `• *--estilo "<nombre>"* — elige un estilo artístico.\n` +
     `• *--neg "<texto>"* — prompt negativo.\n` +
+    `• *--n <cantidad>* — genera varias imágenes (1-${MAX_IMAGENES}).\n` +
     `_Entrecomilla los valores con espacios._\n\n` +
+    `*Ejemplo con cantidad:*\n` +
+    `${p}fz un lobo con bufanda --n 4\n\n` +
     `*Estilos:*\n` +
     `• ${p}furrystyles — lista de estilos disponibles.\n` +
     `• ${p}furrystyles kawaii — filtra por nombre.\n\n` +
@@ -97,11 +101,22 @@ export function parsearFurryzone(texto, prefijo) {
 
   let estilo = ''
   let negativo = ''
+  let cantidad = 1
   const palabras = []
 
   for (let i = 0; i < tokens.length; i++) {
     const token = tokens[i]
     const low = token.toLowerCase()
+
+    if (['--n', '--num', '--count', '--cantidad', '-n'].includes(low)) {
+      const valor = tokens[i + 1]
+      if (valor !== undefined && !valor.startsWith('--')) {
+        const n = parseInt(valor, 10)
+        if (Number.isFinite(n)) cantidad = Math.min(Math.max(n, 1), MAX_IMAGENES)
+        i++
+      }
+      continue
+    }
 
     if (['--estilo', '--style', '-e'].includes(low)) {
       const valor = tokens[i + 1]
@@ -126,7 +141,7 @@ export function parsearFurryzone(texto, prefijo) {
 
   const prompt = palabras.join(' ').trim()
 
-  return { prompt, estilo, negativo }
+  return { prompt, estilo, negativo, cantidad }
 }
 
 function limpiarTemporal(ruta) {
@@ -164,31 +179,40 @@ export async function ejecutar(sock, msg) {
     }, { quoted: msg })
   }
 
+  const cantidad = opciones.cantidad || 1
+
   const estado = await crearEstado(
     sock,
     jid,
-    '🦊 *Furryzone* abriendo el generador...\n_Esto puede tardar entre 20 y 60 segundos._',
+    cantidad > 1
+      ? `🦊 *Furryzone* abriendo el generador...\n_Se generarán ${cantidad} imágenes. Esto puede tardar varios minutos._`
+      : '🦊 *Furryzone* abriendo el generador...\n_Esto puede tardar entre 20 y 60 segundos._',
     msg
   )
 
-  const salida = path.join(
+  const base = path.join(
     os.tmpdir(),
     `furryzone_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.jpg`
   )
+  const salida = base
 
   const tarea = async () => {
     await estado.editar(
-      '🎨 Generando la imagen...\n_El navegador está pulsando Generate. Espera un momento._'
+      cantidad > 1
+        ? `🎨 Generando ${cantidad} imágenes...\n_El navegador está pulsando Generate ${cantidad} veces. Espera un momento._`
+        : '🎨 Generando la imagen...\n_El navegador está pulsando Generate. Espera un momento._'
     )
 
+    const timeoutMs = 120000 + cantidad * 190000
     const resultado = await ejecutarFurryzone({
       prompt,
       negative: opciones.negativo,
       style: opciones.estilo,
-      output: salida
-    })
+      output: salida,
+      count: cantidad
+    }, { timeoutMs })
 
-    if (!resultado.ok || !resultado.path) {
+    if (!resultado.ok) {
       limpiarTemporal(salida)
       const detalle = String(resultado.error || 'Error desconocido').trim()
       await estado.editar(
@@ -198,33 +222,53 @@ export async function ejecutar(sock, msg) {
       return
     }
 
-    let buffer
-    try {
-      buffer = fs.readFileSync(resultado.path)
-    } catch (err) {
-      limpiarTemporal(resultado.path)
-      await estado.editar(`❌ La imagen se generó pero no pude leerla.\n${err.message}`)
+    const imagenes = Array.isArray(resultado.images) && resultado.images.length
+      ? resultado.images
+      : (resultado.path ? [{ path: resultado.path, mime: resultado.mime }] : [])
+
+    if (!imagenes.length) {
+      limpiarTemporal(salida)
+      await estado.editar('❌ El generador no devolvió ninguna imagen. Intenta de nuevo.')
       return
     }
 
-    const detalles = [
+    const cabecera = [
       '🦊 *Furryzone*',
       `• Prompt: ${prompt.length > 220 ? prompt.slice(0, 217) + '…' : prompt}`,
       resultado.style ? `• Estilo: ${resultado.style}` : '',
-      opciones.negativo ? `• Negativo: ${opciones.negativo.slice(0, 120)}` : ''
+      opciones.negativo ? `• Negativo: ${opciones.negativo.slice(0, 120)}` : '',
+      imagenes.length > 1 ? `• Imágenes: ${imagenes.length}/${cantidad}` : ''
     ].filter(Boolean).join('\n')
 
     await estado.editar('✅ Imagen generada. Enviando...')
     await estado.eliminar()
 
-    try {
-      await sock.sendMessage(jid, {
-        image: buffer,
-        mimetype: resultado.mime || 'image/jpeg',
-        caption: detalles
-      }, { quoted: msg })
-    } finally {
-      limpiarTemporal(resultado.path)
+    for (let i = 0; i < imagenes.length; i++) {
+      const imagen = imagenes[i]
+      let buffer
+      try {
+        buffer = fs.readFileSync(imagen.path)
+      } catch (err) {
+        console.error('No pude leer la imagen generada:', imagen.path, err.message)
+        limpiarTemporal(imagen.path)
+        continue
+      }
+
+      const caption = imagenes.length === 1
+        ? cabecera
+        : `${cabecera}\n• Imagen ${i + 1}/${imagenes.length}`
+
+      try {
+        await sock.sendMessage(jid, {
+          image: buffer,
+          mimetype: imagen.mime || 'image/jpeg',
+          caption
+        }, { quoted: i === 0 ? msg : undefined })
+      } catch (err) {
+        console.error('No pude enviar la imagen generada:', err.message)
+      } finally {
+        limpiarTemporal(imagen.path)
+      }
     }
   }
 

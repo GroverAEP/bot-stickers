@@ -3,8 +3,12 @@
 
 Recibe un JSON por stdin y escribe un JSON por stdout:
 
-  {"prompt": "...", "negative": "...", "style": "...", "output": "/ruta/imagen.jpg"}
+  {"prompt": "...", "negative": "...", "style": "...", "output": "/ruta/imagen.jpg", "count": 1}
   {"action": "styles"}
+
+Con count > 1 se pulsa Generate varias veces y se guardan imagen_1, imagen_2,
+etc. Devuelve "images": [{path, mime, bytes}, ...] además de path/mime/bytes
+del primer resultado.
 
 La generación se hace con Chromium + Playwright, pulsando el botón real
 #generateButtonEl. La imagen se captura de la respuesta del proxy temporal de
@@ -167,11 +171,10 @@ def listar_estilos(frame):
     return salida
 
 
-def guardar_captura(capturada, salida):
-    cuerpo = capturada.get("body") or b""
-    if len(cuerpo) < 1000:
+def guardar_captura(cuerpo, content_type, salida, indice=1, total=1):
+    if not cuerpo or len(cuerpo) < 1000:
         raise RuntimeError("La imagen recibida está vacía o es demasiado pequeña.")
-    tipo = (capturada.get("content_type") or "image/jpeg").split(";")[0].strip()
+    tipo = (content_type or "image/jpeg").split(";")[0].strip()
     extension = {
         "image/jpeg": "jpg",
         "image/png": "png",
@@ -180,6 +183,8 @@ def guardar_captura(capturada, salida):
     ruta = Path(salida)
     if ruta.suffix.lower() not in (".jpg", ".jpeg", ".png", ".webp"):
         ruta = ruta.with_suffix("." + extension)
+    if total > 1:
+        ruta = ruta.with_name(f"{ruta.stem}_{indice}{ruta.suffix}")
     ruta.parent.mkdir(parents=True, exist_ok=True)
     ruta.write_bytes(cuerpo)
     return str(ruta), tipo, len(cuerpo)
@@ -255,6 +260,11 @@ def main():
             negativo = str(datos.get("negative") or "").strip()
             estilo = str(datos.get("style") or "").strip()
             salida = str(datos.get("output") or "/tmp/furryzone.jpg")
+            try:
+                total = int(datos.get("count") or 1)
+            except (TypeError, ValueError):
+                total = 1
+            total = max(1, min(total, 10))
 
             if not rellenar(frame, PROMPT_BOX, prompt, "el prompt"):
                 raise RuntimeError("No encontré el cuadro del prompt.")
@@ -262,22 +272,24 @@ def main():
                 rellenar(frame, NEGATIVE_BOX, negativo, "el prompt negativo")
             estilo_elegido = elegir_estilo(frame, estilo)
 
-            capturada = {}
+            capturas = []
 
             def al_responder(response):
-                if capturada:
-                    return
                 if "downloadTemporaryImageViaProxy" not in response.url:
                     return
                 try:
                     cuerpo = response.body()
                     if len(cuerpo) >= 1000:
-                        capturada["body"] = cuerpo
-                        capturada["url"] = response.url
-                        capturada["content_type"] = response.headers.get(
-                            "content-type", "image/jpeg"
+                        capturas.append(
+                            {
+                                "body": cuerpo,
+                                "url": response.url,
+                                "content_type": response.headers.get(
+                                    "content-type", "image/jpeg"
+                                ),
+                            }
                         )
-                        log(f"Imagen capturada ({len(cuerpo)} bytes)")
+                        log(f"Respuesta de imagen capturada ({len(cuerpo)} bytes)")
                 except Exception as err:  # noqa: BLE001
                     log(f"No pude leer la respuesta: {err}")
 
@@ -285,34 +297,62 @@ def main():
 
             boton = frame.locator(GENERATE).first
             boton.scroll_into_view_if_needed()
-            try:
-                boton.click(timeout=10000)
-            except Exception:
-                log("Clic normal bloqueado; usando clic por JavaScript")
-                boton.evaluate("el => el.click()")
-            log("Botón Generate pulsado")
 
-            fin = time.time() + timeout
-            while time.time() < fin and not capturada:
-                page.wait_for_timeout(1000)
-
-            if not capturada:
+            imagenes = []
+            for indice in range(1, total + 1):
+                ya = len(capturas)
+                log(f"Generando imagen {indice}/{total}...")
                 try:
-                    page.screenshot(path=str(DEBUG_SHOT), full_page=True)
+                    boton.click(timeout=10000)
                 except Exception:
-                    pass
+                    log("Clic normal bloqueado; usando clic por JavaScript")
+                    boton.evaluate("el => el.click()")
+
+                fin = time.time() + timeout
+                while time.time() < fin and len(capturas) <= ya:
+                    page.wait_for_timeout(500)
+
+                if len(capturas) <= ya:
+                    if not imagenes:
+                        try:
+                            page.screenshot(path=str(DEBUG_SHOT), full_page=True)
+                        except Exception:
+                            pass
+                        raise RuntimeError(
+                            f"No se recibió la imagen en {timeout}s. "
+                            "Puede que Furryzone esté saturado; intenta de nuevo."
+                        )
+                    log(f"Sin respuesta para la imagen {indice}; se devuelve lo generado")
+                    break
+
+                capturada = capturas[ya]
+                ruta, tipo, tamano = guardar_captura(
+                    capturada["body"],
+                    capturada["content_type"],
+                    salida,
+                    indice,
+                    total,
+                )
+                imagenes.append({"path": ruta, "mime": tipo, "bytes": tamano})
+                log(f"Guardada {ruta}")
+
+                if indice < total:
+                    page.wait_for_timeout(1500)
+
+            if not imagenes:
                 raise RuntimeError(
-                    f"No se recibió la imagen en {timeout}s. "
-                    "Puede que Furryzone esté saturado; intenta de nuevo."
+                    "No se generó ninguna imagen. Intenta de nuevo."
                 )
 
-            ruta, tipo, tamano = guardar_captura(capturada, salida)
+            primera = imagenes[0]
             emit(
                 {
                     "ok": True,
-                    "path": ruta,
-                    "mime": tipo,
-                    "bytes": tamano,
+                    "path": primera["path"],
+                    "mime": primera["mime"],
+                    "bytes": primera["bytes"],
+                    "images": imagenes,
+                    "count": len(imagenes),
                     "style": estilo_elegido,
                 }
             )
