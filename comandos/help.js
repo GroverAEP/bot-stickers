@@ -47,7 +47,10 @@ function stickers(p) {
     `  _Uso: ${p}packn enlace1-enlace2-enlace3_\n\n` +
     `• *${p}packa*\n` +
     `  Pack de hasta 15 stickers con audio.\n` +
-    `  _Uso: ${p}packa enlace1-enlace2-enlace3_`
+    `  _Uso: ${p}packa enlace1-enlace2-enlace3_\n\n` +
+    `• *${p}stickerfile* ó *${p}webp*\n` +
+    `  Descarga el sticker citado como archivo WebP (animado incluido).\n` +
+    `  _Funciona también con stickers de WhatsApp Plus._`
 }
 
 function medios(p) {
@@ -67,8 +70,14 @@ function medios(p) {
     `• *${p}slideshow* ó *${p}videoimagenes*\n` +
     `  Crea un video con varias imágenes, transiciones y efecto Ken Burns.\n` +
     `  _Uso: ${p}slideshow [n] [--decir "texto"] — usa un álbum o las imágenes recientes._\n` +
-    `  _Opciones: --dur, --trans fundido|deslizar|zoom, --vertical, --sin-zoom._\n` +
+    `  _Opciones: --dur, --trans fundido|deslizar|zoom, --vertical, --sin-zoom, --voz <id>._\n` +
     `  _Con --decir genera la voz con Fish Audio y ajusta el video a ese audio._\n\n` +
+    `• *${p}videoestatico* ó *${p}estatico*\n` +
+    `  Igual que slideshow pero sin zoom: imágenes fijas con transiciones.\n` +
+    `  _Uso: ${p}videoestatico [n] [--decir "texto"] [--voz <id>]_\\n\\n` +
+    `• *${p}fusionar* ó *${p}unirvideos*\n` +
+    `  Une varios videos en uno solo, normalizando formato y audio.\n` +
+    `  _Uso: ${p}fusionar [n] [--recortar] [--silencio]_\\n\\n` +
     `• *${p}mute* ó *${p}silenciar*\n` +
     `  Quita el audio de un video.\n\n` +
     `• *${p}separar* ó *${p}split*\n` +

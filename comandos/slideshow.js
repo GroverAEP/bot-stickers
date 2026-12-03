@@ -28,7 +28,7 @@ import {
   albumDeMedia
 } from '../utils/ultimo-media.js'
 import { duracionDeBuffer } from '../utils/edicion-video.js'
-import { cargarConfig as cargarFish, sintetizar, vozDelChat } from '../utils/fishaudio.js'
+import { cargarConfig as cargarFish, sintetizar, vozDelChat, obtenerModelo } from '../utils/fishaudio.js'
 
 export const nombre = [
   'slideshow',
@@ -45,16 +45,18 @@ export const nombre = [
 const MAX_IMAGENES = 12
 const FPS = 25
 
-function ayuda(p) {
-  return `🎬 *${p}slideshow* — Video con varias imágenes\n\n` +
+function ayuda(p, c = 'slideshow') {
+  return `🎬 *${p}${c}* — Video con varias imágenes\n\n` +
     `*Uso:*\n` +
-    `• ${p}slideshow — usa las imágenes recientes del chat.\n` +
-    `• ${p}slideshow 5 — usa las últimas 5 imágenes.\n` +
-    `• ${p}slideshow 5 --decir "Hola, este es mi video" — con voz de Fish Audio.\n` +
-    `• Responde a un audio o video con ${p}slideshow 5 — usa ese audio.\n` +
-    `• Envía un álbum de fotos y luego ${p}slideshow — usa todo el álbum.\n\n` +
+    `• ${p}${c} — usa las imágenes recientes del chat.\n` +
+    `• ${p}${c} 5 — usa las últimas 5 imágenes.\n` +
+    `• ${p}${c} 5 --decir "Hola, este es mi video" — con voz de Fish Audio.\n` +
+    `• Responde a un audio o video con ${p}${c} 5 — usa ese audio.\n` +
+    `• Envía un álbum de fotos y luego ${p}${c} — usa todo el álbum.\n\n` +
     `*Opciones:*\n` +
     `• *--decir <texto>* — narración con la voz de Fish del chat.\n` +
+    `• *--voz <id>* — usa otra voz de Fish solo para este video.\n` +
+    `  _--voz default vuelve a la voz por defecto. Busca IDs con ${p}fish buscar._\n` +
     `• *--dur <seg>* — segundos por imagen sin audio (por defecto 3).\n` +
     `• *--trans fundido|deslizar|zoom* — transición (por defecto fundido).\n` +
     `• *--vertical | --horizontal | --cuadrado* — orientación forzada.\n` +
@@ -107,6 +109,7 @@ export function parsearArgumentos(msg, prefijo) {
     orientacion: null,
     zoom: true,
     textoFish: '',
+    vozFish: null,
     usarUltimoAudio: false
   }
 
@@ -169,7 +172,16 @@ export function parsearArgumentos(msg, prefijo) {
       continue
     }
 
-    if (['--decir', '--texto', '--voz', '--fish', '--tts', '--narracion', '--narración'].includes(low)) {
+    if (['--voz', '--voice', '--id-voz', '--voz-id'].includes(low)) {
+      const valor = tokens[i + 1]
+      if (valor && !valor.startsWith('--')) {
+        opciones.vozFish = valor.trim()
+        i++
+      }
+      continue
+    }
+
+    if (['--decir', '--texto', '--fish', '--tts', '--narracion', '--narración'].includes(low)) {
       const trozos = []
       let j = i + 1
       while (j < tokens.length && !/^--/.test(tokens[j]) && !/^-[a-z]$/i.test(tokens[j])) {
@@ -498,11 +510,21 @@ export function crearVideo({ imagenes, audio, duracionAudio, opciones }) {
 }
 
 export async function ejecutar(sock, msg) {
+  return ejecutarConOpciones(sock, msg)
+}
+
+/** Variante estática: mismas fuentes y opciones, pero sin efecto Ken Burns. */
+export async function ejecutarEstatico(sock, msg) {
+  return ejecutarConOpciones(sock, msg, { zoom: false, comando: 'videoestatico' })
+}
+
+async function ejecutarConOpciones(sock, msg, base = {}) {
   const jid = msg.key.remoteJid
   const p = config.prefijo
-  const opciones = parsearArgumentos(msg, p)
+  const { comando = 'slideshow', ...baseOpciones } = base
+  const opciones = { ...parsearArgumentos(msg, p), ...baseOpciones }
 
-  if (opciones.textoFish === '' && /\b(--decir|--texto|--voz|--fish|--tts|--narracion|--narración)\b/i.test(textoDe(msg))) {
+  if (opciones.textoFish === '' && /\b(--decir|--texto|--fish|--tts|--narracion|--narración)\b/i.test(textoDe(msg))) {
     // Permite responder a un texto con "$slideshow --decir" para narrarlo.
     opciones.textoFish = textoCitado(msg).trim()
   }
@@ -518,8 +540,8 @@ export async function ejecutar(sock, msg) {
     if (!entradas.length) {
       return sock.sendMessage(jid, {
         text: `⚠️ No encontré imágenes para el video.\n\n` +
-          `Envía fotos (o un álbum) y luego *${p}slideshow*. ` +
-          `También puedes responder a una foto con *${p}slideshow*.\n\n${ayuda(p)}`
+          `Envía fotos (o un álbum) y luego *${p}${comando}*. ` +
+          `También puedes responder a una foto con *${p}${comando}*.\n\n${ayuda(p, comando)}`
       }, { quoted: msg })
     }
 
@@ -558,7 +580,29 @@ export async function ejecutar(sock, msg) {
       }
 
       await progreso('🐟 Generando la voz con Fish Audio...')
-      const voz = (await vozDelChat(jid)) ?? cfgFish.voz
+
+      let voz
+      let nombreVoz = ''
+      if (opciones.vozFish) {
+        const identificador = opciones.vozFish.toLowerCase()
+        if (['default', 'predeterminada', 'reset', 'ninguna'].includes(identificador)) {
+          // Fuerza la voz por defecto de Fish para este video.
+          voz = ''
+        } else {
+          const modelo = await obtenerModelo(opciones.vozFish, cfgFish)
+          if (!modelo) {
+            return progreso(
+              `❌ No existe una voz de Fish con el ID *${opciones.vozFish}*.\n\n` +
+              `Busca voces con *${p}fish buscar <nombre>* y copia su ID.`
+            )
+          }
+          voz = modelo.id
+          nombreVoz = modelo.titulo ? ` · ${modelo.titulo}` : ''
+        }
+      } else {
+        voz = (await vozDelChat(jid)) ?? cfgFish.voz
+      }
+
       let mp3
       try {
         mp3 = await sintetizar(opciones.textoFish, { voz, cfg: cfgFish })
@@ -568,7 +612,7 @@ export async function ejecutar(sock, msg) {
 
       audio = { buffer: mp3 }
       duracionAudio = await duracionDeBuffer(mp3)
-      origenAudio = 'Fish Audio'
+      origenAudio = `Fish Audio${nombreVoz}`
     } else {
       const fuente = objetivoAudio(msg, opciones)
       if (fuente) {
