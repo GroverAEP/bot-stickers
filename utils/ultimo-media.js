@@ -9,8 +9,10 @@ import { downloadMediaMessage } from '@whiskeysockets/baileys'
 
 const TTL = 60 * 60 * 1000 // 60 minutos
 const MAX_POR_CHAT = 50
+const MAX_HISTORIAL = 60
 const cache = new Map() // jid -> { key, message, ts }
 const cachePorId = new Map() // jid -> Map(id -> { key, message, ts })
+const historial = new Map() // jid -> [{ key, message, ts, tipo, albumId }]
 
 function esMedia(m = {}) {
   return !!(
@@ -22,23 +24,67 @@ function esMedia(m = {}) {
   )
 }
 
+/** Tipo de medio del mensaje: image, video, audio o documento. */
+export function tipoDeMedia(m = {}) {
+  if (m.imageMessage) return 'image'
+  if (m.videoMessage || m.ptvMessage) return 'video'
+  if (m.audioMessage) return 'audio'
+  if (m.documentMessage) {
+    const mime = m.documentMessage.mimetype || ''
+    if (/^image\//i.test(mime)) return 'image'
+    if (/^video\//i.test(mime)) return 'video'
+    if (/^audio\//i.test(mime)) return 'audio'
+  }
+  return null
+}
+
+/** Devuelve la parte de imagen de un mensaje (o null). */
+export function imagenDeMedia(m = {}) {
+  if (m.imageMessage) return m.imageMessage
+  if (m.documentMessage && /^image\//i.test(m.documentMessage.mimetype || '')) {
+    return m.documentMessage
+  }
+  return null
+}
+
+/** ID del álbum al que pertenece una imagen enviada como conjunto. */
+export function albumDeMedia(m = {}) {
+  const parent = m?.messageContextInfo?.messageAssociation?.parentMessageKey
+  return parent?.id || null
+}
+
 /** Guarda el mensaje si contiene un video o imagen. */
 export function registrarMedia(msg) {
   const jid = msg?.key?.remoteJid
   const m = msg?.message
   if (!jid || !m || !esMedia(m)) return
 
-  const entrada = { key: { ...msg.key }, message: m, ts: Date.now() }
+  const tipo = tipoDeMedia(m)
+  const entrada = {
+    key: { ...msg.key },
+    message: m,
+    ts: Date.now(),
+    tipo,
+    albumId: albumDeMedia(m)
+  }
   cache.set(jid, entrada)
+  cachePorId.set(jid, cachePorId.get(jid) || new Map())
 
   const id = msg?.key?.id
   if (id) {
-    const porChat = cachePorId.get(jid) || new Map()
+    const porChat = cachePorId.get(jid)
     porChat.set(id, entrada)
     while (porChat.size > MAX_POR_CHAT) {
       porChat.delete(porChat.keys().next().value)
     }
-    cachePorId.set(jid, porChat)
+  }
+
+  // Historial ordenado de más nuevo a más antiguo (para álbumes y slideshows).
+  const lista = historial.get(jid) || []
+  if (!lista.some((e) => e.key?.id === id) && tipo) {
+    lista.unshift(entrada)
+    while (lista.length > MAX_HISTORIAL) lista.pop()
+    historial.set(jid, lista)
   }
 
   // Limpieza básica para no crecer indefinidamente.
@@ -48,6 +94,19 @@ export function registrarMedia(msg) {
       if (ahora - entradaChat.ts > TTL) cache.delete(chat)
     }
   }
+}
+
+/** Historial de medios recientes del chat (más nuevo primero). */
+export function obtenerMediasRecientes(jid) {
+  const lista = historial.get(jid) || []
+  const ahora = Date.now()
+  return lista.filter((e) => ahora - e.ts <= TTL)
+}
+
+/** Entrada del historial por ID de mensaje. */
+export function obtenerMediaRecientePorId(jid, id) {
+  if (!id) return null
+  return obtenerMediasRecientes(jid).find((e) => e.key?.id === id) || null
 }
 
 /** Devuelve el último medio registrado en el chat (o null si expiró). */

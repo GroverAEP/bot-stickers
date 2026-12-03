@@ -64,6 +64,11 @@ function medios(p) {
     `• *${p}frame* ó *${p}fotograma*\n` +
     `  Extrae una imagen de un segundo concreto del video.\n` +
     `  _Uso: ${p}frame <segundo> — ej: ${p}frame 5, ${p}frame 1:30_\n\n` +
+    `• *${p}slideshow* ó *${p}videoimagenes*\n` +
+    `  Crea un video con varias imágenes, transiciones y efecto Ken Burns.\n` +
+    `  _Uso: ${p}slideshow [n] [--decir "texto"] — usa un álbum o las imágenes recientes._\n` +
+    `  _Opciones: --dur, --trans fundido|deslizar|zoom, --vertical, --sin-zoom._\n` +
+    `  _Con --decir genera la voz con Fish Audio y ajusta el video a ese audio._\n\n` +
     `• *${p}mute* ó *${p}silenciar*\n` +
     `  Quita el audio de un video.\n\n` +
     `• *${p}separar* ó *${p}split*\n` +
