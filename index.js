@@ -73,6 +73,7 @@ import * as frame from './comandos/frame.js'
 import * as slideshow from './comandos/slideshow.js'
 import * as videoEstatico from './comandos/video-estatico.js'
 import * as fusionarVideos from './comandos/fusionar-videos.js'
+import * as fusionarAudios from './comandos/fusionar-audios.js'
 import * as stickerArchivo from './comandos/sticker-archivo.js'
 import { instalarParcheStickerConAudio } from './utils/sound-sticker.js'
 import { MARCA_BOT } from './utils/branding.js'
@@ -100,7 +101,7 @@ const ajustesIniciales = obtenerAjustes('')
 if (ajustesIniciales.atajo) config.prefijo = ajustesIniciales.atajo
 
 const comandos = new Map()
-for (const cmd of [sticker, mix, mixsplit, mixlr, mixlink, mixcolor, help, audio, video, mute, separar, cv, vimg, vaudio, adub, vs, voz, decir, toimg, tovideo, vld, showme, traducir, dado, moneda, ppt, kick, autorizar, revision, grantTop, cerrarEncuestaCmd, ssa, pack, cortar, dividir, girar, top, buscar, ajustes, quitarTodos, fish, accesoGrupo, rom, calidad, ollama, chat, preguntar, auto, x, anime, remix, imagen, editarImagen, gflow, cortarAudio, frame, slideshow, videoEstatico, fusionarVideos, stickerArchivo]) {
+for (const cmd of [sticker, mix, mixsplit, mixlr, mixlink, mixcolor, help, audio, video, mute, separar, cv, vimg, vaudio, adub, vs, voz, decir, toimg, tovideo, vld, showme, traducir, dado, moneda, ppt, kick, autorizar, revision, grantTop, cerrarEncuestaCmd, ssa, pack, cortar, dividir, girar, top, buscar, ajustes, quitarTodos, fish, accesoGrupo, rom, calidad, ollama, chat, preguntar, auto, x, anime, remix, imagen, editarImagen, gflow, cortarAudio, frame, slideshow, videoEstatico, fusionarVideos, fusionarAudios, stickerArchivo]) {
   for (const n of cmd.nombre) comandos.set(n, cmd)
 }
 

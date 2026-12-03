@@ -74,10 +74,13 @@ function medios(p) {
     `  _Con --decir genera la voz con Fish Audio y ajusta el video a ese audio._\n\n` +
     `• *${p}videoestatico* ó *${p}estatico*\n` +
     `  Igual que slideshow pero sin zoom: imágenes fijas con transiciones.\n` +
-    `  _Uso: ${p}videoestatico [n] [--decir "texto"] [--voz <id>]_\\n\\n` +
-    `• *${p}fusionar* ó *${p}unirvideos*\n` +
+    `  _Uso: ${p}videoestatico [n] [--decir "texto"] [--voz <id>]_\n\n` +
+    `• *${p}fusionar* ó *${p}vidfusi* ó *${p}unirvideos*\n` +
     `  Une varios videos en uno solo, normalizando formato y audio.\n` +
-    `  _Uso: ${p}fusionar [n] [--recortar] [--silencio]_\\n\\n` +
+    `  _Uso: ${p}vidfusi [n] [--recortar] [--silencio]_\n\n` +
+    `• *${p}audfusi* ó *${p}fusionaraudios*\n` +
+    `  Une varios audios (notas de voz, MP3, OGG, M4A, WAV) en un solo MP3.\n` +
+    `  _Uso: ${p}audfusi [n] — usa los audios recientes o cita uno._\n\n` +
     `• *${p}mute* ó *${p}silenciar*\n` +
     `  Quita el audio de un video.\n\n` +
     `• *${p}separar* ó *${p}split*\n` +

@@ -11,6 +11,7 @@ import os from 'os'
 import config from '../config.js'
 import { instalarParcheStickerConAudio, marcarStickerConAudio, guardarAudioEnCache } from '../utils/sound-sticker.js'
 import { agregarExifAWebp } from '../utils/sticker-maker.js'
+import { duracionDeBuffer } from '../utils/edicion-video.js'
 import {
   descargarMediaConRespaldo,
   obtenerUltimoMedia
@@ -267,20 +268,25 @@ export async function ejecutar(sock, msg, opciones = {}) {
   }
 
   const segundosVideo = Number(video.seconds || 0)
-  if (segundosVideo > maxSegundos) {
-    return sock.sendMessage(jid, {
-      text: `El video debe durar máximo ${maxSegundos} segundos.`
-    }, { quoted: msg })
-  }
 
   try {
     const buffer = await descargarVideo(target, video, sock)
 
-    const duracionVideo = Math.min(segundosVideo || maxSegundos, maxSegundos)
-    const duracionAudio = Math.min(
-      config.audioStickerSegundos || maxSegundos,
-      duracionVideo
-    )
+    // Se usa la duración real del archivo: algunos videos no traen `seconds`
+    // o lo traen redondeado, y el sticker debe abarcar el video completo.
+    const duracionReal = await duracionDeBuffer(buffer)
+    const duracionVideo = duracionReal > 0
+      ? duracionReal
+      : (segundosVideo || maxSegundos)
+
+    if (duracionVideo > maxSegundos + 0.5) {
+      return sock.sendMessage(jid, {
+        text: `El video dura ${Math.round(duracionVideo)} s y el máximo es ${maxSegundos} s.`
+      }, { quoted: msg })
+    }
+
+    // El audio acompaña al sticker durante toda la duración del video.
+    const duracionAudio = duracionVideo
 
     // 1) Generar sticker animado WebP con aspecto adecuado y compresión adaptativa
     const stickerWebp = await convertirVideoAStickerWebp(
