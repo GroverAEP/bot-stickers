@@ -243,8 +243,9 @@ const METADATA_COMANDOS = {
   vld: { area: 'IA / Voz', description: 'Genera voz de personaje (miku/teto).', parameters: '<miku|teto> <texto>', example: '.vld miku Hola', requiresArgs: true },
   fish: { area: 'IA / Voz', description: 'Genera voz con Fish Audio.', parameters: '<texto|buscar|voz>', example: '.fish Hola', requiresArgs: true },
   traducir: { area: 'IA / Voz', description: 'Traduce texto ES <-> EN.', parameters: '[es|en] <texto>', example: '.tr en Hola', requiresArgs: true },
-  furryzone: { area: 'Furryzone', description: 'Genera una o varias imágenes furry desde texto con Perchance/Furchance.', parameters: '<descripción> [--n <cantidad>] [--estilo <nombre>] [--neg <texto>]', example: '.furryzone un zorro rojo --n 4 --estilo "Furry - Cinematic"', requiresArgs: true },
+  furryzone: { area: 'Furryzone', description: 'Genera una o varias imágenes furry desde texto con Perchance/Furchance (incluye NSFW).', parameters: '<descripción> [--n <cantidad>] [--estilo <nombre>] [--neg <texto>] [--nsfw]', example: '.furryzone un zorro rojo --n 4 --nsfw', requiresArgs: true },
   furrystyles: { area: 'Furryzone', description: 'Lista o filtra los estilos artísticos de Furryzone.', parameters: '[texto]', example: '.furrystyles kawaii' },
+  pdfvideo: { area: 'Medios', description: 'Convierte un PDF en un video MP4 (una página por diapositiva).', parameters: '[--dur <seg>] [--ancho <px>]', example: '.pdfvideo --dur 3', mediaType: 'document' },
   dado: { area: 'Juegos', description: 'Lanza 1 a 10 dados.', parameters: '[1-10]', example: '.dado 3' },
   moneda: { area: 'Juegos', description: 'Lanza una moneda.', parameters: '[cara|cruz]', example: '.moneda cara' },
   ppt: { area: 'Juegos', description: 'Piedra, papel o tijera.', parameters: '[piedra|papel|tijera]', example: '.ppt tijera' },
@@ -462,6 +463,12 @@ export function crearServidorLocal({
             sendPayload = { audio: buf, mimetype: item.mimeType || 'audio/mpeg' }
           } else if (/\.webp$/i.test(item.filename)) {
             sendPayload = { sticker: buf }
+          } else if (/pdf/i.test(item.mimeType || '') || /\.pdf$/i.test(item.filename || '')) {
+            sendPayload = {
+              document: buf,
+              mimetype: 'application/pdf',
+              fileName: item.filename || 'archivo.pdf'
+            }
           } else {
             sendPayload = { image: buf, mimetype: item.mimeType || 'image/jpeg' }
           }
@@ -471,7 +478,9 @@ export function crearServidorLocal({
             // El caption (texto del comando) se agrega DESPUÉS de enviar el
             // media, así el comando solo lo ejecuta la ruta interna y el eco
             // del propio envío no vuelve a dispararlo.
-            const contenidoMedia = sent.message?.videoMessage || sent.message?.imageMessage
+            const contenidoMedia = sent.message?.videoMessage
+              || sent.message?.imageMessage
+              || sent.message?.documentMessage
             if (fullText && contenidoMedia) contenidoMedia.caption = fullText
             triggerMsg = sendPayload.audio || sendPayload.sticker
               ? {

@@ -68,6 +68,9 @@ function medios(p) {
     `• *${p}frame* ó *${p}fotograma*\n` +
     `  Extrae una imagen de un segundo concreto del video.\n` +
     `  _Uso: ${p}frame <segundo> — ej: ${p}frame 5, ${p}frame 1:30_\n\n` +
+    `• *${p}pdfvideo* ó *${p}pdf*\n` +
+    `  Convierte un PDF en un video MP4 (una página por diapositiva).\n` +
+    `  _Uso: responde a un PDF con ${p}pdfvideo [--dur 3] [--ancho 1280]._\n\n` +
     `• *${p}slideshow* ó *${p}videoimagenes*\n` +
     `  Crea un video con varias imágenes, transiciones y efecto Ken Burns.\n` +
     `  _Uso: ${p}slideshow [n] [--decir "texto"] — usa un álbum o las imágenes recientes._\n` +
@@ -156,6 +159,7 @@ function furryzone(p) {
     `• *--estilo "<nombre>"* — elige un estilo artístico.\n` +
     `• *--neg "<texto>"* — prompt negativo.\n` +
     `• *--n <cantidad>* — genera varias imágenes (1-10).\n` +
+    `• *--nsfw* — activa contenido 18+.\n` +
     `_Entrecomilla los valores con espacios._\n\n` +
     `*Ejemplo con cantidad:*\n` +
     `${p}fz un lobo con bufanda --n 4\n\n` +

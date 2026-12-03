@@ -77,6 +77,7 @@ import * as fusionarAudios from './comandos/fusionar-audios.js'
 import * as stickerArchivo from './comandos/sticker-archivo.js'
 import * as furryzone from './comandos/furryzone.js'
 import * as furryzoneEstilos from './comandos/furryzone-estilos.js'
+import * as pdfVideo from './comandos/pdf-video.js'
 import { instalarParcheStickerConAudio } from './utils/sound-sticker.js'
 import { MARCA_BOT } from './utils/branding.js'
 import { permitirComando, usuarioPermitidoEnChat } from './utils/acceso.js'
@@ -103,7 +104,7 @@ const ajustesIniciales = obtenerAjustes('')
 if (ajustesIniciales.atajo) config.prefijo = ajustesIniciales.atajo
 
 const comandos = new Map()
-for (const cmd of [sticker, mix, mixsplit, mixlr, mixlink, mixcolor, help, audio, video, mute, separar, cv, vimg, vaudio, adub, vs, voz, decir, toimg, tovideo, vld, showme, traducir, dado, moneda, ppt, kick, autorizar, revision, grantTop, cerrarEncuestaCmd, ssa, pack, cortar, dividir, girar, top, buscar, ajustes, quitarTodos, fish, accesoGrupo, rom, calidad, ollama, chat, preguntar, auto, x, anime, remix, imagen, editarImagen, gflow, cortarAudio, frame, slideshow, videoEstatico, fusionarVideos, fusionarAudios, stickerArchivo, furryzone, furryzoneEstilos]) {
+for (const cmd of [sticker, mix, mixsplit, mixlr, mixlink, mixcolor, help, audio, video, mute, separar, cv, vimg, vaudio, adub, vs, voz, decir, toimg, tovideo, vld, showme, traducir, dado, moneda, ppt, kick, autorizar, revision, grantTop, cerrarEncuestaCmd, ssa, pack, cortar, dividir, girar, top, buscar, ajustes, quitarTodos, fish, accesoGrupo, rom, calidad, ollama, chat, preguntar, auto, x, anime, remix, imagen, editarImagen, gflow, cortarAudio, frame, slideshow, videoEstatico, fusionarVideos, fusionarAudios, stickerArchivo, furryzone, furryzoneEstilos, pdfVideo]) {
   for (const n of cmd.nombre) comandos.set(n, cmd)
 }
 

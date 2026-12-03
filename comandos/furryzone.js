@@ -64,6 +64,7 @@ function ayuda(p) {
     `• *--estilo "<nombre>"* — elige un estilo artístico.\n` +
     `• *--neg "<texto>"* — prompt negativo.\n` +
     `• *--n <cantidad>* — genera varias imágenes (1-${MAX_IMAGENES}).\n` +
+    `• *--nsfw* — activa contenido 18+ (Content Label 18+).\n` +
     `_Entrecomilla los valores con espacios._\n\n` +
     `*Ejemplo con cantidad:*\n` +
     `${p}fz un lobo con bufanda --n 4\n\n` +
@@ -102,11 +103,17 @@ export function parsearFurryzone(texto, prefijo) {
   let estilo = ''
   let negativo = ''
   let cantidad = 1
+  let nsfw = false
   const palabras = []
 
   for (let i = 0; i < tokens.length; i++) {
     const token = tokens[i]
     const low = token.toLowerCase()
+
+    if (['--nsfw', '--18', '--18+', '--adult', '-nsfw'].includes(low)) {
+      nsfw = true
+      continue
+    }
 
     if (['--n', '--num', '--count', '--cantidad', '-n'].includes(low)) {
       const valor = tokens[i + 1]
@@ -141,7 +148,7 @@ export function parsearFurryzone(texto, prefijo) {
 
   const prompt = palabras.join(' ').trim()
 
-  return { prompt, estilo, negativo, cantidad }
+  return { prompt, estilo, negativo, cantidad, nsfw }
 }
 
 function limpiarTemporal(ruta) {
@@ -209,7 +216,8 @@ export async function ejecutar(sock, msg) {
       negative: opciones.negativo,
       style: opciones.estilo,
       output: salida,
-      count: cantidad
+      count: cantidad,
+      nsfw: opciones.nsfw
     }, { timeoutMs })
 
     if (!resultado.ok) {
@@ -237,6 +245,7 @@ export async function ejecutar(sock, msg) {
       `• Prompt: ${prompt.length > 220 ? prompt.slice(0, 217) + '…' : prompt}`,
       resultado.style ? `• Estilo: ${resultado.style}` : '',
       opciones.negativo ? `• Negativo: ${opciones.negativo.slice(0, 120)}` : '',
+      resultado.nsfw ? '• Contenido: 🔞 18+' : '',
       imagenes.length > 1 ? `• Imágenes: ${imagenes.length}/${cantidad}` : ''
     ].filter(Boolean).join('\n')
 

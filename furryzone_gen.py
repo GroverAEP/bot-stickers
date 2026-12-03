@@ -3,7 +3,7 @@
 
 Recibe un JSON por stdin y escribe un JSON por stdout:
 
-  {"prompt": "...", "negative": "...", "style": "...", "output": "/ruta/imagen.jpg", "count": 1}
+  {"prompt": "...", "negative": "...", "style": "...", "output": "/ruta/imagen.jpg", "count": 1, "nsfw": false}
   {"action": "styles"}
 
 Con count > 1 se pulsa Generate varias veces y se guardan imagen_1, imagen_2,
@@ -36,6 +36,7 @@ GENERATE = "#generateButtonEl"
 PROMPT_BOX = '.input-ctn:has(.input-label b:text-is("Prompt")) textarea'
 NEGATIVE_BOX = '.input-ctn:has(.input-label b:text-is("Negative Prompt")) textarea'
 STYLE_SELECT = 'select[data-name="artStyle"]'
+SENSITIVE_SELECT = 'select[data-name="sensitive"]'
 DEBUG_SHOT = Path(os.environ.get("FURRYZONE_DEBUG", "/tmp/furryzone_debug.png"))
 
 
@@ -152,6 +153,29 @@ def elegir_estilo(frame, estilo):
         raise RuntimeError(f"No pude elegir el estilo: {err}") from err
 
 
+def activar_nsfw(frame, activo):
+    """Pone Content Label en 18+ cuando se pide contenido NSFW."""
+    if not activo:
+        return ""
+    try:
+        select = frame.locator(SENSITIVE_SELECT).first
+        if not select.count():
+            return ""
+        opciones = select.evaluate(
+            "s => [...s.options].map(o => ({value: o.value, text: o.text.trim()}))"
+        )
+        elegida = next((o for o in opciones if "18" in o["text"]), None)
+        if not elegida:
+            log("No encontré la opción 18+ en Content Label")
+            return ""
+        select.select_option(value=elegida["value"])
+        log(f"Contenido activado: {elegida['text']}")
+        return elegida["text"]
+    except Exception as err:  # noqa: BLE001
+        log(f"No pude activar el modo 18+: {err}")
+        return ""
+
+
 def listar_estilos(frame):
     select = frame.locator(STYLE_SELECT).first
     if not select.count():
@@ -259,6 +283,7 @@ def main():
                 raise RuntimeError("Falta la descripción de la imagen.")
             negativo = str(datos.get("negative") or "").strip()
             estilo = str(datos.get("style") or "").strip()
+            nsfw = bool(datos.get("nsfw"))
             salida = str(datos.get("output") or "/tmp/furryzone.jpg")
             try:
                 total = int(datos.get("count") or 1)
@@ -271,6 +296,7 @@ def main():
             if negativo:
                 rellenar(frame, NEGATIVE_BOX, negativo, "el prompt negativo")
             estilo_elegido = elegir_estilo(frame, estilo)
+            rating = activar_nsfw(frame, nsfw)
 
             capturas = []
 
@@ -354,6 +380,8 @@ def main():
                     "images": imagenes,
                     "count": len(imagenes),
                     "style": estilo_elegido,
+                    "rating": rating,
+                    "nsfw": bool(rating),
                 }
             )
         except Exception as err:  # noqa: BLE001
