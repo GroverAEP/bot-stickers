@@ -6,6 +6,7 @@ function indice(p) {
   return `╭━━━〔 *CITEVA-BOT* 〕━━━╮\n` +
     `🤖 *COMANDOS POR SECCIONES*\n\n` +
     `🎨 *Imágenes* — ${p}help imagenes\n` +
+    `🦊 *Furryzone* — ${p}help furryzone\n` +
     `🏷️ *Stickers* — ${p}help stickers\n` +
     `📥 *Medios y descargas* — ${p}help medios\n` +
     `🧠 *IA y voz* — ${p}help ia\n` +
@@ -143,6 +144,22 @@ function imagenes(p) {
     `_Configuración global: ${p}ajustes gflow_`
 }
 
+function furryzone(p) {
+  return `🦊 *FURRYZONE — GENERACIÓN DE IA*\n\n` +
+    `• *${p}furryzone* ó *${p}furry* ó *${p}fz*\n` +
+    `  Genera una imagen furry desde una descripción.\n` +
+    `  _Uso: ${p}furryzone un zorro rojo con sombrero de mago._\n\n` +
+    `• *${p}furrystyles* ó *${p}fzestilos*\n` +
+    `  Lista o filtra los estilos artísticos disponibles.\n` +
+    `  _Uso: ${p}furrystyles, ${p}furrystyles kawaii._\n\n` +
+    `*Opciones de generación:*\n` +
+    `• *--estilo "<nombre>"* — elige un estilo artístico.\n` +
+    `• *--neg "<texto>"* — prompt negativo.\n` +
+    `_Entrecomilla los valores con espacios._\n\n` +
+    `_También puedes responder a un texto con ${p}furryzone._\n` +
+    `_Motor: Perchance / Furchance con Chromium (Playwright)._`
+}
+
 function ia(p) {
   return `🧠 *IA Y VOZ*\n\n` +
     `• *${p}chat* ó *${p}asistente*\n` +
@@ -232,7 +249,7 @@ function info(p) {
     `  Muestra este índice de secciones.\n\n` +
     `• *${p}help <sección>*\n` +
     `  Muestra los comandos de una sección.\n` +
-    `  _Secciones: imagenes, stickers, medios, ia, juegos, grupos, ajustes, info._\n\n` +
+    `  _Secciones: imagenes, furryzone, stickers, medios, ia, juegos, grupos, ajustes, info._\n\n` +
     `• *${p}help todos*\n` +
     `  Muestra todas las secciones juntas.\n\n` +
     `🔒 *Acceso:* por defecto solo el propietario usa el bot.\n` +
@@ -244,6 +261,7 @@ const SECCIONES = {
   stickers,
   medios,
   imagenes,
+  furryzone,
   ia,
   juegos,
   grupos,
@@ -266,6 +284,11 @@ const ALIAS = {
   imágenes: 'imagenes',
   flow: 'imagenes',
   gflow: 'imagenes',
+  furry: 'furryzone',
+  fz: 'furryzone',
+  furryzone: 'furryzone',
+  furchance: 'furryzone',
+  perchance: 'furryzone',
   inteligencia: 'ia',
   voz: 'ia',
   ia: 'ia',
@@ -290,7 +313,7 @@ function textoDe(msg) {
 }
 
 function todos(p) {
-  return [stickers, medios, imagenes, ia, juegos, grupos, ajustes, info]
+  return [stickers, medios, imagenes, furryzone, ia, juegos, grupos, ajustes, info]
     .map((fn) => fn(p))
     .join('\n\n━━━━━━━━━━━━━━━━━━━━\n\n')
 }
