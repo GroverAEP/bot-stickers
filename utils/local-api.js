@@ -28,9 +28,9 @@ fs.mkdirSync(MEDIA_DIR, { recursive: true })
 const VERSION_PKG = (() => {
   try {
     const pkg = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8'))
-    return pkg.version || '2.1.0'
+    return pkg.version || '2.2.0'
   } catch {
-    return '2.1.0'
+    return '2.2.0'
   }
 })()
 
@@ -254,6 +254,8 @@ const METADATA_COMANDOS = {
   delete_user: { area: 'Acceso', description: 'Retira acceso de un usuario.', parameters: '[@usuario]', example: '.delete_user', ownerOnly: true },
   quitar_todos: { area: 'Acceso', description: 'Quita todos los accesos del chat.', parameters: '', example: '.quitar_todos', ownerOnly: true },
   kick: { area: 'Acceso', description: 'Encuesta de expulsión.', parameters: '<@usuario>', example: '.kick @usuario', requiresArgs: true },
+  desactivargrupo: { area: 'Acceso', description: 'Encuesta para desactivar el bot en el grupo.', parameters: '', example: '.desactivargrupo' },
+  activargrupo: { area: 'Acceso', description: 'Reactiva el bot en un grupo desactivado.', parameters: '', example: '.activargrupo' },
   autorizar: { area: 'Acceso', description: 'Encuesta para autorizar acceso.', parameters: '<@usuario>', example: '.autorizar @usuario', requiresArgs: true },
   revision: { area: 'Acceso', description: 'Encuesta para solicitud pendiente.', parameters: '', example: '.revision' },
   grant_top: { area: 'Acceso', description: 'Autoriza al azar del top 5 likes.', parameters: '', example: '.grant_top' },

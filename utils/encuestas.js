@@ -15,6 +15,7 @@ import {
 import { normalizarJid, agregarUsuarioPermitido } from './acceso.js'
 import { registrarKick } from './kick-contador.js'
 import { nombreDeParticipante } from './nombres.js'
+import { desactivarGrupo } from './grupos-desactivados.js'
 
 /** Votos "Sí" necesarios para expulsar (límite actual). */
 export const UMBRAL_SI = 15
@@ -123,16 +124,21 @@ export async function crearEncuesta(sock, msg, {
       ? `¿Dar acceso a ${nombre} en el grupo?`
       : tipo === 'revision'
         ? `¿Aceptar a ${nombre} en el grupo?`
-        : `¿Expulsar a ${nombre} del grupo?`
+        : tipo === 'desactivar'
+          ? '¿Desactivar el bot en este grupo?'
+          : `¿Expulsar a ${nombre} del grupo?`
 
-    const enviado = await sock.sendMessage(jid, {
+    const contenidoEncuesta = {
       poll: {
         name: nombreEncuesta,
         values: ['Sí', 'No'],
         selectableCount: 1
-      },
-      mentions: [objetivo]
-    }, { quoted: msg })
+      }
+    }
+    // La desactivación no menciona a ningún usuario.
+    if (tipo !== 'desactivar') contenidoEncuesta.mentions = [objetivo]
+
+    const enviado = await sock.sendMessage(jid, contenidoEncuesta, { quoted: msg })
 
     const pollId = enviado?.key?.id
     const encKey = enviado?.message?.messageContextInfo?.messageSecret
@@ -180,12 +186,15 @@ async function cerrarPorTiempo(sock, jid, estado) {
     : estado.tipo === 'revision'
       ? `⏱️ La encuesta para aceptar a ${estado.nombre} terminó por tiempo ` +
         `(*${estado.votosSi}/${estado.umbral}* votos "Sí"). La solicitud sigue pendiente.`
-      : `⏱️ La encuesta para expulsar a ${estado.nombre} terminó por tiempo ` +
-        `(*${estado.votosSi}/${estado.umbral}* votos "Sí"). No se expulsó a nadie.`
+      : estado.tipo === 'desactivar'
+        ? `⏱️ La encuesta para desactivar el bot terminó por tiempo ` +
+          `(*${estado.votosSi}/${estado.umbral}* votos "Sí"). El bot sigue activo.`
+        : `⏱️ La encuesta para expulsar a ${estado.nombre} terminó por tiempo ` +
+          `(*${estado.votosSi}/${estado.umbral}* votos "Sí"). No se expulsó a nadie.`
   try {
     await sock.sendMessage(jid, {
       text: texto,
-      mentions: [estado.objetivo]
+      mentions: estado.tipo === 'desactivar' ? [] : [estado.objetivo]
     })
   } catch (err) {
     console.error('No se pudo avisar el cierre de la encuesta:', err)
@@ -202,10 +211,13 @@ async function anunciarProgreso(sock, jid, estado, votosSi) {
 
   estado.ultimoAviso = votosSi
   try {
+    const quien = estado.tipo === 'desactivar'
+      ? 'La desactivación'
+      : `@${estado.objetivo.split('@')[0]}`
     await sock.sendMessage(jid, {
-      text: `🗳️ @${estado.objetivo.split('@')[0]} lleva *${votosSi}/${estado.umbral}* votos "Sí".` +
+      text: `🗳️ ${quien} lleva *${votosSi}/${estado.umbral}* votos "Sí".` +
         (falta === 1 ? ' ¡Falta 1 voto!' : ''),
-      mentions: [estado.objetivo]
+      mentions: estado.tipo === 'desactivar' ? [] : [estado.objetivo]
     })
   } catch (err) {
     console.error('No se pudo enviar el aviso de progreso:', err)
@@ -302,6 +314,22 @@ export async function procesarVotoEncuesta(sock, msg) {
           await sock.sendMessage(jid, {
             text: `⚠️ La encuesta alcanzó *${estado.umbral}* votos "Sí", pero no pude otorgar el acceso a ${estado.nombre}.`,
             mentions: [estado.objetivo]
+          }).catch(() => {})
+        }
+      } else if (estado.tipo === 'desactivar') {
+        try {
+          desactivarGrupo(jid, {
+            votos: estado.umbral,
+            iniciador: estado.iniciador
+          })
+          await sock.sendMessage(jid, {
+            text: `🔌 Se alcanzaron *${estado.umbral}* votos "Sí". El bot quedó *desactivado* en este grupo.\n\n` +
+              `_El propietario o un administrador puede reactivarlo con .activargrupo._`
+          })
+        } catch (err) {
+          console.error('Error al desactivar el grupo tras la encuesta:', err)
+          await sock.sendMessage(jid, {
+            text: `⚠️ La encuesta alcanzó *${estado.umbral}* votos "Sí", pero no pude desactivar el bot.`
           }).catch(() => {})
         }
       } else {

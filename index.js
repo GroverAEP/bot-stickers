@@ -78,12 +78,15 @@ import * as stickerArchivo from './comandos/sticker-archivo.js'
 import * as furryzone from './comandos/furryzone.js'
 import * as furryzoneEstilos from './comandos/furryzone-estilos.js'
 import * as pdfVideo from './comandos/pdf-video.js'
+import * as desactivarGrupo from './comandos/desactivar-grupo.js'
+import * as activarGrupo from './comandos/activar-grupo.js'
 import { instalarParcheStickerConAudio } from './utils/sound-sticker.js'
 import { MARCA_BOT } from './utils/branding.js'
 import { permitirComando, usuarioPermitidoEnChat } from './utils/acceso.js'
 import { obtenerAjustes } from './utils/ajustes.js'
 import { registrarMedia } from './utils/ultimo-media.js'
 import { procesarVotoEncuesta } from './utils/encuestas.js'
+import { estaDesactivado, esComandoDeReactivacion } from './utils/grupos-desactivados.js'
 import { procesarReaccionLikes } from './utils/likes.js'
 import {
   logBanner,
@@ -104,7 +107,7 @@ const ajustesIniciales = obtenerAjustes('')
 if (ajustesIniciales.atajo) config.prefijo = ajustesIniciales.atajo
 
 const comandos = new Map()
-for (const cmd of [sticker, mix, mixsplit, mixlr, mixlink, mixcolor, help, audio, video, mute, separar, cv, vimg, vaudio, adub, vs, voz, decir, toimg, tovideo, vld, showme, traducir, dado, moneda, ppt, kick, autorizar, revision, grantTop, cerrarEncuestaCmd, ssa, pack, cortar, dividir, girar, top, buscar, ajustes, quitarTodos, fish, accesoGrupo, rom, calidad, ollama, chat, preguntar, auto, x, anime, remix, imagen, editarImagen, gflow, cortarAudio, frame, slideshow, videoEstatico, fusionarVideos, fusionarAudios, stickerArchivo, furryzone, furryzoneEstilos, pdfVideo]) {
+for (const cmd of [sticker, mix, mixsplit, mixlr, mixlink, mixcolor, help, audio, video, mute, separar, cv, vimg, vaudio, adub, vs, voz, decir, toimg, tovideo, vld, showme, traducir, dado, moneda, ppt, kick, autorizar, revision, grantTop, cerrarEncuestaCmd, ssa, pack, cortar, dividir, girar, top, buscar, ajustes, quitarTodos, fish, accesoGrupo, rom, calidad, ollama, chat, preguntar, auto, x, anime, remix, imagen, editarImagen, gflow, cortarAudio, frame, slideshow, videoEstatico, fusionarVideos, fusionarAudios, stickerArchivo, furryzone, furryzoneEstilos, pdfVideo, desactivarGrupo, activarGrupo]) {
   for (const n of cmd.nombre) comandos.set(n, cmd)
 }
 
@@ -400,6 +403,11 @@ async function iniciar() {
         ? textoComando.slice(config.prefijo.length).trim().split(/\s+/)[0].toLowerCase()
         : ''
       const cmd = empiezaComando ? comandos.get(nombreCmd) : null
+
+      // En grupos desactivados por votación solo se permite reactivar el bot.
+      if (esGrupo && estaDesactivado(msg.key.remoteJid) && !esComandoDeReactivacion(nombreCmd)) {
+        continue
+      }
 
       const permitido = permitirComando({
         soloMiChat: config.soloMiChat,

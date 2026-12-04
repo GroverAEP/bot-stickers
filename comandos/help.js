@@ -219,6 +219,10 @@ function grupos(p) {
     `  _En privado se usan sin mención._\n\n` +
     `• *${p}kick @usuario*\n` +
     `  Encuesta (Sí/No) para expulsar a un miembro.\n\n` +
+    `• *${p}desactivargrupo*\n` +
+    `  Encuesta (Sí/No) para apagar el bot en este grupo.\n\n` +
+    `• *${p}activargrupo*\n` +
+    `  Reactiva el bot en un grupo desactivado (propietario o administrador).\n\n` +
     `• *${p}autorizar @usuario*\n` +
     `  Encuesta para dar acceso a los comandos del bot.\n\n` +
     `• *${p}revision*\n` +
