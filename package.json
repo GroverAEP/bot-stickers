@@ -9,7 +9,7 @@
     "reset": "node --input-type=module -e \"import fs from 'fs'; fs.rmSync('sesion',{recursive:true,force:true});console.log('Sesion borrada')\""
   },
   "dependencies": {
-    "@whiskeysockets/baileys": "7.0.0-rc14",
+    "@whiskeysockets/baileys": "^7.0.1",
     "libsignal": "https://codeload.github.com/whiskeysockets/libsignal-node/tar.gz/bcea72df9ec34d9d9140ab30619cf479c7c144c7",
     "node-webpmux": "^3.2.1",
     "pino": "^9.0.0",

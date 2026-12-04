@@ -136,6 +136,64 @@ function recordarEnvio(id) {
 let sockActual = null
 let reconectando = false
 let metodoConexion = null
+let estadoSocket = 'desconectado'
+let esperaQr = null
+let codigoPendiente = null
+let ultimoCodigo = null
+let ultimoCodigoNumero = ''
+let ultimoCodigoAt = 0
+
+function resolverEsperaQr(qr) {
+  if (!esperaQr) return
+  const resolver = esperaQr
+  esperaQr = null
+  resolver(qr)
+}
+
+async function esperarWebSocketAbierto(sock, timeoutMs = 15000) {
+  const inicio = Date.now()
+  while (Date.now() - inicio < timeoutMs) {
+    if (sock?.ws?.isOpen) return true
+    if (estadoSocket === 'cerrado') return false
+    await new Promise((resolve) => setTimeout(resolve, 150))
+  }
+  return false
+}
+
+// Solicita un código de vinculación una sola vez. Evita que el pedido
+// automático del arranque y el de la app generen dos códigos distintos:
+// el segundo invalidaría el que el usuario está viendo.
+async function solicitarCodigo(sock, numero) {
+  const ahora = Date.now()
+  if (
+    ultimoCodigo &&
+    ultimoCodigoNumero === numero &&
+    ahora - ultimoCodigoAt < 60000
+  ) {
+    return ultimoCodigo
+  }
+
+  if (codigoPendiente) return codigoPendiente
+
+  codigoPendiente = (async () => {
+    const abierto = await esperarWebSocketAbierto(sock)
+    if (!abierto) throw new Error('La conexión con WhatsApp aún no está lista.')
+
+    const code = await sock.requestPairingCode(numero)
+    ultimoCodigo = code
+    ultimoCodigoNumero = numero
+    ultimoCodigoAt = Date.now()
+    localApi.onPairingCode(code)
+    console.log('\n🔑 Código de vinculación:', code, '\n')
+    return code
+  })()
+
+  try {
+    return await codigoPendiente
+  } finally {
+    codigoPendiente = null
+  }
+}
 
 const localApi = crearServidorLocal({
   comandos,
@@ -152,10 +210,29 @@ const localApi = crearServidorLocal({
     await iniciar()
   },
   onRequestQr: async () => {
-    if (!sockActual?.authState?.creds?.registered) {
-      metodoConexion = { tipo: 'qr' }
-      await iniciar()
-    }
+    if (sockActual?.authState?.creds?.registered) return
+
+    // Si ya hay un socket trabajando en la vinculación, no lo reiniciamos:
+    // eso invalidaría el QR que el usuario está escaneando.
+    const inactivo = !sockActual
+      || ['cerrado', 'desconectado', 'error'].includes(estadoSocket)
+    if (!inactivo) return
+
+    metodoConexion = { tipo: 'qr' }
+    const espera = new Promise((resolve) => {
+      const temporizador = setTimeout(() => {
+        if (esperaQr === resolver) esperaQr = null
+        resolve(null)
+      }, 12000)
+      const resolver = (qr) => {
+        clearTimeout(temporizador)
+        resolve(qr)
+      }
+      esperaQr = resolver
+    })
+
+    await iniciar()
+    await espera
   },
   onRequestPairCode: async (telefono) => {
     const numero = normalizarNumero(telefono)
@@ -163,11 +240,13 @@ const localApi = crearServidorLocal({
     if (sockActual?.authState?.creds?.registered) {
       throw new Error('La sesión ya está vinculada.')
     }
+
     metodoConexion = { tipo: 'codigo', numero }
-    if (!sockActual) await iniciar()
-    const code = await sockActual.requestPairingCode(numero)
-    localApi.onPairingCode(code)
-    return code
+    const inactivo = !sockActual
+      || ['cerrado', 'desconectado', 'error'].includes(estadoSocket)
+    if (inactivo) await iniciar()
+
+    return solicitarCodigo(sockActual, numero)
   }
 })
 
@@ -237,6 +316,11 @@ async function iniciar() {
     sockActual = null
   }
 
+  estadoSocket = 'iniciando'
+  ultimoCodigo = null
+  ultimoCodigoNumero = ''
+  ultimoCodigoAt = 0
+
   const { state, saveCreds } = await useMultiFileAuthState('./sesion')
   if (!metodoConexion) metodoConexion = await elegirMetodoConexion(state.creds.registered)
   // La versión de Baileys puede quedar desfasada respecto a WhatsApp Web y
@@ -277,9 +361,7 @@ async function iniciar() {
   if (!sock.authState.creds.registered && metodoConexion.tipo === 'codigo') {
     setTimeout(async () => {
       try {
-        const code = await sock.requestPairingCode(metodoConexion.numero)
-        localApi.onPairingCode(code)
-        console.log('\n🔑 Código de vinculación:', code, '\n')
+        await solicitarCodigo(sock, metodoConexion.numero)
       } catch (e) { console.error('No se pudo pedir el código:', e.message) }
     }, 3000)
   }
@@ -288,19 +370,23 @@ async function iniciar() {
 
   sock.ev.on('connection.update', ({ connection, lastDisconnect, qr }) => {
     if (qr) {
+      estadoSocket = 'esperando_qr'
       localApi.onQr(qr)
+      resolverEsperaQr(qr)
       if (metodoConexion.tipo === 'qr') {
         console.log('\nEscanea este código QR en WhatsApp > Dispositivos vinculados:\n')
-        qrcode.generate(qr, { small: true })
+        qrcode.generate(qr, { small: false })
       }
     }
     if (connection === 'open') {
+      estadoSocket = 'abierto'
       reconectando = false
       const num = soloNumero(sock.user?.id)
       localApi.onConnected(num)
       logConectado(num, config.soloMiChat)
     }
     if (connection === 'close') {
+      estadoSocket = 'cerrado'
       const code = lastDisconnect?.error?.output?.statusCode
       const motivo = lastDisconnect?.error?.message || 'sin detalle'
       localApi.onDisconnected(code, motivo)

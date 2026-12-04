@@ -635,7 +635,9 @@ export function crearServidorLocal({
       }
 
       if (req.method === 'GET' && pathname === '/api/qr') {
-        await onRequestQr?.()
+        // Si ya hay un QR vigente, se devuelve tal cual. Pedir uno nuevo
+        // invalidaría el que el usuario está escaneando.
+        if (!state.qr) await onRequestQr?.()
         return sendJson(res, 200, { qr: state.qr })
       }
 
@@ -973,6 +975,8 @@ export function crearServidorLocal({
     onDisconnected(code, motivo) {
       state.connected = false
       state.connectionState = 'disconnected'
+      state.qr = null
+      state.pairingCode = null
       state.errorMessage = motivo ? `Código ${code ?? '?'}: ${motivo}` : null
       broadcast('status', {
         connected: false,
