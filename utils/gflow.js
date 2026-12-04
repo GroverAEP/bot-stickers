@@ -20,6 +20,14 @@ export const MODELOS = [
 
 export const ASPECTOS = ['1:1', '16:9', '9:16', '4:3', '3:4']
 
+// Video con Google Flow: configuración más económica verificada.
+// omni-1.2-flash · 4 s · 360p cuesta ~4 créditos; se limita a 5 por seguridad.
+export const VIDEO_MODELO = 'omni-1.2-flash'
+export const VIDEO_DURACION = 4
+export const VIDEO_RESOLUCION = '360p'
+export const VIDEO_CREDITOS_MAX = 5
+export const VIDEO_ASPECTOS = ['9:16', '16:9']
+
 const ANSI = /\x1b\[[0-9;]*m/g
 
 function limpiarSalida(texto = '') {
@@ -92,7 +100,15 @@ export function describirErrorGflow(resultado, prefijo = '.') {
         ? '_Se descontó un crédito._'
         : cobro === 'maybe'
           ? '_Puede que se haya descontado un crédito._'
-          : '_No se generó ninguna imagen._'}` +
+          : '_No se generó ningún resultado._'}` +
+      (id ? `\n\nID: ${id}` : '')
+  }
+
+  if (/CreditCapExceeded|credit.?cap|exceeds.*(cap|max)|supera.*crédito|límite.*crédito/i.test(texto)) {
+    return `💳 *Google Flow rechazó la operación por el límite de créditos.*\n\n` +
+      `Este comando permite como máximo *${VIDEO_CREDITOS_MAX} créditos*. ` +
+      `Flow indicó que el costo superaba ese límite, así que no se generó nada.\n\n` +
+      `Prueba de nuevo más tarde o usa otra cuenta con más créditos.` +
       (id ? `\n\nID: ${id}` : '')
   }
 
@@ -453,6 +469,136 @@ export function editarImagen({ referencia, ...opciones }) {
   return enColaGeneracion(() =>
     ejecutarGeneracion('i2i', { ...opciones, referencias: [referencia] })
   )
+}
+
+function buscarVideoGenerado(carpeta) {
+  try {
+    const archivos = fs.readdirSync(carpeta)
+      .filter((nombre) => /\.(mp4|mov|webm)$/i.test(nombre))
+      .map((nombre) => path.join(carpeta, nombre))
+      .filter((ruta) => {
+        try { return fs.statSync(ruta).isFile() } catch { return false }
+      })
+    if (!archivos.length) return null
+    archivos.sort((a, b) => {
+      try { return fs.statSync(b).size - fs.statSync(a).size } catch { return 0 }
+    })
+    return archivos[0]
+  } catch {
+    return null
+  }
+}
+
+function creditosDelResultado(resultado) {
+  const eventos = eventosJson(`${resultado?.stdout || ''}\n${resultado?.stderr || ''}`)
+  for (const evento of [...eventos].reverse()) {
+    const valor = evento?.credits_spent ?? evento?.quoted_credits
+    if (typeof valor === 'number') return valor
+  }
+  return null
+}
+
+/**
+ * Genera un video corto (text-to-video) con Google Flow.
+ *
+ * Usa la configuración más económica verificada (omni-1.2-flash, 4 s, 360p)
+ * y un tope duro de 5 créditos: gflow se niega a enviar la generación si el
+ * presupuesto indicado por Flow supera ese límite, sin gastar créditos.
+ */
+export function generarVideo({
+  prompt,
+  aspecto = '9:16',
+  cuenta = '',
+  timeoutMs = 600000,
+  prefijo = '.'
+} = {}) {
+  return enColaGeneracion(async () => {
+    const instalacion = await estadoInstalacion()
+    if (!instalacion.instalado) {
+      return {
+        ok: false,
+        video: null,
+        creditos: null,
+        error: `⚙️ gflow no está instalado.\n` +
+          `Usa *${prefijo}ajustes gflow instalar* desde un chat privado.\n` +
+          `${instalacion.error || ''}`.trim()
+      }
+    }
+
+    const ratio = VIDEO_ASPECTOS.includes(aspecto) ? aspecto : '9:16'
+    const temporal = fs.mkdtempSync(path.join(os.tmpdir(), 'gflow_video_'))
+
+    const args = [
+      'video', 't2v', prompt,
+      '--aspect', ratio,
+      '--model', VIDEO_MODELO,
+      '--duration', String(VIDEO_DURACION),
+      '--resolution', VIDEO_RESOLUCION,
+      '--count', '1',
+      '--max-credits', String(VIDEO_CREDITOS_MAX),
+      '--out-dir', temporal,
+      '--json'
+    ]
+    if (cuenta) args.push('--profile', cuenta)
+
+    try {
+      const resultado = await gflow(args, {
+        timeoutMs,
+        env: { GFLOW_CLI_UPDATE_CHECK: '0' }
+      })
+
+      const archivo = buscarVideoGenerado(temporal)
+      if (!archivo) {
+        return {
+          ok: false,
+          video: null,
+          creditos: null,
+          error: describirErrorGflow(resultado, prefijo)
+        }
+      }
+
+      let buffer
+      try {
+        buffer = fs.readFileSync(archivo)
+      } catch (err) {
+        return {
+          ok: false,
+          video: null,
+          creditos: null,
+          error: `❌ No pude leer el video generado.\n${err.message || err}`
+        }
+      }
+
+      if (!buffer?.length) {
+        return {
+          ok: false,
+          video: null,
+          creditos: null,
+          error: '❌ gflow terminó pero el video quedó vacío.'
+        }
+      }
+
+      return {
+        ok: true,
+        video: {
+          nombre: path.basename(archivo),
+          mimetype: 'video/mp4',
+          buffer
+        },
+        creditos: creditosDelResultado(resultado),
+        error: null
+      }
+    } catch (err) {
+      return {
+        ok: false,
+        video: null,
+        creditos: null,
+        error: `❌ Error al generar el video.\n${err.message || err}`
+      }
+    } finally {
+      try { fs.rmSync(temporal, { recursive: true, force: true }) } catch {}
+    }
+  })
 }
 
 function listaCuentasTexto(cuentas = []) {

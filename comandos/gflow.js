@@ -51,7 +51,8 @@ function ayuda(p) {
     `  uv tool run --from gflow-cli playwright install chromium\n\n` +
     `*Generar y editar:*\n` +
     `• ${p}img <texto> — generar imagen\n` +
-    `• ${p}editar <texto> — editar una imagen citada\n\n` +
+    `• ${p}editar <texto> — editar una imagen citada\n` +
+    `• ${p}aivideo <texto> — video corto (máx. 5 créditos)\n\n` +
     `_También disponible en ${p}ajustes gflow._`
 }
 

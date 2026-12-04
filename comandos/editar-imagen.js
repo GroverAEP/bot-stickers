@@ -158,20 +158,18 @@ export async function ejecutar(sock, msg) {
   const estado = await crearEstado(
     sock,
     jid,
-    `🖌️ Preparando edición...\n\n_${prompt.slice(0, 200)}_\n\n_Puede tardar un momento._`,
+    '🖌️ Editando imagen...',
     msg
   )
 
   let rutaRef = null
   try {
-    await estado.editar('⬇️ Descargando imagen de referencia...')
     let buffer = await descargarMediaConRespaldo(objetivo.target, jid, sock)
     if (!buffer?.length) {
       return estado.editar('❌ No pude descargar la imagen de referencia.')
     }
 
     if (objetivo.tipo === 'sticker') {
-      await estado.editar('🖼️ Convirtiendo sticker a imagen...')
       const convertida = await stickerAImagen(buffer)
       if (!convertida) {
         return estado.editar('❌ No pude convertir el sticker a imagen.')
@@ -187,16 +185,11 @@ export async function ejecutar(sock, msg) {
     rutaRef = path.join(os.tmpdir(), `gflow_ref_${id}.${extensionDe(objetivo.mimetype)}`)
     fs.writeFileSync(rutaRef, buffer)
 
-    await estado.editar(
-      `🎨 Editando imagen...\n\n_${prompt.slice(0, 200)}_\n\n_Puede tardar un momento._`
-    )
-
     const enviadas = new Set()
     const entregar = async (imagen) => {
       if (enviadas.size === 0) await estado.eliminar()
       const caption = enviadas.size === 0
-        ? `🖌️ *Imagen editada* · ${modelo} · ${aspecto}` +
-          (cantidad > 1 ? `\n_${cantidad} variantes_` : '')
+        ? `🖌️ Imagen editada${cantidad > 1 ? ` · ${cantidad} variantes` : ''}`
         : ''
       await sock.sendMessage(jid, {
         image: imagen.buffer,

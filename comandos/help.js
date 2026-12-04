@@ -130,6 +130,9 @@ function imagenes(p) {
     `  Edita o transforma una imagen citada (image-to-image).\n` +
     `  _Uso: responde a una imagen con ${p}editar cambia solo el fondo por una playa_\n` +
     `  _Opciones: --aspecto, --modelo, -n, --cuenta_\n\n` +
+    `• *${p}aivideo* ó *${p}flowvideo*\n` +
+    `  Genera un video corto con Google Flow (máx. 5 créditos).\n` +
+    `  _Uso: ${p}aivideo un gato astronauta --horizontal_\n\n` +
     `• *${p}gflow credits*\n` +
     `  Muestra los créditos de Google Flow.\n` +
     `  _También: ${p}creditos_\n\n` +
@@ -222,7 +225,8 @@ function grupos(p) {
     `• *${p}desactivargrupo*\n` +
     `  Encuesta (Sí/No) para apagar el bot en este grupo.\n\n` +
     `• *${p}activargrupo*\n` +
-    `  Reactiva el bot en un grupo desactivado (propietario o administrador).\n\n` +
+    `  Reactiva el bot y abre su uso a todos los miembros del grupo\n` +
+    `  (propietario o administrador).\n\n` +
     `• *${p}autorizar @usuario*\n` +
     `  Encuesta para dar acceso a los comandos del bot.\n\n` +
     `• *${p}revision*\n` +
@@ -233,7 +237,8 @@ function grupos(p) {
     `  Cierra manualmente la encuesta abierta.\n\n` +
     `• *${p}top* ó *${p}likes*\n` +
     `  Top 5 de miembros con más likes.\n\n` +
-    `🔒 Solo el propietario y los usuarios autorizados pueden usar el bot.`
+    `🔒 En grupos, el propietario y los usuarios autorizados pueden usar el bot.\n` +
+    `   Tras *${p}activargrupo*, todos los miembros de ese grupo pueden usarlo.`
 }
 
 function ajustes(p) {

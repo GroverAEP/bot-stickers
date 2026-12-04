@@ -64,8 +64,9 @@ export async function ejecutar(sock, msg) {
   const p = config.prefijo
 
   let estado = null
+  const editarOriginal = !!msg.key?.fromMe
   const progreso = async (texto) => {
-    if (!estado) estado = await crearEstado(sock, jid, texto, msg)
+    if (!estado) estado = await crearEstado(sock, jid, texto, msg, { editarOriginal })
     else await estado.editar(texto)
   }
 

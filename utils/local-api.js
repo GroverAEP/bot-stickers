@@ -246,6 +246,7 @@ const METADATA_COMANDOS = {
   furryzone: { area: 'Furryzone', description: 'Genera una o varias imágenes furry desde texto con Perchance/Furchance (incluye NSFW).', parameters: '<descripción> [--n <cantidad>] [--estilo <nombre>] [--neg <texto>] [--nsfw]', example: '.furryzone un zorro rojo --n 4 --nsfw', requiresArgs: true },
   furrystyles: { area: 'Furryzone', description: 'Lista o filtra los estilos artísticos de Furryzone.', parameters: '[texto]', example: '.furrystyles kawaii' },
   pdfvideo: { area: 'Medios', description: 'Convierte un PDF en un video MP4 (una página por diapositiva).', parameters: '[--dur <seg>] [--ancho <px>]', example: '.pdfvideo --dur 3', mediaType: 'document' },
+  aivideo: { area: 'IA / Voz', description: 'Genera un video corto con Google Flow (máx. 5 créditos).', parameters: '<descripción> [--horizontal] [--cuenta <perfil>]', example: '.aivideo un gato astronauta', requiresArgs: true },
   dado: { area: 'Juegos', description: 'Lanza 1 a 10 dados.', parameters: '[1-10]', example: '.dado 3' },
   moneda: { area: 'Juegos', description: 'Lanza una moneda.', parameters: '[cara|cruz]', example: '.moneda cara' },
   ppt: { area: 'Juegos', description: 'Piedra, papel o tijera.', parameters: '[piedra|papel|tijera]', example: '.ppt tijera' },

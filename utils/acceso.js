@@ -8,12 +8,73 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 const ARCHIVO_USUARIOS = path.resolve('data', 'usuarios-permitidos.json')
+const ARCHIVO_GRUPOS_ABIERTOS = path.resolve('data', 'grupos-abiertos.json')
 let accesosPorChat = null
+let gruposAbiertos = null
 
 export function normalizarJid(jid = '') {
   const [usuario, servidor] = String(jid).split('@')
   if (!usuario || !servidor) return ''
   return `${usuario.split(':')[0]}@${servidor}`
+}
+
+// ── Acceso abierto por grupo ─────────────────────────────────────────────
+// Cuando el propietario o un administrador usa .activargrupo, todos los
+// miembros de ese grupo pueden usar el bot. El permiso es por grupo y no se
+// guarda miembro por miembro.
+
+function cargarGruposAbiertos() {
+  if (gruposAbiertos) return gruposAbiertos
+  try {
+    const datos = JSON.parse(fs.readFileSync(ARCHIVO_GRUPOS_ABIERTOS, 'utf8'))
+    const entradas = Array.isArray(datos.grupos)
+      ? datos.grupos
+      : Object.keys(datos.grupos || {})
+    gruposAbiertos = new Set(entradas.map(normalizarJid).filter(Boolean))
+  } catch {
+    gruposAbiertos = new Set()
+  }
+  return gruposAbiertos
+}
+
+function guardarGruposAbiertos() {
+  const carpeta = path.dirname(ARCHIVO_GRUPOS_ABIERTOS)
+  fs.mkdirSync(carpeta, { recursive: true })
+  const temporal = `${ARCHIVO_GRUPOS_ABIERTOS}.tmp`
+  const grupos = [...cargarGruposAbiertos()].sort()
+  fs.writeFileSync(temporal, JSON.stringify({ grupos }, null, 2) + '\n')
+  fs.renameSync(temporal, ARCHIVO_GRUPOS_ABIERTOS)
+}
+
+/** ¿El grupo tiene el acceso abierto para todos sus miembros? */
+export function grupoConAccesoAbierto(chatJid) {
+  const chat = normalizarJid(chatJid)
+  return chat.endsWith('@g.us') && cargarGruposAbiertos().has(chat)
+}
+
+/** Abre el acceso del bot a todos los miembros del grupo. */
+export function abrirAccesoGrupo(chatJid) {
+  const chat = normalizarJid(chatJid)
+  if (!chat.endsWith('@g.us')) return false
+  const grupos = cargarGruposAbiertos()
+  if (grupos.has(chat)) return false
+  grupos.add(chat)
+  guardarGruposAbiertos()
+  return true
+}
+
+/** Cierra el acceso abierto del grupo. */
+export function cerrarAccesoGrupo(chatJid) {
+  const chat = normalizarJid(chatJid)
+  const grupos = cargarGruposAbiertos()
+  const eliminado = grupos.delete(chat)
+  if (eliminado) guardarGruposAbiertos()
+  return eliminado
+}
+
+/** Lista los grupos con acceso abierto. */
+export function listarGruposConAccesoAbierto() {
+  return [...cargarGruposAbiertos()]
 }
 
 function cargarAccesos() {
@@ -74,8 +135,13 @@ function listaJids(jids) {
 export function usuarioPermitidoEnChat(chatJid, usuarioJids) {
   const chat = normalizarJid(chatJid)
   const candidatos = listaJids(usuarioJids)
+  if (!candidatos.length) return false
+
+  // Los grupos activados con .activargrupo dejan entrar a todos sus miembros.
+  if (grupoConAccesoAbierto(chat)) return true
+
   const usuarios = cargarAccesos().get(chat)
-  if (!usuarios || !candidatos.length) return false
+  if (!usuarios) return false
 
   // El acceso otorgado con .add_user es permanente hasta .delete_user.
   return candidatos.some((usuario) => usuarios.has(usuario))

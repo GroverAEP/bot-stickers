@@ -3,7 +3,11 @@
 // Solo el propietario o un administrador del grupo pueden usarlo. Es uno de
 // los pocos comandos que se atienden cuando el grupo está desactivado.
 import config from '../config.js'
-import { normalizarJid } from '../utils/acceso.js'
+import {
+  abrirAccesoGrupo,
+  grupoConAccesoAbierto,
+  normalizarJid
+} from '../utils/acceso.js'
 import { activarGrupo, estaDesactivado } from '../utils/grupos-desactivados.js'
 
 export const nombre = [
@@ -39,9 +43,9 @@ function buscarParticipante(meta, jids) {
 
 function ayuda(p) {
   return `🔌 *Activar el bot en el grupo*\n\n` +
-    `Reactiva el bot en un grupo donde fue desactivado por votación.\n` +
+    `Reactiva el bot y abre su uso a todos los miembros del grupo.\n` +
     `_Uso: ${p}activargrupo_\n\n` +
-    `Solo el propietario o un administrador del grupo pueden reactivarlo.`
+    `Solo el propietario o un administrador del grupo pueden usarlo.`
 }
 
 export async function ejecutar(sock, msg) {
@@ -54,11 +58,7 @@ export async function ejecutar(sock, msg) {
     }, { quoted: msg })
   }
 
-  if (!estaDesactivado(jid)) {
-    return sock.sendMessage(jid, {
-      text: `ℹ️ El bot ya está activo en este grupo.`
-    }, { quoted: msg })
-  }
+  const estabaDesactivado = estaDesactivado(jid)
 
   const esPropietario = msg.key.fromMe
     || (config.propietario && soloNumero(config.propietario) === soloNumero(msg.key.participant || msg.key.remoteJid))
@@ -88,9 +88,26 @@ export async function ejecutar(sock, msg) {
     }, { quoted: msg })
   }
 
-  activarGrupo(jid)
+  const reactivado = estabaDesactivado ? activarGrupo(jid) : false
+  const abiertoAhora = abrirAccesoGrupo(jid)
+  const yaAbierto = !abiertoAhora && grupoConAccesoAbierto(jid)
+
+  if (reactivado || abiertoAhora) {
+    return sock.sendMessage(jid, {
+      text: `✅ El bot quedó *activado* en este grupo.\n\n` +
+        `Todos los miembros de este grupo pueden usar los comandos ` +
+        `(el acceso es solo para este grupo).`
+    }, { quoted: msg })
+  }
+
+  if (yaAbierto) {
+    return sock.sendMessage(jid, {
+      text: `ℹ️ El bot ya está activo y el acceso ya está abierto ` +
+        `para todos los miembros de este grupo.`
+    }, { quoted: msg })
+  }
+
   return sock.sendMessage(jid, {
-    text: `✅ El bot quedó *activado* en este grupo.\n\n` +
-      `Ya puede responder comandos nuevamente.`
+    text: `ℹ️ El bot ya está activo en este grupo.`
   }, { quoted: msg })
 }

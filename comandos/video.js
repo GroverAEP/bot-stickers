@@ -139,8 +139,9 @@ export async function ejecutar(sock, msg) {
 
   // Un solo mensaje de estado que se edita durante todo el proceso.
   let estado = null
+  const editarOriginal = !!msg.key?.fromMe
   const progreso = async (texto) => {
-    if (!estado) estado = await crearEstado(sock, jid, texto, msg)
+    if (!estado) estado = await crearEstado(sock, jid, texto, msg, { editarOriginal })
     else await estado.editar(texto)
   }
 

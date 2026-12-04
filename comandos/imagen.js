@@ -110,7 +110,7 @@ export async function ejecutar(sock, msg) {
   const estado = await crearEstado(
     sock,
     jid,
-    `🎨 Generando imagen...\n\n_${prompt.slice(0, 200)}_\n\n_Puede tardar un momento._`,
+    '🎨 Generando imagen...',
     msg
   )
 
@@ -121,8 +121,7 @@ export async function ejecutar(sock, msg) {
     const entregar = async (imagen) => {
       if (enviadas.size === 0) await estado.eliminar()
       const caption = enviadas.size === 0
-        ? `🎨 *Imagen generada* · ${modelo} · ${aspecto}` +
-          (cantidad > 1 ? `\n_${cantidad} variantes_` : '')
+        ? `🎨 Imagen generada${cantidad > 1 ? ` · ${cantidad} variantes` : ''}`
         : ''
       await sock.sendMessage(jid, {
         image: imagen.buffer,
