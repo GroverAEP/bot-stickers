@@ -16,6 +16,8 @@ import { descargarMediaConRespaldo } from '../utils/ultimo-media.js'
 
 export const nombre = [
   'pdfvideo',
+  'videopdf',
+  'video-pdf',
   'pdf2video',
   'pdfavideo',
   'pdf-video',
@@ -58,7 +60,8 @@ function ayuda(p, c = 'pdfvideo') {
     `*Ejemplos:*\n` +
     `• ${p}${c} --dur 3\n` +
     `• ${p}${c} --dur 2 --ancho 960\n\n` +
-    `_Máximo ${MAX_PAGINAS} páginas._`
+    `_Máximo ${MAX_PAGINAS} páginas._\n` +
+    `_En Termux instala el renderizador: pkg install poppler_`
 }
 
 function parsearOpciones(texto, prefijo) {
@@ -131,6 +134,76 @@ function paginasOrdenadas(directorio, prefijo) {
 }
 
 /**
+ * Renderiza las páginas del PDF probando los motores disponibles.
+ * En Termux: `pkg install poppler`, `pkg install mupdf` o
+ * `pkg install ghostscript`. Todos producen pagina-1.png, pagina-2.png…
+ */
+async function renderizarPaginas(rutaPdf, temporal) {
+  const prefijo = 'pagina'
+
+  const motores = [
+    {
+      nombre: 'pdftoppm (poppler)',
+      bin: 'pdftoppm',
+      args: [
+        '-png', '-r', '120', '-f', '1', '-l', String(MAX_PAGINAS),
+        rutaPdf, path.join(temporal, prefijo)
+      ]
+    },
+    {
+      nombre: 'pdftocairo (poppler)',
+      bin: 'pdftocairo',
+      args: [
+        '-png', '-r', '120', '-f', '1', '-l', String(MAX_PAGINAS),
+        rutaPdf, path.join(temporal, prefijo)
+      ]
+    },
+    {
+      nombre: 'mutool (mupdf)',
+      bin: 'mutool',
+      args: [
+        'draw', '-r', '120', '-o', path.join(temporal, `${prefijo}-%d.png`),
+        rutaPdf, `1-${MAX_PAGINAS}`
+      ]
+    },
+    {
+      nombre: 'gs (ghostscript)',
+      bin: 'gs',
+      args: [
+        '-dSAFER', '-dBATCH', '-dNOPAUSE',
+        '-sDEVICE=png16m', '-r120',
+        '-dFirstPage=1', `-dLastPage=${MAX_PAGINAS}`,
+        `-sOutputFile=${path.join(temporal, `${prefijo}-%d.png`)}`,
+        rutaPdf
+      ]
+    }
+  ]
+
+  const errores = []
+  for (const motor of motores) {
+    const resultado = await correrProceso(motor.bin, motor.args)
+    const paginas = paginasOrdenadas(temporal, prefijo)
+    if (paginas.length) return { ok: true, paginas, motor: motor.nombre }
+
+    const detalle = (resultado.stderr || resultado.stdout || '').trim()
+      .split('\n').slice(-3).join('\n')
+    if (detalle) errores.push(`${motor.nombre}: ${detalle}`)
+  }
+
+  return {
+    ok: false,
+    paginas: [],
+    error:
+      'No pude convertir el PDF a imágenes.\n' +
+      'Instala un renderizador de PDF:\n' +
+      '• Termux: `pkg install poppler` (recomendado)\n' +
+      '• Alternativas: `pkg install mupdf` o `pkg install ghostscript`\n' +
+      '• Debian/Ubuntu: `sudo apt install poppler-utils`\n' +
+      (errores.length ? `\nDetalle: ${errores.slice(-2).join(' | ')}` : '')
+  }
+}
+
+/**
  * Convierte un buffer PDF en un buffer MP4.
  * Devuelve { video, paginas, dur, ancho }.
  * onProgress(texto) permite ir editando el mensaje de estado.
@@ -153,22 +226,10 @@ export async function convertirPdfABuffer(
       `_Puede tardar según el tamaño del PDF._`
     )
 
-    const prefijo = 'pagina'
-    const render = await correrProceso('pdftoppm', [
-      '-png',
-      '-r', '120',
-      '-f', '1',
-      '-l', String(MAX_PAGINAS),
-      rutaPdf,
-      path.join(temporal, prefijo)
-    ])
-
-    const paginas = paginasOrdenadas(temporal, prefijo)
-    if (!paginas.length) {
-      const detalle = (render.stderr || '').trim().split('\n').slice(-3).join('\n')
-      throw new Error(
-        detalle || 'No pude convertir el PDF a imágenes. Verifica que sea un PDF válido.'
-      )
+    const render = await renderizarPaginas(rutaPdf, temporal)
+    const paginas = render.paginas
+    if (!render.ok || !paginas.length) {
+      throw new Error(render.error || 'No pude convertir el PDF a imágenes.')
     }
 
     await onProgress(

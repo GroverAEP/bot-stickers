@@ -5,9 +5,12 @@ import {
   ASPECTOS,
   MODELOS,
   ajustesGflow,
-  generarImagen
+  generarImagen,
+  gflowDisponible
 } from '../utils/gflow.js'
 import { contextoMedia, normalizarMedia } from '../utils/media-message.js'
+import { esTermux } from '../utils/entorno.js'
+import { generarImagenHttp } from '../utils/generacion-http.js'
 
 export const nombre = ['img', 'imagen', 'imagina', 't2i', 'generar']
 
@@ -45,7 +48,9 @@ function ayuda(p) {
     `Modelos: ${MODELOS.join(', ')}\n\n` +
     `_También puedes responder a un texto con ${p}img._\n` +
     `_Si Google rechaza el prompt por políticas, acórtalo o describe una sola persona._\n` +
-    `_Configura la cuenta con ${p}ajustes gflow._`
+    `_Configura la cuenta con ${p}ajustes gflow._\n\n` +
+    `_En Termux (sin Chromium) se usa automáticamente el respaldo HTTP de Pollinations._\n` +
+    `_Sin clave, el servicio gratuito permite ~1 imagen cada 45 s; con POLLINATIONS_API_KEY no hay ese límite._`
 }
 
 /**
@@ -131,23 +136,48 @@ export async function ejecutar(sock, msg) {
       enviadas.add(imagen.nombre)
     }
 
-    const resultado = await generarImagen({
-      prompt,
-      aspecto,
-      modelo,
-      cantidad,
-      cuenta,
-      prefijo: p,
-      timeoutMs: cfg.esperaSegundos * 1000,
-      onImagen: entregar
-    })
+    // En Termux no hay Chromium para gflow; también se usa el respaldo HTTP
+    // cuando gflow no está instalado.
+    const usarHttp = esTermux() || !(await gflowDisponible())
+
+    let resultado
+    if (usarHttp) {
+      resultado = await generarImagenHttp({
+        prompt,
+        aspecto,
+        cantidad,
+        onImagen: entregar
+      })
+    } else {
+      resultado = await generarImagen({
+        prompt,
+        aspecto,
+        modelo,
+        cantidad,
+        cuenta,
+        prefijo: p,
+        timeoutMs: cfg.esperaSegundos * 1000,
+        onImagen: entregar
+      })
+
+      // Si gflow existe pero no puede arrancar (por ejemplo, sin Chromium),
+      // se reintenta con el respaldo HTTP.
+      if (!resultado.ok && !enviadas.size && /no está instalado|ENOENT|Chromium|Playwright/i.test(resultado.error || '')) {
+        resultado = await generarImagenHttp({
+          prompt,
+          aspecto,
+          cantidad,
+          onImagen: entregar
+        })
+      }
+    }
 
     if (!resultado.ok && !enviadas.size) {
       return estado.editar(`❌ No se pudo generar la imagen.\n\n${resultado.error || ''}`.trim())
     }
 
     // Por si alguna imagen no se detectó durante la generación.
-    for (const imagen of resultado.imagenes) {
+    for (const imagen of resultado.imagenes || []) {
       if (!enviadas.has(imagen.nombre)) await entregar(imagen)
     }
   } catch (err) {

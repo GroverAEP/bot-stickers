@@ -56,6 +56,22 @@ export default {
   // También puedes colocar un archivo 'cookies.txt' en la carpeta raíz del bot.
   navegadorCookies: '',
 
+  // ── Respaldo HTTP para generar imágenes/video sin Chromium ─────────
+  // En Termux no hay Chromium/Playwright, así que .img, .furryzone y
+  // .aivideo usan Pollinations por HTTP cuando gflow/Furryzone no están
+  // disponibles. Las imágenes funcionan sin clave; el video necesita una
+  // clave gratuita de https://enter.pollinations.ai/keys.
+  generacionHttp: {
+    // Vacío = lee POLLINATIONS_API_KEY del entorno.
+    pollinationsKey: '',
+    // Modelo de imagen de Pollinations ('' = flux).
+    imagenModelo: '',
+    // Modelo de video de Pollinations.
+    videoModelo: 'google/veo-3.1-fast',
+    // Duración del video en segundos (1-15).
+    duracionVideo: 4
+  },
+
   // ── Módulo nuevo: IA de audio/voz (.voz) ──────────────────────────
   // Hugging Face (Transformers.js) transcribe localmente con un modelo
   // Whisper cuantizado ONNX. Ollama procesa el texto con un modelo GGUF.

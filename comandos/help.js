@@ -68,9 +68,10 @@ function medios(p) {
     `• *${p}frame* ó *${p}fotograma*\n` +
     `  Extrae una imagen de un segundo concreto del video.\n` +
     `  _Uso: ${p}frame <segundo> — ej: ${p}frame 5, ${p}frame 1:30_\n\n` +
-    `• *${p}pdfvideo* ó *${p}pdf*\n` +
+    `• *${p}pdfvideo* ó *${p}videopdf* ó *${p}pdf*\n` +
     `  Convierte un PDF en un video MP4 (una página por diapositiva).\n` +
-    `  _Uso: responde a un PDF con ${p}pdfvideo [--dur 3] [--ancho 1280]._\n\n` +
+    `  _Uso: responde a un PDF con ${p}pdfvideo [--dur 3] [--ancho 1280]._\n` +
+    `  _En Termux: pkg install poppler._\n\n` +
     `• *${p}slideshow* ó *${p}videoimagenes*\n` +
     `  Crea un video con varias imágenes, transiciones y efecto Ken Burns.\n` +
     `  _Uso: ${p}slideshow [n] [--decir "texto"] — usa un álbum o las imágenes recientes._\n` +
@@ -130,9 +131,11 @@ function imagenes(p) {
     `  Edita o transforma una imagen citada (image-to-image).\n` +
     `  _Uso: responde a una imagen con ${p}editar cambia solo el fondo por una playa_\n` +
     `  _Opciones: --aspecto, --modelo, -n, --cuenta_\n\n` +
-    `• *${p}aivideo* ó *${p}flowvideo*\n` +
+    `• *${p}aivideo* ó *${p}iavideo* ó *${p}flowvideo*\n` +
     `  Genera un video corto con Google Flow (máx. 5 créditos).\n` +
-    `  _Uso: ${p}aivideo un gato astronauta --horizontal_\n\n` +
+    `  _Uso: ${p}aivideo un gato astronauta --horizontal_\n` +
+    `  _Con imagen: responde a una foto con ${p}aivideo movimiento suave de cámara._\n` +
+    `  _En Termux se usa el respaldo HTTP de Pollinations (requiere POLLINATIONS_API_KEY)._\n\n` +
     `• *${p}gflow credits*\n` +
     `  Muestra los créditos de Google Flow.\n` +
     `  _También: ${p}creditos_\n\n` +
@@ -167,7 +170,8 @@ function furryzone(p) {
     `*Ejemplo con cantidad:*\n` +
     `${p}fz un lobo con bufanda --n 4\n\n` +
     `_También puedes responder a un texto con ${p}furryzone._\n` +
-    `_Motor: Perchance / Furchance con Chromium (Playwright)._`
+    `_Motor: Perchance / Furchance con Chromium (Playwright)._\n` +
+    `_En Termux se usa el respaldo HTTP de Pollinations automáticamente._`
 }
 
 function ia(p) {

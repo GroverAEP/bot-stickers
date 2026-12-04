@@ -152,7 +152,9 @@ function ejecutarBin(bin, args, { timeoutMs = 180000, env = {} } = {}) {
     try {
       hijo = spawn(bin, args, {
         stdio: ['ignore', 'pipe', 'pipe'],
-        env: { ...process.env, ...env }
+        // Evita que la comprobación de actualizaciones de gflow bloquee o
+        // ensucie la salida en cada comando.
+        env: { GFLOW_CLI_UPDATE_CHECK: '0', ...process.env, ...env }
       })
     } catch (err) {
       resolve({ ok: false, code: null, stdout: '', stderr: err.message })
@@ -226,6 +228,21 @@ export async function estadoInstalacion() {
   return { instalado: true, version, error: null }
 }
 
+let cacheGflowDisponible = null
+
+/** Comprobación rápida y cacheada para decidir si usar gflow o el respaldo HTTP. */
+export async function gflowDisponible() {
+  if (cacheGflowDisponible !== null) return cacheGflowDisponible
+  const estado = await estadoInstalacion()
+  cacheGflowDisponible = estado.instalado
+  return cacheGflowDisponible
+}
+
+/** Olvida el resultado cacheado (tras instalar gflow desde el bot). */
+export function olvidarGflowDisponible() {
+  cacheGflowDisponible = null
+}
+
 /**
  * Instala gflow-cli y Chromium para Playwright.
  * Es la misma secuencia que se usa en Termux.
@@ -256,6 +273,8 @@ export async function instalarGflow() {
   })
 
   const estado = await estadoInstalacion()
+  olvidarGflowDisponible()
+  cacheGflowDisponible = estado.instalado
   return { ok: pasos.every((p) => p.ok) && estado.instalado, pasos, estado }
 }
 
@@ -509,6 +528,8 @@ export function generarVideo({
   prompt,
   aspecto = '9:16',
   cuenta = '',
+  referencia = '',
+  modo = 'auto',
   timeoutMs = 600000,
   prefijo = '.'
 } = {}) {
@@ -528,8 +549,19 @@ export function generarVideo({
     const ratio = VIDEO_ASPECTOS.includes(aspecto) ? aspecto : '9:16'
     const temporal = fs.mkdtempSync(path.join(os.tmpdir(), 'gflow_video_'))
 
-    const args = [
-      'video', 't2v', prompt,
+    // t2v = solo texto · i2v = anima una imagen inicial · r2v = imagen de
+    // referencia/ingrediente. Con imagen y sin modo explícito, animamos.
+    const modoFinal = modo === 'r2v' && referencia
+      ? 'r2v'
+      : (referencia ? 'i2v' : 't2v')
+
+    const args = modoFinal === 'i2v'
+      ? ['video', 'i2v', '--initial-frame', referencia, prompt]
+      : modoFinal === 'r2v'
+        ? ['video', 'r2v', prompt, '--ref', referencia]
+        : ['video', 't2v', prompt]
+
+    args.push(
       '--aspect', ratio,
       '--model', VIDEO_MODELO,
       '--duration', String(VIDEO_DURACION),
@@ -538,7 +570,7 @@ export function generarVideo({
       '--max-credits', String(VIDEO_CREDITOS_MAX),
       '--out-dir', temporal,
       '--json'
-    ]
+    )
     if (cuenta) args.push('--profile', cuenta)
 
     try {

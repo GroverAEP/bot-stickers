@@ -491,12 +491,22 @@ termux-setup-storage
 ### 3. Instalar dependencias
 
 ```bash
-pkg install git nodejs-lts ffmpeg python -y
+pkg install git nodejs-lts ffmpeg python poppler -y
 pip install -U yt-dlp
 ```
 
 > [!NOTE]
-> `ffmpeg` se instala desde los repos de Termux. El bot lo detecta automáticamente. `yt-dlp` es opcional (solo necesario para descargas desde enlaces).
+> `ffmpeg` se instala desde los repos de Termux. El bot lo detecta automáticamente. `yt-dlp` es opcional (solo necesario para descargas desde enlaces). `poppler` aporta `pdftoppm` para convertir PDF a video (`.pdfvideo` / `.videopdf`).
+
+> [!NOTE]
+> **Generación con IA en Termux:** `.img` y `.furryzone` usan automáticamente un respaldo HTTP de Pollinations (sin Chromium). `.aivideo` usa ese mismo respaldo, pero el video requiere una clave gratuita de Pollinations:
+>
+> ```bash
+> export POLLINATIONS_API_KEY="tu_clave"
+> npm start
+> ```
+>
+> Crea la clave en <https://enter.pollinations.ai/keys>. En PC puedes seguir usando Google Flow (gflow-cli) sin clave. `.pdfvideo` funciona con `poppler`, `mupdf` o `ghostscript`; el bot prueba los tres automáticamente.
 
 > [!NOTE]
 > La instalación omite los *peer dependencies* opcionales de Baileys, incluido `sharp`, que no tiene binario compatible con Android/Termux ARM64. También evita scripts de terceros: el bot no los necesita.

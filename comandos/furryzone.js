@@ -14,6 +14,8 @@ import {
   formatearEstilos,
   listarEstilosFurryzone
 } from '../utils/furryzone.js'
+import { esTermux } from '../utils/entorno.js'
+import { generarImagenHttp } from '../utils/generacion-http.js'
 
 export const nombre = [
   'furryzone',
@@ -72,7 +74,8 @@ function ayuda(p) {
     `• ${p}furrystyles — lista de estilos disponibles.\n` +
     `• ${p}furrystyles kawaii — filtra por nombre.\n\n` +
     `_También puedes responder a un texto con ${p}furryzone._\n` +
-    `_Motor: Perchance / Furchance con Chromium (Playwright)._`
+    `_Motor: Perchance / Furchance con Chromium (Playwright)._\n` +
+    `_En Termux se usa automáticamente el respaldo HTTP de Pollinations (sin Chromium)._`
 }
 
 /** Divide respetando comillas simples/dobles para valores con espacios. */
@@ -203,36 +206,77 @@ export async function ejecutar(sock, msg) {
   )
   const salida = base
 
+  // Prompt combinado para el respaldo HTTP (el estilo se describe en texto).
+  const promptHttp = [
+    prompt,
+    opciones.estilo ? `estilo ${opciones.estilo}` : '',
+    'furry art, personaje antropomórfico'
+  ].filter(Boolean).join(', ')
+
+  const generarPorHttp = async () => {
+    const res = await generarImagenHttp({
+      prompt: promptHttp,
+      negativo: opciones.negativo,
+      cantidad,
+      aspecto: '1:1'
+    })
+    if (!res.ok) return { ok: false, error: res.error }
+    return {
+      ok: true,
+      style: opciones.estilo,
+      nsfw: opciones.nsfw,
+      imagenes: res.imagenes.map((img) => ({
+        buffer: img.buffer,
+        mime: img.mimetype
+      }))
+    }
+  }
+
   const tarea = async () => {
+    const usarHttp = esTermux()
     await estado.editar(
-      cantidad > 1
-        ? `🎨 Generando ${cantidad} imágenes...\n_El navegador está pulsando Generate ${cantidad} veces. Espera un momento._`
-        : '🎨 Generando la imagen...\n_El navegador está pulsando Generate. Espera un momento._'
+      usarHttp
+        ? `🎨 Generando ${cantidad > 1 ? `${cantidad} imágenes` : 'la imagen'} por HTTP...\n_Respaldo sin Chromium para Termux._`
+        : cantidad > 1
+          ? `🎨 Generando ${cantidad} imágenes...\n_El navegador está pulsando Generate ${cantidad} veces. Espera un momento._`
+          : '🎨 Generando la imagen...\n_El navegador está pulsando Generate. Espera un momento._'
     )
 
-    const timeoutMs = 120000 + cantidad * 190000
-    const resultado = await ejecutarFurryzone({
-      prompt,
-      negative: opciones.negativo,
-      style: opciones.estilo,
-      output: salida,
-      count: cantidad,
-      nsfw: opciones.nsfw
-    }, { timeoutMs })
+    let resultado
+    if (usarHttp) {
+      resultado = await generarPorHttp()
+    } else {
+      const timeoutMs = 120000 + cantidad * 190000
+      resultado = await ejecutarFurryzone({
+        prompt,
+        negative: opciones.negativo,
+        style: opciones.estilo,
+        output: salida,
+        count: cantidad,
+        nsfw: opciones.nsfw
+      }, { timeoutMs })
+
+      if (!resultado.ok && /Chromium|Playwright|python|ENOENT|browser/i.test(resultado.error || '')) {
+        resultado = await generarPorHttp()
+      }
+    }
 
     if (!resultado.ok) {
       limpiarTemporal(salida)
       const detalle = String(resultado.error || 'Error desconocido').trim()
       await estado.editar(
         `❌ No pude generar la imagen.\n\n${detalle}\n\n` +
-        `_Si falta Playwright: pip install playwright && python3 -m playwright install chromium_`
+        `_En Termux se usa el respaldo HTTP automáticamente._\n` +
+        `_En PC, si falta Playwright: pip install playwright && python3 -m playwright install chromium_`
       )
       return
     }
 
-    const imagenes = Array.isArray(resultado.images) && resultado.images.length
-      ? resultado.images
-      : (resultado.path ? [{ path: resultado.path, mime: resultado.mime }] : [])
+    const imagenes = Array.isArray(resultado.imagenes) && resultado.imagenes.length
+      ? resultado.imagenes
+      : (Array.isArray(resultado.images) && resultado.images.length
+        ? resultado.images.map((i) => ({ path: i.path, mime: i.mime }))
+        : (resultado.path ? [{ path: resultado.path, mime: resultado.mime }] : []))
 
     if (!imagenes.length) {
       limpiarTemporal(salida)
@@ -254,13 +298,15 @@ export async function ejecutar(sock, msg) {
 
     for (let i = 0; i < imagenes.length; i++) {
       const imagen = imagenes[i]
-      let buffer
-      try {
-        buffer = fs.readFileSync(imagen.path)
-      } catch (err) {
-        console.error('No pude leer la imagen generada:', imagen.path, err.message)
-        limpiarTemporal(imagen.path)
-        continue
+      let buffer = imagen.buffer
+      if (!buffer) {
+        try {
+          buffer = fs.readFileSync(imagen.path)
+        } catch (err) {
+          console.error('No pude leer la imagen generada:', imagen.path, err.message)
+          limpiarTemporal(imagen.path)
+          continue
+        }
       }
 
       const caption = imagenes.length === 1
@@ -270,7 +316,7 @@ export async function ejecutar(sock, msg) {
       try {
         await sock.sendMessage(jid, {
           image: buffer,
-          mimetype: imagen.mime || 'image/jpeg',
+          mimetype: imagen.mime || imagen.mimetype || 'image/jpeg',
           caption
         }, { quoted: i === 0 ? msg : undefined })
       } catch (err) {
