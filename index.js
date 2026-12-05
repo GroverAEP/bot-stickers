@@ -142,6 +142,79 @@ let codigoPendiente = null
 let ultimoCodigo = null
 let ultimoCodigoNumero = ''
 let ultimoCodigoAt = 0
+let watchdogSesion = null
+let reinicioProgramado = false
+
+const SESION_DIR = path.resolve('sesion')
+const CREDS_PATH = path.join(SESION_DIR, 'creds.json')
+// Códigos de WhatsApp que indican que la sesión guardada ya no sirve.
+const CODIGOS_SESION_INVALIDA = new Set([
+  DisconnectReason.loggedOut,        // 401
+  DisconnectReason.forbidden,        // 403
+  DisconnectReason.multideviceMismatch, // 411
+  DisconnectReason.badSession        // 500
+])
+
+function cancelarWatchdog() {
+  if (!watchdogSesion) return
+  clearTimeout(watchdogSesion)
+  watchdogSesion = null
+}
+
+// Comprueba que creds.json exista y contenga una sesión registrada completa.
+// En Baileys `registered` es un booleano; las claves viven en la raíz de creds.
+function sesionValida() {
+  try {
+    if (!fs.existsSync(CREDS_PATH)) return false
+    const datos = JSON.parse(fs.readFileSync(CREDS_PATH, 'utf8'))
+    return Boolean(
+      datos?.registered === true &&
+      datos.me &&
+      datos.noiseKey &&
+      datos.signedIdentityKey
+    )
+  } catch {
+    return false
+  }
+}
+
+function limpiarSesion(motivo = '') {
+  try { fs.rmSync(SESION_DIR, { recursive: true, force: true }) } catch {}
+  metodoConexion = null
+  ultimoCodigo = null
+  ultimoCodigoNumero = ''
+  ultimoCodigoAt = 0
+  codigoPendiente = null
+  if (motivo) console.log(`\n🧹 ${motivo}\n   Se pedirá vincular WhatsApp de nuevo.\n`)
+}
+
+// Borra la sesión inválida y reinicia el flujo de vinculación. No cierra el
+// proceso: en modo interactivo vuelve a preguntar QR o código.
+function reiniciarConSesionNueva(motivo) {
+  if (reinicioProgramado) return
+  reinicioProgramado = true
+  cancelarWatchdog()
+  limpiarSesion(motivo)
+  reconectando = false
+  setTimeout(() => {
+    iniciar().catch(err => logError('Reinicio con sesión nueva', err))
+  }, 1200)
+}
+
+// Una sesión registrada debe abrir conexión. Si tras el margen sigue sin
+// abrir (y sin mostrar QR), se considera caducada para no quedarse colgada.
+function programarWatchdog(registrada) {
+  cancelarWatchdog()
+  if (!registrada) return
+  watchdogSesion = setTimeout(() => {
+    watchdogSesion = null
+    if (['abierto', 'esperando_qr', 'cerrado'].includes(estadoSocket)) return
+    reiniciarConSesionNueva(
+      'La sesión guardada no abrió conexión con WhatsApp.'
+    )
+  }, 75000)
+  watchdogSesion.unref?.()
+}
 
 function resolverEsperaQr(qr) {
   if (!esperaQr) return
@@ -204,7 +277,8 @@ const localApi = crearServidorLocal({
   },
   onLogout: async () => {
     try { await sockActual?.logout() } catch {}
-    try { fs.rmSync(path.resolve('sesion'), { recursive: true, force: true }) } catch {}
+    cancelarWatchdog()
+    limpiarSesion()
     metodoConexion = { tipo: 'qr' }
     reconectando = false
     await iniciar()
@@ -309,6 +383,9 @@ function esMiChat(sock, msg) {
 }
 
 async function iniciar() {
+  reinicioProgramado = false
+  cancelarWatchdog()
+
   // Cierra cualquier socket anterior (evita 2 sockets a la vez => Bad MAC)
   if (sockActual) {
     try { sockActual.ev.removeAllListeners() } catch {}
@@ -321,7 +398,21 @@ async function iniciar() {
   ultimoCodigoNumero = ''
   ultimoCodigoAt = 0
 
-  const { state, saveCreds } = await useMultiFileAuthState('./sesion')
+  // Si la carpeta existe pero creds.json falta o está corrupto, se elimina
+  // para no reutilizar claves viejas que impiden cargar mensajes.
+  if (fs.existsSync(SESION_DIR) && !sesionValida()) {
+    limpiarSesion('La sesión guardada está incompleta o dañada.')
+  }
+
+  let auth
+  try {
+    auth = await useMultiFileAuthState('./sesion')
+  } catch (err) {
+    limpiarSesion(`No pude leer la sesión guardada (${err.message}).`)
+    auth = await useMultiFileAuthState('./sesion')
+  }
+
+  const { state, saveCreds } = auth
   if (!metodoConexion) metodoConexion = await elegirMetodoConexion(state.creds.registered)
   // La versión de Baileys puede quedar desfasada respecto a WhatsApp Web y
   // provocar el error 405 "Connection Failure" antes de mostrar el QR.
@@ -368,8 +459,12 @@ async function iniciar() {
 
   sock.ev.on('creds.update', saveCreds)
 
+  // Si la sesión está registrada, vigila que llegue a abrir conexión.
+  programarWatchdog(state.creds.registered)
+
   sock.ev.on('connection.update', ({ connection, lastDisconnect, qr }) => {
     if (qr) {
+      cancelarWatchdog()
       estadoSocket = 'esperando_qr'
       localApi.onQr(qr)
       resolverEsperaQr(qr)
@@ -379,6 +474,7 @@ async function iniciar() {
       }
     }
     if (connection === 'open') {
+      cancelarWatchdog()
       estadoSocket = 'abierto'
       reconectando = false
       const num = soloNumero(sock.user?.id)
@@ -386,20 +482,22 @@ async function iniciar() {
       logConectado(num, config.soloMiChat)
     }
     if (connection === 'close') {
+      cancelarWatchdog()
       estadoSocket = 'cerrado'
       const code = lastDisconnect?.error?.output?.statusCode
       const motivo = lastDisconnect?.error?.message || 'sin detalle'
       localApi.onDisconnected(code, motivo)
-      if (code === DisconnectReason.loggedOut) {
-        logError('Sesión cerrada', 'Ejecuta: npm run reset y luego npm start')
-        if (process.env.CITEVA_API_HEADLESS === '1') {
-          try { fs.rmSync(path.resolve('sesion'), { recursive: true, force: true }) } catch {}
-          metodoConexion = { tipo: 'qr' }
-          setTimeout(() => iniciar().catch(err => logError('Reinicio tras logout', err)), 1500)
-          return
-        }
-        process.exit(0)
+
+      // Logout, sesión prohibida, multidispositivo desincronizado o sesión
+      // dañada: la sesión guardada ya no sirve. Se borra y se vuelve a pedir
+      // la vinculación (QR o código) sin cerrar el proceso.
+      if (CODIGOS_SESION_INVALIDA.has(code)) {
+        reiniciarConSesionNueva(
+          `Sesión de WhatsApp inválida (${DisconnectReason[code] || code}).`
+        )
+        return
       }
+
       if (reconectando) return
       reconectando = true
       logDesconectado(code, motivo)
