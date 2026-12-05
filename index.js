@@ -473,8 +473,9 @@ async function iniciar() {
       resolverEsperaQr(qr)
       if (metodoConexion.tipo === 'qr') {
         console.log('\nEscanea este código QR en WhatsApp > Dispositivos vinculados:\n')
-        // small: true usa medios bloques y reduce el QR a la mitad de tamaño.
-        qrcode.generate(qr, { small: true })
+        // Se usa el QR grande: el modo "small" (medios bloques) no se
+        // escanea bien en todos los terminales.
+        qrcode.generate(qr, { small: false })
       }
     }
     if (connection === 'open') {
