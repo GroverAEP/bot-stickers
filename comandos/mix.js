@@ -99,12 +99,32 @@ function fpsDeBuffer(buffer) {
  * - 'crop': recorta al centro a formato cuadrado 1:1 (512x512)
  * - 'full': centra el video dentro de un cuadro 512x512 con márgenes transparentes
  */
+function dimensionesDeRatio(modo, scale) {
+  const texto = String(modo || '')
+  const m = texto.match(/(\d+(?:[.,]\d+)?)\s*[:xX\/]\s*(\d+(?:[.,]\d+)?)/)
+  if (!m) return null
+  const w = Math.max(1, Math.round(Number(m[1])))
+  const h = Math.max(1, Math.round(Number(m[2])))
+  const maxLado = Math.max(1, Math.round(Number(scale) || 512))
+  const largo = Math.max(w, h)
+  const ancho = Math.max(1, Math.round((maxLado * w) / largo))
+  const alto = Math.max(1, Math.round((maxLado * h) / largo))
+  return { ancho, alto }
+}
+
 function obtenerFiltroEscala(modo, scale) {
   if (modo === 'crop') {
     return `crop='min(iw,ih)':'min(iw,ih)',scale=${scale}:${scale}`
   }
   if (modo === 'full') {
     return `scale=${scale}:${scale}:force_original_aspect_ratio=decrease,pad=512:512:(512-iw)/2:(512-ih)/2:color=0x00000000`
+  }
+  const dims = dimensionesDeRatio(modo, scale)
+  if (dims) {
+    // Ratio personalizado: todo el video entra completo (sin recortar) dentro del
+    // cuadro definido, con barras transparentes si la proporcion es diferente.
+    const { ancho, alto } = dims
+    return `scale=${ancho}:${alto}:force_original_aspect_ratio=decrease:flags=lanczos,pad=${ancho}:${alto}:(${ancho}-iw)/2:(${alto}-ih)/2:color=0x00000000`
   }
   // 'aspect': Redimensiona al formato de sticker de WhatsApp conservando su proporción exacta
   return `scale='if(gt(a,1),${scale},-2)':'if(gt(a,1),-2,${scale})'`
@@ -315,6 +335,15 @@ export async function ejecutar(sock, msg, opciones = {}) {
   if (/\b(crop|c|cuadrado)\b/i.test(texto)) modoAspecto = 'crop'
   else if (/\b(full|f|completo)\b/i.test(texto)) modoAspecto = 'full'
   else if (/\b(aspect|a|aspecto)\b/i.test(texto)) modoAspecto = 'aspect'
+
+  // Ratio personalizado: `.mix 1:1`, `.mix 16:9`, etc. Se usa la proporción
+  // completa del video dentro del cuadro indicado (sin recortar).
+  const ratioPersonalizado = texto.match(/\b(\d{1,3}(?:[.,]\d+)?)\s*:\s*(\d{1,3}(?:[.,]\d+)?)\b/)
+  if (ratioPersonalizado) {
+    const anio = Math.max(1, Math.round(Number(ratioPersonalizado[1])))
+    const adenio = Math.max(1, Math.round(Number(ratioPersonalizado[2])))
+    modoAspecto = `${anio}:${adenio}`
+  }
 
   const ctx = msg.message?.extendedTextMessage?.contextInfo
     || msg.message?.videoMessage?.contextInfo

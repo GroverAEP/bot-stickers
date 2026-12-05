@@ -68,13 +68,14 @@ El prefijo por defecto es `.` (configurable en `config.js`).
 | Comando | Alias | Descripción |
 | :--- | :--- | :--- |
 | `.s` | `.sticker` | Convierte imagen, video o GIF a sticker. Modos: `aspect`, `crop`, `full`. |
-| `.mix` | `.sa`, `.sticker-audio` | Crea un **Sound Sticker** a partir de un video. Funciona con el video como pie de foto, citando un video o enviando el video y luego `.mix` (sin citar). |
+| `.mix` | `.sa`, `.sticker-audio` | Crea un **Sound Sticker** a partir de un video. Funciona con el video como pie de foto, citando un video o enviando el video y luego `.mix` (sin citar). Modos: `aspect`, `crop`, `full` o ratio `1:1`, `16:9`, `9:16`, etc. |
 | `.mixsplit` | `.mix2`, `.partir`, `.splitmix` | Divide un video temporalmente a la mitad en **2 stickers animados con audio** (Parte 1 y Parte 2). |
 | `.mixlr` | `.mixh`, `.partirlr`, `.mitades` | Divide un video horizontalmente en **2 stickers [Izquierda ◀ \| ▶ Derecha] con sonido**, que al unirse forman el video completo. |
 | `.mixlink` | `.mixurl`, `.saurl` | Descarga un video de YouTube/TikTok/Instagram (o usa un video citado) y crea un **Sound Sticker**. |
 | `.remix` | `.reemplazar`, `.cambiar-audio`, `.tiktok-audio` | Crea un Sound Sticker con el video/audio de TikTok, YouTube, Instagram u otra red, o reemplaza el audio de un sticker citado conservando su imagen/animación. |
 | `.mixcolor` | `.mixc`, `.coloraudio` | Crea un Sound Sticker con un ecualizador multicolor que se anima con el audio. |
-| `.ssa` | `.sticker-sound`, `.soundsticker` | Guarda un sticker o una imagen en caché y luego lo fusiona con el audio de un audio o video citado para crear un Sound Sticker. La caché se limpia al enviar el resultado. Si el sticker dura más que el audio, se recorta a la duración del audio. |
+| `.ssa` | `.sticker-sound`, `.soundsticker` | Guarda un sticker o una imagen en caché y luego lo fusiona con el audio de un audio o video citado para crear un Sound Sticker. La caché se limpia al enviar el resultado. Si el sticker dura más que el audio, se recorta en alta calidad a la duración del audio. Si es más corto o igual, se envía sin re-codificar (conserva calidad y FPS). |
+| `.quitarfondo` | `.sinfondo`, `.nofondo`, `.removerfondo`, `.bgremove` | Quita el fondo de una imagen o sticker (modelo Xenova/modnet) conservando transparencia y, si existe, el audio. |
 | `.calidad` | `.hd`, `.mejorar`, `.upscale`, `.nitido`, `.sharp`, `.enfoque`, `.restaurar` | Mejora un sticker WebP: re-codifica en alta calidad, escala hasta 512 px, conserva transparencia/animación y el audio si es Sound Sticker. Acepta stickers, imágenes y videos. |
 | `.pack` / `.packn` | `.stickerpack`, `.spack` | Crea un **pack de stickers sin audio** (hasta 15) a partir de enlaces separados por `-`. Acepta imágenes directas y videos de YouTube, TikTok, Instagram, etc. |
 | `.packa` | `.packaudio`, `.packconaudio` | Crea hasta 15 **stickers con audio** extrayendo el sonido de los videos de los enlaces. Se envían como Sound Stickers individuales (WhatsApp no admite audio dentro de un pack nativo). |
@@ -154,6 +155,14 @@ El prefijo por defecto es `.` (configurable en `config.js`).
 - `fps`, `crop` y `hd` se pueden combinar en cualquier orden.
 - Si el sticker pesa demasiado, se reduce la resolución para respetar el límite de WhatsApp, pero se mantienen los FPS solicitados.
 - El audio del video se conserva en todos los modos (Sound Sticker).
+- Añadir un ratio como `1:1`, `16:9` o `9:16` (`.mix 16:9`) ajusta el sticker al cuadro indicado **sin recortar**, manteniendo todo el video visible y con la misma lógica de calidad/FPS.
+
+#### Quitar fondo (`.quitarfondo`)
+
+- Remueve el fondo usando el modelo de detección de fondo transparente.
+- Funciona con imágenes y stickers (animados o estáticos).
+- Los stickers animados se procesan por frames (por defecto 10 FPS / 60 frames).
+- Si el origen es un Sound Sticker, conserva el audio adjunto.
 
 ### 📥 Descargas y Edición
 

@@ -28,7 +28,8 @@ function stickers(p) {
     `  Sticker animado con sonido (Sound Sticker).\n` +
     `  _Uso: ${p}mix, ${p}mix crop, ${p}mix full._\n` +
     `  _Añade *fps* para conservar los FPS originales: ${p}mix crop fps._\n` +
-    `  _Añade *hd* para mejorar la calidad: ${p}mix crop fps hd._\n\n` +
+    `  _Añade *hd* para mejorar la calidad: ${p}mix crop fps hd._\n` +
+    `  _Añade un ratio tipo *1:1*, *16:9* o *9:16* para que todo el video quepa completo: ${p}mix 16:9._\n\n` +
     `• *${p}mixsplit* ó *${p}mix2* ó *${p}partir*\n` +
     `  Parte un video en 2 stickers con sonido (Parte 1 y 2).\n\n` +
     `• *${p}mixlr* ó *${p}mixh* ó *${p}partirlr*\n` +
@@ -54,7 +55,10 @@ function stickers(p) {
     `  _Uso: ${p}packa enlace1-enlace2-enlace3_\n\n` +
     `• *${p}stickerfile* ó *${p}webp*\n` +
     `  Descarga el sticker citado como archivo WebP (animado incluido).\n` +
-    `  _Funciona también con stickers de WhatsApp Plus._`
+    `  _Funciona también con stickers de WhatsApp Plus._\n\n` +
+    `• *${p}quitarfondo* ó *${p}sinfondo*\n` +
+    `  Quita el fondo de una imagen o sticker (modelo Xenova/modnet).\n` +
+    `  _Uso: responde a un sticker/imagen/video, opcional: .${p}quitarfondo 10 60 (fps/max frames)._`
 }
 
 function medios(p) {

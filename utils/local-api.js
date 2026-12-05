@@ -205,7 +205,7 @@ function readRawBody(req, maxBytes = 100 * 1024 * 1024) {
 // Catálogo descriptivo para el panel móvil
 const METADATA_COMANDOS = {
   s: { area: 'Stickers', description: 'Convierte imagen, video o GIF a sticker WebP.', parameters: '[aspect|crop|full]', example: '.s crop', mediaType: 'image_or_video' },
-  mix: { area: 'Stickers', description: 'Crea un Sound Sticker animado con audio.', parameters: '[aspect|crop|full]', example: '.mix', mediaType: 'image_or_video' },
+  mix: { area: 'Stickers', description: 'Crea un Sound Sticker animado con audio.', parameters: '[aspect|crop|full|1:1|16:9|9:16]', example: '.mix', mediaType: 'image_or_video' },
   mixsplit: { area: 'Stickers', description: 'Parte un video en 2 stickers con audio.', parameters: '[aspect|crop|full]', example: '.mixsplit', mediaType: 'image_or_video' },
   mixlr: { area: 'Stickers', description: 'Parte un video horizontalmente [Izq | Der] con sonido.', parameters: '[aspect|crop|full]', example: '.mixlr', mediaType: 'image_or_video' },
   mixcolor: { area: 'Stickers', description: 'Sound Sticker con ecualizador multicolor.', parameters: '', example: '.mixcolor', mediaType: 'image_or_video' },
@@ -263,7 +263,8 @@ const METADATA_COMANDOS = {
   cerrar: { area: 'Acceso', description: 'Cierra encuesta abierta.', parameters: '', example: '.cerrar' },
   top: { area: 'Acceso', description: 'Top 5 miembros con más likes.', parameters: '', example: '.top' },
   ajustes: { area: 'Acceso', description: 'Configura encuestas, atajo, IA y Fish.', parameters: '[votos|minutos|atajo|ia|ia_prompt|ia_palabras|ia_contexto|ia_hilos|ia_keep_alive|reset]', example: '.ajustes ia' },
-  help: { area: 'Información', description: 'Lista todos los comandos.', parameters: '', example: '.help' }
+  help: { area: 'Información', description: 'Lista todos los comandos.', parameters: '', example: '.help' },
+  quitarfondo: { area: 'Edicion', description: 'Quita el fondo de una imagen o sticker (modelo Xenova/modnet).', parameters: '[fps <10|12>] [maxframes <60>]', example: '.quitarfondo' }
 }
 
 export function crearServidorLocal({
