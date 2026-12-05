@@ -189,12 +189,15 @@ function limpiarSesion(motivo = '') {
 }
 
 // Borra la sesión inválida y reinicia el flujo de vinculación. No cierra el
-// proceso: en modo interactivo vuelve a preguntar QR o código.
+// proceso: se pasa directo a QR para no quedarse esperando en el menú.
 function reiniciarConSesionNueva(motivo) {
   if (reinicioProgramado) return
   reinicioProgramado = true
   cancelarWatchdog()
   limpiarSesion(motivo)
+  // Tras una sesión inválida no se pregunta el método: se muestra un QR
+  // nuevo de inmediato. Desde la app todavía se puede pedir código.
+  metodoConexion = { tipo: 'qr' }
   reconectando = false
   setTimeout(() => {
     iniciar().catch(err => logError('Reinicio con sesión nueva', err))
@@ -497,6 +500,11 @@ async function iniciar() {
           `Sesión de WhatsApp inválida (${DisconnectReason[code] || code}).`
         )
         return
+      }
+
+      // El QR caducó sin escanearse: se genera uno nuevo automáticamente.
+      if (code === DisconnectReason.timedOut && /QR refs/i.test(motivo)) {
+        console.log('\n⏱️  El código QR caducó. Generando uno nuevo...\n')
       }
 
       if (reconectando) return
