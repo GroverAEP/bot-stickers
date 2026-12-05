@@ -27,7 +27,8 @@ function stickers(p) {
     `• *${p}mix* ó *${p}sa*\n` +
     `  Sticker animado con sonido (Sound Sticker).\n` +
     `  _Uso: ${p}mix, ${p}mix crop, ${p}mix full._\n` +
-    `  _Añade *fps* para conservar los FPS originales: ${p}mix crop fps._\n\n` +
+    `  _Añade *fps* para conservar los FPS originales: ${p}mix crop fps._\n` +
+    `  _Añade *hd* para mejorar la calidad: ${p}mix crop fps hd._\n\n` +
     `• *${p}mixsplit* ó *${p}mix2* ó *${p}partir*\n` +
     `  Parte un video en 2 stickers con sonido (Parte 1 y 2).\n\n` +
     `• *${p}mixlr* ó *${p}mixh* ó *${p}partirlr*\n` +

@@ -35,9 +35,11 @@ export function obtenerAudioDeCache(clave) {
 
 /** Lee un campo desconocido y deja el reader listo para el siguiente. */
 function saltarCampo(reader, wireType) {
-  if (wireType === 0) reader.uint32()
+  // Los varint de 64 bits (timestamps, tamaños) no se pueden leer con
+  // uint32(): hay que consumir el varint completo sin truncarlo.
+  if (wireType === 0) reader.skip()
   else if (wireType === 1) reader.skip(8)
-  else if (wireType === 2) reader.bytes()
+  else if (wireType === 2) reader.skip(reader.uint32())
   else if (wireType === 5) reader.skip(4)
   else throw new Error(`wireType no soportado: ${wireType}`)
 }
@@ -170,7 +172,9 @@ export function instalarParcheStickerConAudio() {
           }
         }
       }
-    } catch (err) {}
+    } catch (err) {
+      if (process.env.CITEVA_DEBUG_SOUND) console.error('sound-sticker decode:', err)
+    }
 
     return resultado
   }
@@ -189,7 +193,9 @@ export function instalarParcheStickerConAudio() {
       if (audio && sticker?.fileSha256) {
         guardarAudioEnCache(sticker.fileSha256, audio)
       }
-    } catch (err) {}
+    } catch (err) {
+      if (process.env.CITEVA_DEBUG_SOUND) console.error('sound-sticker sticker decode:', err)
+    }
 
     return sticker
   }

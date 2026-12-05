@@ -121,31 +121,54 @@ export async function convertirVideoAStickerWebp(
   calidadInicial = 40,
   modoAspecto = 'aspect',
   usarVisualizador = false,
-  fpsPersonalizado = null
+  fpsPersonalizado = null,
+  modoHd = false
 ) {
   const id = Date.now() + '_' + Math.random().toString(36).slice(2, 7)
   const inp = path.join(os.tmpdir(), `mix_vid_in_${id}.mp4`)
   fs.writeFileSync(inp, buffer)
 
   // WhatsApp descarta o congela stickers animados que superan ~850-1000 KB.
-  const MAX_STICKER_SIZE = 850 * 1024
+  // En modo HD se usa el máximo seguro y se prioriza la nitidez.
+  const MAX_STICKER_SIZE = (modoHd ? 1000 : 850) * 1024
   const fps = Math.max(
     1,
     Math.min(30, Number(fpsPersonalizado) || Number(config.fpsSticker) || 12)
   )
 
-  let tiers = [
-    { quality: calidadInicial || 40, scale: 512 },
-    { quality: Math.min(calidadInicial || 40, 30), scale: 440 },
-    { quality: 22, scale: 380 },
-    { quality: 16, scale: 320 },
-    { quality: 10, scale: 280 },
-    { quality: 8,  scale: 240 },
-    { quality: 6,  scale: 200 },
-    { quality: 5,  scale: 160 },
-    { quality: 4,  scale: 128 },
-    { quality: 3,  scale: 96 }
-  ]
+  const calidadBase = Number(calidadInicial) || 40
+
+  // En modo HD nunca se baja a resoluciones minúsculas: se mantiene 512 px y
+  // se reduce la calidad gradualmente, con enfoque para compensar la compresión.
+  const tiers = modoHd
+    ? [
+        { quality: Math.max(calidadBase, 85), scale: 512 },
+        { quality: 92, scale: 512 },
+        { quality: 88, scale: 512 },
+        { quality: 84, scale: 480 },
+        { quality: 80, scale: 448 },
+        { quality: 76, scale: 416 },
+        { quality: 72, scale: 384 },
+        { quality: 68, scale: 352 },
+        { quality: 64, scale: 320 },
+        { quality: 60, scale: 288 },
+        { quality: 56, scale: 256 },
+        { quality: 54, scale: 224 },
+        { quality: 52, scale: 192 },
+        { quality: 50, scale: 160 }
+      ]
+    : [
+        { quality: calidadBase, scale: 512 },
+        { quality: Math.min(calidadBase, 30), scale: 440 },
+        { quality: 22, scale: 380 },
+        { quality: 16, scale: 320 },
+        { quality: 10, scale: 280 },
+        { quality: 8,  scale: 240 },
+        { quality: 6,  scale: 200 },
+        { quality: 5,  scale: 160 },
+        { quality: 4,  scale: 128 },
+        { quality: 3,  scale: 96 }
+      ]
 
   let resultadoFinal = null
   const temporales = [inp]
@@ -156,7 +179,9 @@ export async function convertirVideoAStickerWebp(
       const out = path.join(os.tmpdir(), `mix_vid_out_${id}_${i}.webp`)
       temporales.push(out)
 
-      const filtroVideo = `fps=${fps}:round=near,${obtenerFiltroEscala(modoAspecto, tier.scale)}`
+      // En HD se añade un enfoque suave para recuperar nitidez tras la compresión.
+      const enfoque = modoHd ? ',unsharp=5:5:0.8:3:3:0.3' : ''
+      const filtroVideo = `fps=${fps}:round=near,${obtenerFiltroEscala(modoAspecto, tier.scale)}${enfoque}`
       const filtros = usarVisualizador
         ? [
             '-filter_complex',
@@ -171,7 +196,10 @@ export async function convertirVideoAStickerWebp(
         '-i', inp,
         '-t', String(duracion),
         ...filtros,
-        '-vcodec', 'libwebp',
+        // En HD se usa el encoder animado para conservar todos los frames y
+        // sus tiempos; en el modo normal se mantiene el comportamiento previo.
+        '-vcodec', modoHd ? 'libwebp_anim' : 'libwebp',
+        ...(modoHd ? ['-preset', 'picture'] : []),
         '-lossless', '0',
         '-compression_level', '6',
         '-q:v', String(tier.quality),
@@ -279,6 +307,8 @@ export async function ejecutar(sock, msg, opciones = {}) {
 
   // `.mix fps` (o `.mix crop fps`) conserva el FPS real del video original.
   const usarFpsOriginal = /\bfps\b/i.test(texto)
+  // `.mix hd` mejora la calidad del sticker (más resolución/calidad y enfoque).
+  const usarHd = /\bhd\b/i.test(texto)
 
   // Detección del modo de aspecto: 'aspect' (por defecto), 'crop' (recortar 1:1) o 'full' (con márgenes)
   let modoAspecto = config.modoAspecto || 'aspect'
@@ -359,7 +389,8 @@ export async function ejecutar(sock, msg, opciones = {}) {
       config.calidadSticker ?? 40,
       modoAspecto,
       usarVisualizador,
-      fpsOriginal || null
+      fpsOriginal || null,
+      usarHd
     )
 
     if (!stickerWebp) {
