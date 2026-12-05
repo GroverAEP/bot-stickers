@@ -135,10 +135,23 @@ El prefijo por defecto es `.` (configurable en `config.js`).
 ```
 
 - Funciona respondiendo a un sticker, imagen o video.
-- Conserva la transparencia y la animación del sticker original.
+- Conserva la transparencia y **todos los frames** de la animación (no la convierte en imagen fija).
 - Si el sticker es un **Sound Sticker**, mantiene su audio.
-- Escala hasta **512 px** (el máximo de WhatsApp) y baja la calidad de codificación solo si el archivo supera el límite de tamaño.
+- Escala hasta **512 px** (el máximo de WhatsApp). Los stickers estáticos intentan primero compresión sin pérdida; si pesan demasiado, bajan a calidad alta.
 - No puede recuperar detalles que el sticker original ya perdió por la compresión de WhatsApp.
+
+#### Opciones de `.mix` para videos largos
+
+```text
+.mix --dur 30 --fps 30       # sticker de 30 s manteniendo 30 FPS
+.mix --dur 30 --fps 15       # más liviano, misma duración
+.mix --calidad 70            # más calidad (archivo más pesado)
+```
+
+- `--dur N`: recorta el sticker a N segundos (útil para Sound Stickers de 30 s).
+- `--fps N`: mantiene una tasa de cuadros constante de 1 a 30. No se reduce al comprimir.
+- `--calidad N`: calidad WebP inicial (0-100).
+- La animación usa `libwebp_anim`, por lo que conserva todos los cuadros y sus tiempos.
 
 ### 📥 Descargas y Edición
 
