@@ -6,8 +6,9 @@
 // WAProto (Baileys 7.0.0-rc14) todavía no conoce el campo 134 ni los
 // campos 24/25/26 del sticker, así que agregamos esa compatibilidad en tiempo de
 // ejecución: al recibir (decode) y al enviar (encode).
-import { proto, downloadMediaMessage } from '@whiskeysockets/baileys'
+import { proto, downloadMediaMessage, getMediaKeys } from '@whiskeysockets/baileys'
 import $protobuf from 'protobufjs/minimal.js'
+import { createCipheriv, createHash, createHmac, timingSafeEqual } from 'node:crypto'
 
 const $Writer = $protobuf.Writer
 const $Reader = $protobuf.Reader
@@ -206,6 +207,65 @@ export function instalarParcheStickerConAudio() {
     const resultado = escribirSoundSticker(message, writer)
     return resultado || encodeOriginal.call(this, message, writer)
   }
+}
+
+/**
+ * Genera el `streamingSidecar` del audio del Sound Sticker.
+ *
+ * WhatsApp usa este campo para reproducir el audio mientras se descarga. Sin él
+ * el sticker llega con imagen pero sin sonido (o el audio no se reproduce).
+ * Se re-cifra el audio con la mediaKey del upload y se calcula un HMAC-SHA256
+ * truncado a 10 bytes por cada bloque de 64 KiB del archivo cifrado.
+ */
+export async function agregarStreamingSidecar(audioMessage, audio) {
+  try {
+    if (!audioMessage?.mediaKey || !audioMessage?.fileEncSha256 || !Buffer.isBuffer(audio)) {
+      return audioMessage
+    }
+
+    const { iv, cipherKey, macKey } = await getMediaKeys(
+      Buffer.from(audioMessage.mediaKey),
+      'audio'
+    )
+    if (!iv || !cipherKey || !macKey) return audioMessage
+
+    const cipher = createCipheriv('aes-256-cbc', cipherKey, iv)
+    const cifrado = Buffer.concat([cipher.update(audio), cipher.final()])
+    const mac = createHmac('sha256', macKey)
+      .update(iv)
+      .update(cifrado)
+      .digest()
+      .subarray(0, 10)
+
+    const hash = createHash('sha256').update(cifrado).update(mac).digest()
+    const esperado = Buffer.from(audioMessage.fileEncSha256)
+    if (hash.length !== esperado.length || !timingSafeEqual(hash, esperado)) {
+      if (process.env.CITEVA_DEBUG_SOUND) {
+        console.error('sound-sticker sidecar: el audio cifrado no coincide con fileEncSha256')
+      }
+      return audioMessage
+    }
+
+    const BLOQUE = 64 * 1024
+    const partes = []
+    for (let inicio = 0; inicio < cifrado.length; inicio += BLOQUE) {
+      const previo = inicio === 0 ? iv : cifrado.subarray(inicio - 16, inicio)
+      const bloque = cifrado.subarray(inicio, inicio + BLOQUE)
+      partes.push(
+        createHmac('sha256', macKey)
+          .update(previo)
+          .update(bloque)
+          .digest()
+          .subarray(0, 10)
+      )
+    }
+
+    audioMessage.streamingSidecar = Buffer.concat(partes)
+  } catch (err) {
+    if (process.env.CITEVA_DEBUG_SOUND) console.error('sound-sticker sidecar:', err)
+  }
+
+  return audioMessage
 }
 
 /** Marca un proto.Message para que se envíe como sticker con audio. */

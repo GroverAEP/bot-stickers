@@ -9,7 +9,7 @@ import fs from 'fs'
 import path from 'path'
 import os from 'os'
 import config from '../config.js'
-import { instalarParcheStickerConAudio, marcarStickerConAudio, guardarAudioEnCache } from '../utils/sound-sticker.js'
+import { instalarParcheStickerConAudio, marcarStickerConAudio, guardarAudioEnCache, agregarStreamingSidecar } from '../utils/sound-sticker.js'
 import { agregarExifAWebp } from '../utils/sticker-maker.js'
 import { duracionDeBuffer } from '../utils/edicion-video.js'
 import {
@@ -426,7 +426,7 @@ export async function ejecutar(sock, msg, opciones = {}) {
         audio,
         mimetype: 'audio/ogg; codecs=opus',
         ptt: false,
-        seconds: Math.round(duracionAudio)
+        seconds: Math.max(1, Math.ceil(duracionAudio))
       }, { upload: sock.waUploadToServer })
 
       if (stickerMsg) {
@@ -435,7 +435,8 @@ export async function ejecutar(sock, msg, opciones = {}) {
       }
 
       if (audioMessage) {
-        audioMessage.contextInfo = audioMessage.contextInfo || {}
+        // Sin este campo WhatsApp muestra el sticker pero no reproduce el audio.
+        await agregarStreamingSidecar(audioMessage, audio)
         delete audioMessage.ptt
       }
 
@@ -494,7 +495,7 @@ export async function enviarStickerConAudio(sock, jid, {
   }
 
   if (audio?.length) {
-    const duracion = Math.max(1, Math.round(Number(segundos) || 1))
+    const duracion = Math.max(1, Math.ceil(Number(segundos) || 1))
     const { audioMessage } = await prepareWAMessageMedia({
       audio,
       mimetype: 'audio/ogg; codecs=opus',
@@ -507,7 +508,7 @@ export async function enviarStickerConAudio(sock, jid, {
       stickerMsg.stickerEmoji = stickerMsg.stickerEmoji || '🎵'
     }
     if (audioMessage) {
-      audioMessage.contextInfo = audioMessage.contextInfo || {}
+      await agregarStreamingSidecar(audioMessage, audio)
       delete audioMessage.ptt
     }
 
