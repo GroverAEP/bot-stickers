@@ -14,7 +14,8 @@ import { crearStickerDeImagen } from '../utils/sticker-maker.js'
 import {
   instalarParcheStickerConAudio,
   marcarStickerConAudio,
-  guardarAudioEnCache
+  guardarAudioEnCache,
+  agregarStreamingSidecar
 } from '../utils/sound-sticker.js'
 import { convertirVideoAStickerWebp, extraerAudioOpus } from './mix.js'
 import { crearEstado } from '../utils/estado.js'
@@ -103,7 +104,7 @@ async function duracionAudio(buffer) {
   }
 }
 
-async function duracionSticker(buffer) {
+async function infoSticker(buffer) {
   const id = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`
   const archivo = path.join(os.tmpdir(), `ssa_sticker_${id}.webp`)
   try {
@@ -126,7 +127,10 @@ async function duracionSticker(buffer) {
         if (num && den) fps = num / den
       }
     }
-    return frames > 0 && fps > 0 ? frames / fps : 0
+    return {
+      seconds: frames > 0 && fps > 0 ? frames / fps : 0,
+      fps: fps > 0 ? fps : 0
+    }
   } finally {
     try { if (fs.existsSync(archivo)) fs.unlinkSync(archivo) } catch {}
   }
@@ -194,13 +198,24 @@ export async function ejecutar(sock, msg) {
 
       if (sticker) {
         const animated = esStickerAnimado(buffer, sticker)
-        const seconds = animated ? await duracionSticker(buffer) : 0
-        guardarEnCache(jid, { buffer, animated, seconds: seconds || 5 })
+        const info = animated ? await infoSticker(buffer) : { seconds: 0, fps: 0 }
 
-        return progreso(
-          `✅ Sticker guardado (${animated ? 'animado' : 'estático'}${animated && seconds ? `, ${seconds.toFixed(1)} s` : ''}).\n\n` +
+        const mensaje = await progreso(
+          `✅ Sticker guardado (${animated ? 'animado' : 'estático'}${animated && info.seconds ? `, ${info.seconds.toFixed(1)} s` : ''}).\n\n` +
           `Ahora responde a un *audio* con *${config.prefijo}ssa* para fusionarlo y crear el sound sticker.`
         )
+
+        guardarEnCache(jid, {
+          buffer,
+          animated,
+          seconds: info.seconds || 5,
+          fps: info.fps || 0,
+          fuenteKey: target.key,
+          comandoKey: msg.key,
+          estadoKey: estado?.key
+        })
+
+        return mensaje
       }
 
       // Imagen (JPG, PNG, etc.): se convierte a sticker WebP estático.
@@ -211,12 +226,22 @@ export async function ejecutar(sock, msg) {
       )
       if (!stickerBuffer?.length) throw new Error('No se pudo convertir la imagen')
 
-      guardarEnCache(jid, { buffer: stickerBuffer, animated: false, seconds: 0 })
-
-      return progreso(
+      const mensaje = await progreso(
         `✅ Imagen convertida y guardada (estática).\n\n` +
         `Ahora responde a un *audio* con *${config.prefijo}ssa* para fusionarla y crear el sound sticker.`
       )
+
+      guardarEnCache(jid, {
+        buffer: stickerBuffer,
+        animated: false,
+        seconds: 0,
+        fps: 0,
+        fuenteKey: target.key,
+        comandoKey: msg.key,
+        estadoKey: estado?.key
+      })
+
+      return mensaje
     } catch (err) {
       console.error('Error al guardar sticker/imagen para .ssa:', err)
       return progreso('❌ No pude guardar el sticker o la imagen en caché.')
@@ -250,20 +275,31 @@ export async function ejecutar(sock, msg) {
       let animado = guardado.animated
 
       if (guardado.animated) {
-        // Convierte el WebP a MP4, repite el movimiento hasta cubrir el audio
-        // y vuelve a WebP con la duración final.
-        const video = await stickerAVideo(guardado.buffer, {
-          audioBuffer,
-          animado: true
-        })
-        if (!video) throw new Error('No se pudo preparar el sticker animado')
-        stickerWebp = await convertirVideoAStickerWebp(
-          video,
-          duracion,
-          config.calidadSticker ?? 40,
-          config.modoAspecto || 'aspect'
-        )
-        if (!stickerWebp) throw new Error('No se pudo regenerar el sticker')
+        const duracionGuardada = Number(guardado.seconds) || 0
+        // Si el sticker original ya entra en la duración del audio, se envía
+        // tal cual: así se conserva exactamente su calidad y sus FPS, sin
+        // decodificarlo a video y volver a comprimirlo.
+        const yaCabe = duracionGuardada > 0 && duracionGuardada <= duracion + 0.05
+
+        if (!yaCabe) {
+          // Solo se re-codifica cuando hay que recortar el sticker al audio.
+          // En modo HD se mantiene 512 px y la mayor calidad posible.
+          const video = await stickerAVideo(guardado.buffer, {
+            audioBuffer,
+            animado: true
+          })
+          if (!video) throw new Error('No se pudo preparar el sticker animado')
+          stickerWebp = await convertirVideoAStickerWebp(
+            video,
+            duracion,
+            Math.max(85, Number(config.calidadSticker) || 40),
+            config.modoAspecto || 'aspect',
+            false,
+            Number(guardado.fps) || null,
+            true
+          )
+          if (!stickerWebp) throw new Error('No se pudo regenerar el sticker')
+        }
         animado = true
       }
 
@@ -291,7 +327,7 @@ export async function ejecutar(sock, msg) {
         audio: audioOgg,
         mimetype: 'audio/ogg; codecs=opus',
         ptt: false,
-        seconds: Math.round(duracion)
+        seconds: Math.max(1, Math.ceil(duracion))
       }, { upload: sock.waUploadToServer })
 
       if (stickerMsg) {
@@ -299,7 +335,8 @@ export async function ejecutar(sock, msg) {
         stickerMsg.stickerEmoji = stickerMsg.stickerEmoji || '🎵'
       }
       if (audioMessage) {
-        audioMessage.contextInfo = audioMessage.contextInfo || {}
+        // Sin streamingSidecar el sticker se ve pero WhatsApp no reproduce el audio.
+        await agregarStreamingSidecar(audioMessage, audioOgg)
         delete audioMessage.ptt
       }
 
@@ -313,7 +350,25 @@ export async function ejecutar(sock, msg) {
       // empieza limpio con otro sticker o imagen.
       cache.delete(jid)
 
-      await progreso('✅ Sound sticker enviado.')
+      // Al completar el sticker se borran los mensajes usados: el sticker o
+      // imagen guardado, el audio/video citado y los comandos .ssa. Se ignora
+      // cualquier error (por ejemplo, si el bot no es admin en un grupo).
+      const usados = [
+        guardado.fuenteKey,
+        guardado.comandoKey,
+        guardado.estadoKey,
+        target.key,
+        msg.key
+      ].filter(Boolean)
+      const borrados = new Set()
+      for (const clave of usados) {
+        if (!clave?.id || borrados.has(clave.id)) continue
+        borrados.add(clave.id)
+        try { await sock.sendMessage(jid, { delete: clave }) } catch {}
+      }
+
+      // El mensaje de progreso también sobra una vez enviado el sticker.
+      if (estado) await estado.eliminar()
     } catch (err) {
       console.error('Error al crear sound sticker .ssa:', err)
       return progreso('❌ No pude fusionar el sticker con el audio.')

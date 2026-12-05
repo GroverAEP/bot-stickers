@@ -101,8 +101,8 @@ El prefijo por defecto es `.` (configurable en `config.js`).
 
 1. Cita o envía un sticker o una imagen con `.ssa`; el bot lo guarda durante 30 minutos. Las imágenes se convierten automáticamente en sticker WebP estático.
 2. Responde a un audio o video con `.ssa`; el bot extrae el audio y lo fusiona con el sticker guardado.
-3. Si el sticker animado es más largo que el audio, se recorta automáticamente a la duración del audio. Si es más corto, el movimiento se repite hasta cubrir el audio.
-4. Al enviar el sound sticker, la caché de ese chat se limpia automáticamente para que puedas crear el siguiente sin reiniciar nada.
+3. Si el sticker animado es más largo que el audio, se recorta en alta calidad a la duración del audio. Si es más corto o igual, se envía **sin re-codificar**, conservando su calidad y FPS originales.
+4. Al completarse el sticker se borran los mensajes usados (sticker/imagen, audio/video y comandos) y la caché de ese chat se limpia automáticamente.
 
 #### Uso de `.remix`
 

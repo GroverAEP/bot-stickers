@@ -42,7 +42,8 @@ function stickers(p) {
     `  Cambia el audio de un sticker o crea uno con audio de TikTok.\n` +
     `  _Uso: ${p}remix <enlace> respondiendo a un sticker._\n\n` +
     `• *${p}ssa*\n` +
-    `  Guarda un sticker/imagen y lo fusiona con un audio/video citado.\n\n` +
+    `  Guarda un sticker/imagen y lo fusiona con un audio/video citado.\n` +
+    `  _Conserva la calidad original y borra los mensajes usados al terminar._\n\n` +
     `• *${p}calidad* ó *${p}hd* ó *${p}nitido*\n` +
     `  Mejora la calidad de un sticker (conserva audio y animación).\n\n` +
     `• *${p}pack* ó *${p}packn*\n` +
