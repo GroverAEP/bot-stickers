@@ -44,6 +44,54 @@ async function descargarVideo(target, video, sock = null) {
   return descargarMediaConRespaldo(target, target?.key?.remoteJid, sock)
 }
 
+/**
+ * FPS real del video (1-30). Se usa con `.mix fps` para conservar la tasa de
+ * cuadros original en vez de la configurada por defecto.
+ */
+function fpsDeBuffer(buffer) {
+  return new Promise((resolve) => {
+    const id = Date.now() + '_' + Math.random().toString(36).slice(2, 7)
+    const archivo = path.join(os.tmpdir(), `mix_fps_${id}.mp4`)
+    try {
+      fs.writeFileSync(archivo, buffer)
+    } catch {
+      return resolve(0)
+    }
+
+    const ff = spawn('ffprobe', [
+      '-v', 'error',
+      '-select_streams', 'v:0',
+      '-show_entries', 'stream=avg_frame_rate,r_frame_rate',
+      '-of', 'json',
+      archivo
+    ], { stdio: ['ignore', 'pipe', 'ignore'] })
+
+    let salida = ''
+    ff.stdout.on('data', (trozo) => { salida += trozo.toString() })
+    ff.on('error', () => limpiar(0))
+    ff.on('close', () => {
+      let fps = 0
+      try {
+        const stream = JSON.parse(salida)?.streams?.[0] || {}
+        const valor = stream.avg_frame_rate && stream.avg_frame_rate !== '0/0'
+          ? stream.avg_frame_rate
+          : stream.r_frame_rate
+        const [num, den] = String(valor || '').split('/').map(Number)
+        if (Number.isFinite(num) && num > 0) {
+          fps = den && Number.isFinite(den) ? num / den : num
+        }
+      } catch {}
+      if (!Number.isFinite(fps) || fps <= 0) fps = 0
+      limpiar(Math.round(Math.min(30, Math.max(1, fps)) * 100) / 100)
+    })
+
+    function limpiar(resultado) {
+      try { if (fs.existsSync(archivo)) fs.unlinkSync(archivo) } catch {}
+      resolve(resultado)
+    }
+  })
+}
+
 
 /**
  * Obtiene la expresión de escalado de FFmpeg según el modo de aspecto:
@@ -62,21 +110,6 @@ function obtenerFiltroEscala(modo, scale) {
   return `scale='if(gt(a,1),${scale},-2)':'if(gt(a,1),-2,${scale})'`
 }
 
-/** Lee opciones de .mix: --fps, --dur/--segundos y --calidad. */
-function leerOpcionesMix(texto = '') {
-  const leerNumero = (regex) => {
-    const m = String(texto).match(regex)
-    const n = m ? Number(String(m[1]).replace(',', '.')) : NaN
-    return Number.isFinite(n) && n > 0 ? n : null
-  }
-
-  return {
-    fps: leerNumero(/--(?:fps|cuadros|framerate)\s*[:=]?\s*(\d+)/i),
-    dur: leerNumero(/--(?:dur|duraci[oó]n|segundos|secs?)\s*[:=]?\s*(\d+(?:[.,]\d+)?)/i),
-    calidad: leerNumero(/--(?:calidad|quality|q)\s*[:=]?\s*(\d+)/i)
-  }
-}
-
 /**
  * Convierte un video en un sticker animado WebP con loop infinito.
  * Adapta resolución y calidad para el límite de tamaño, sin reducir la tasa de
@@ -88,37 +121,30 @@ export async function convertirVideoAStickerWebp(
   calidadInicial = 40,
   modoAspecto = 'aspect',
   usarVisualizador = false,
-  opciones = {}
+  fpsPersonalizado = null
 ) {
   const id = Date.now() + '_' + Math.random().toString(36).slice(2, 7)
   const inp = path.join(os.tmpdir(), `mix_vid_in_${id}.mp4`)
   fs.writeFileSync(inp, buffer)
 
-  // WhatsApp descarta o congela animaciones que superan ~1 MB.
-  const MAX_STICKER_SIZE = Math.max(
-    400 * 1024,
-    Number(opciones.maxBytes) || 1000 * 1024
-  )
+  // WhatsApp descarta o congela stickers animados que superan ~850-1000 KB.
+  const MAX_STICKER_SIZE = 850 * 1024
   const fps = Math.max(
     1,
-    Math.min(30, Number(opciones.fps ?? config.fpsSticker) || 12)
+    Math.min(30, Number(fpsPersonalizado) || Number(config.fpsSticker) || 12)
   )
-  const calidadBase = Math.max(1, Math.min(100, Number(calidadInicial) || 40))
 
-  // Para videos largos (por ejemplo 30 s) es mejor bajar un poco la
-  // resolución y SUBIR la calidad que dejar la imagen a 96-200 px con
-  // artefactos. El FPS se mantiene intacto en todos los intentos.
-  const tiers = [
-    { quality: calidadBase,            scale: 512 },
-    { quality: Math.max(28, calidadBase - 10), scale: 512 },
-    { quality: Math.max(24, calidadBase - 18), scale: 512 },
-    { quality: 50,                     scale: 480 },
-    { quality: 60,                     scale: 440 },
-    { quality: 70,                     scale: 400 },
-    { quality: 80,                     scale: 360 },
-    { quality: 88,                     scale: 320 },
-    { quality: 93,                     scale: 280 },
-    { quality: 96,                     scale: 240 }
+  let tiers = [
+    { quality: calidadInicial || 40, scale: 512 },
+    { quality: Math.min(calidadInicial || 40, 30), scale: 440 },
+    { quality: 22, scale: 380 },
+    { quality: 16, scale: 320 },
+    { quality: 10, scale: 280 },
+    { quality: 8,  scale: 240 },
+    { quality: 6,  scale: 200 },
+    { quality: 5,  scale: 160 },
+    { quality: 4,  scale: 128 },
+    { quality: 3,  scale: 96 }
   ]
 
   let resultadoFinal = null
@@ -145,10 +171,7 @@ export async function convertirVideoAStickerWebp(
         '-i', inp,
         '-t', String(duracion),
         ...filtros,
-        // libwebp_anim conserva todos los frames y sus tiempos; libwebp
-        // puede quedarse con el primer cuadro al recodificar animaciones.
-        '-vcodec', 'libwebp_anim',
-        '-preset', 'picture',
+        '-vcodec', 'libwebp',
         '-lossless', '0',
         '-compression_level', '6',
         '-q:v', String(tier.quality),
@@ -254,7 +277,8 @@ export async function ejecutar(sock, msg, opciones = {}) {
     || msg.message?.videoMessage?.caption
     || msg.message?.imageMessage?.caption || ''
 
-  const opcionesMix = leerOpcionesMix(texto)
+  // `.mix fps` (o `.mix crop fps`) conserva el FPS real del video original.
+  const usarFpsOriginal = /\bfps\b/i.test(texto)
 
   // Detección del modo de aspecto: 'aspect' (por defecto), 'crop' (recortar 1:1) o 'full' (con márgenes)
   let modoAspecto = config.modoAspecto || 'aspect'
@@ -316,31 +340,26 @@ export async function ejecutar(sock, msg, opciones = {}) {
       ? duracionReal
       : (segundosVideo || maxSegundos)
 
-    if (duracionVideo > maxSegundos + 0.5 && !opcionesMix.dur) {
+    if (duracionVideo > maxSegundos + 0.5) {
       return sock.sendMessage(jid, {
-        text: `El video dura ${Math.round(duracionVideo)} s y el máximo es ${maxSegundos} s.\n` +
-          `_Puedes recortarlo con *${config.prefijo}mix --dur 30* (o el segundo que quieras)._`
+        text: `El video dura ${Math.round(duracionVideo)} s y el máximo es ${maxSegundos} s.`
       }, { quoted: msg })
     }
 
-    // --dur permite crear un sticker de exactamente N segundos, incluso si el
-    // video original es más largo. El audio y el video usan la misma duración.
-    const duracionFinal = opcionesMix.dur
-      ? Math.min(duracionVideo, opcionesMix.dur, maxSegundos)
-      : duracionVideo
-    const duracionAudio = duracionFinal
+    // El audio acompaña al sticker durante toda la duración del video.
+    const duracionAudio = duracionVideo
+
+    // Con `.mix fps` se usa la tasa de cuadros real del archivo original.
+    const fpsOriginal = usarFpsOriginal ? await fpsDeBuffer(buffer) : null
 
     // 1) Generar sticker animado WebP con aspecto adecuado y compresión adaptativa
     const stickerWebp = await convertirVideoAStickerWebp(
       buffer,
-      duracionFinal,
-      opcionesMix.calidad ?? config.calidadSticker ?? 40,
+      duracionVideo,
+      config.calidadSticker ?? 40,
       modoAspecto,
       usarVisualizador,
-      {
-        fps: opcionesMix.fps ?? config.fpsSticker ?? 12,
-        maxBytes: 1000 * 1024
-      }
+      fpsOriginal || null
     )
 
     if (!stickerWebp) {

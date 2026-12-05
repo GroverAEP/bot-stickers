@@ -140,18 +140,17 @@ El prefijo por defecto es `.` (configurable en `config.js`).
 - Escala hasta **512 px** (el máximo de WhatsApp). Los stickers estáticos intentan primero compresión sin pérdida; si pesan demasiado, bajan a calidad alta.
 - No puede recuperar detalles que el sticker original ya perdió por la compresión de WhatsApp.
 
-#### Opciones de `.mix` para videos largos
+#### FPS originales en `.mix`
 
 ```text
-.mix --dur 30 --fps 30       # sticker de 30 s manteniendo 30 FPS
-.mix --dur 30 --fps 15       # más liviano, misma duración
-.mix --calidad 70            # más calidad (archivo más pesado)
+.mix fps             # conserva los FPS originales del video
+.mix crop fps        # recorte 1:1 + FPS originales
+.mix full fps        # con márgenes + FPS originales
 ```
 
-- `--dur N`: recorta el sticker a N segundos (útil para Sound Stickers de 30 s).
-- `--fps N`: mantiene una tasa de cuadros constante de 1 a 30. No se reduce al comprimir.
-- `--calidad N`: calidad WebP inicial (0-100).
-- La animación usa `libwebp_anim`, por lo que conserva todos los cuadros y sus tiempos.
+- Añadir la palabra `fps` usa la tasa de cuadros real del video (hasta 30 FPS).
+- Combinado con `crop` o `full` sigue funcionando igual que antes.
+- Si el sticker pesa demasiado, se reduce la resolución para respetar el límite de WhatsApp, pero se mantienen los FPS solicitados.
 
 ### 📥 Descargas y Edición
 
