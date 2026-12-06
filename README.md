@@ -64,6 +64,8 @@ para generar una aplicación Flutter que monitorea y controla el bot:
 
 El prefijo por defecto es `.` (configurable en `config.js`).
 
+Cuando el bot recibe un comando válido y autorizado, reacciona con **✅** al mensaje para confirmar que lo está procesando. Si el comando falla, la reacción cambia a **❌**.
+
 ### 🏷️ Stickers
 
 | Comando | Alias | Descripción |
