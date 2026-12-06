@@ -22,7 +22,7 @@ Bot personal multifuncional para WhatsApp basado en [@whiskeysockets/baileys](ht
 - ✂️ **Edición de video** — Recorta entre segundos (`.cortar`), divide en partes iguales (`.dividir`) y gira o voltea (`.girar`).
 - 🖼️ **Foto + Audio → Video** — Une una imagen con un audio para crear un MP4 (`.vimg`).
 - 🎞️ **Fusionar audio en video** — Reemplaza o mezcla el audio de un video (`.vaudio`), o inserta un segundo audio en un punto/rango específico (`.adub`).
-- 🎧 **Fusionar audios** — Une varias notas de voz o archivos de audio en un solo MP3 (`.audfusi`).
+- 🎧 **Mezclar audios** — Superpone varias notas de voz o archivos de audio en un solo MP3, con la duración del audio más largo (`.audfusi`).
 - 📤 **Extraer Sound Sticker** — Convierte un sticker con audio de vuelta a MP4 con sonido (`.vs`).
 - 🖼️🎬 **Sticker → Imagen/Video** — Convierte cualquier sticker a PNG (`.toimg`) o a MP4 incluyendo su audio si es Sound Sticker (`.tovideo`).
 - 🎙️ **Transcripción de voz con IA** — Transcribe notas de voz, audios o videos con Whisper cuantizado de Hugging Face y procesa el texto con modelos pequeños de Ollama (`.voz`).
@@ -182,7 +182,7 @@ El prefijo por defecto es `.` (configurable en `config.js`).
 | `.vimg` | `.imgvideo`, `.fotoaudio` | Une una foto y un audio para crear un video MP4. |
 | `.vaudio` | `.merge`, `.fusionar` | Fusiona o reemplaza el audio de un video. Usa `.vaudio mix` para mezclar. |
 | `.adub` | `.insertaraudio`, `.iaudio` | Inserta un segundo audio en un punto o rango del video. Ej: `.adub 5` o `.adub 5-15`. |
-| `.audfusi` | `.audfusion`, `.audiofusi`, `.fusionaraudios`, `.fusionar-audios`, `.uniraudios`, `.mergeaudios` | Une varios audios en un solo MP3 respetando su orden. Usa los audios recientes del chat o cita uno para empezar desde ahí. Ej: `.audfusi`, `.audfusi 3`. |
+| `.audfusi` | `.audfusion`, `.audiofusi`, `.fusionaraudios`, `.fusionar-audios`, `.uniraudios`, `.mezclaraudios`, `.superponeraudios`, `.mergeaudios` | Mezcla varios audios en un solo MP3: todos suenan al mismo tiempo y el resultado dura lo que el audio más largo. Usa los audios recientes del chat o cita uno. Ej: `.audfusi`, `.audfusi 2`. |
 | `.vs` | `.vsa`, `.desmix`, `.stickervideo` | Extrae un Sound Sticker a MP4 con audio. |
 | `.toimg` | `.toimage`, `.stickerimg` | Convierte un sticker WebP a imagen PNG (primer fotograma si es animado). |
 | `.tovideo` | `.tomp4`, `.tovid` | Convierte un sticker WebP a video MP4; incluye el audio si es Sound Sticker. |

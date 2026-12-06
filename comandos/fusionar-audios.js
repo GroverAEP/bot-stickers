@@ -1,9 +1,10 @@
-// .audfusi — Une varios audios en un solo MP3.
+// .audfusi — Mezcla varios audios en un solo MP3.
 //
-// Toma los audios recientes del chat, el audio citado (con los anteriores) o
-// varios audios enviados seguidos. Normaliza muestra, canales y códec para que
-// la unión funcione aunque los audios tengan formatos distintos (MP3, OGG,
-// M4A, WAV…). Compatible con Termux: solo usa FFmpeg del sistema.
+// Superpone los audios (suenan al mismo tiempo, no uno después de otro). La
+// duración del resultado es la del audio más largo. Normaliza muestra, canales
+// y códec para que la mezcla funcione aunque los audios tengan formatos
+// distintos (MP3, OGG, M4A, WAV…). Compatible con Termux: solo usa FFmpeg del
+// sistema.
 import { spawn } from 'child_process'
 import fs from 'fs'
 import path from 'path'
@@ -27,21 +28,27 @@ export const nombre = [
   'fusionar-audios',
   'uniraudios',
   'unir-audios',
+  'mezclaraudios',
+  'mezclar-audios',
+  'superponeraudios',
+  'mixaudios',
   'mergeaudios',
   'concatenaraudios'
 ]
 
 const MAX_AUDIOS = 12
-const MAX_DURACION = 600 // segundos en total
+const MAX_DURACION = 600 // segundos de la mezcla (el audio más largo)
 
 function ayuda(p) {
-  return `🎧 *${p}audfusi* — Unir varios audios\n\n` +
+  return `🎧 *${p}audfusi* — Mezclar varios audios\n\n` +
     `*Uso:*\n` +
-    `• ${p}audfusi — une los audios recientes del chat.\n` +
-    `• ${p}audfusi 3 — une los últimos 3 audios.\n` +
+    `• ${p}audfusi — mezcla los audios recientes del chat.\n` +
+    `• ${p}audfusi 2 — mezcla los últimos 2 audios.\n` +
     `• Responde a un audio con ${p}audfusi 2 — usa el audio citado y el anterior.\n\n` +
+    `_Los audios suenan al mismo tiempo, no uno después de otro._\n` +
+    `_La duración final es la del audio más largo._\n` +
     `_Acepta notas de voz, audios y archivos MP3, OGG, M4A o WAV._\n` +
-    `_Máximo ${MAX_AUDIOS} audios y ${MAX_DURACION / 60} minutos en total._`
+    `_Máximo ${MAX_AUDIOS} audios y ${MAX_DURACION / 60} minutos de duración._`
 }
 
 function textoDe(msg = {}) {
@@ -167,7 +174,7 @@ function sondearAudio(archivo) {
   })
 }
 
-export function unirAudios({ audios }) {
+export function mezclarAudios({ audios }) {
   return new Promise((resolve) => {
     const id = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), `audfusi_${id}_`))
@@ -200,13 +207,13 @@ export function unirAudios({ audios }) {
           infos.push(info)
         }
 
-        const total = infos.reduce((suma, info) => suma + info.duracion, 0)
+        const total = Math.max(...infos.map((info) => info.duracion), 0)
         if (total > MAX_DURACION) {
           fs.rmSync(dir, { recursive: true, force: true })
           return resolve({
             buffer: null,
-            error: `La duración total es ${Math.round(total)}s y el máximo es ${MAX_DURACION}s. ` +
-              'Usa menos audios o recórtalos antes.'
+            error: `El audio más largo dura ${Math.round(total)}s y el máximo es ${MAX_DURACION}s. ` +
+              'Recórtalo antes de mezclar.'
           })
         }
 
@@ -218,9 +225,12 @@ export function unirAudios({ audios }) {
             `aformat=sample_fmts=fltp:channel_layouts=stereo[a${i}]`
           )
         }
+        // Mezcla simultánea (superposición), no concatenación: todos los audios
+        // empiezan en 0 y el resultado dura lo que el audio más largo.
         filtros.push(
           `${Array.from({ length: n }, (_, i) => `[a${i}]`).join('')}` +
-          `concat=n=${n}:v=0:a=1[aout]`
+          `amix=inputs=${n}:duration=longest:dropout_transition=0:normalize=0,` +
+          `alimiter=limit=0.95[aout]`
         )
 
         const args = ['-y', '-nostdin', '-hide_banner', '-loglevel', 'error']
@@ -282,7 +292,7 @@ export async function ejecutar(sock, msg) {
     const entradas = recolectarAudios(msg, opciones)
     if (entradas.length < 2) {
       return sock.sendMessage(jid, {
-        text: `⚠️ Necesito al menos 2 audios para fusionar.\n\n` +
+        text: `⚠️ Necesito al menos 2 audios para mezclar.\n\n` +
           `Envía los audios seguidos y escribe *${p}audfusi*, o responde a uno de ellos.\n\n${ayuda(p)}`
       }, { quoted: msg })
     }
@@ -301,11 +311,11 @@ export async function ejecutar(sock, msg) {
       return progreso('❌ No pude descargar al menos 2 audios. Inténtalo de nuevo.')
     }
 
-    await progreso(`🎧 Uniendo ${audios.length} audios...`)
-    const resultado = await unirAudios({ audios })
+    await progreso(`🎧 Mezclando ${audios.length} audios...`)
+    const resultado = await mezclarAudios({ audios })
 
     if (!resultado.buffer?.length) {
-      return progreso(`❌ No pude unir los audios.\n${resultado.error || ''}`.trim())
+      return progreso(`❌ No pude mezclar los audios.\n${resultado.error || ''}`.trim())
     }
 
     await estado?.eliminar()
@@ -316,6 +326,6 @@ export async function ejecutar(sock, msg) {
     }, { quoted: msg })
   } catch (err) {
     console.error('Error en comando audfusi:', err)
-    return progreso(`❌ Error al fusionar los audios.\n${err.message || err}`)
+    return progreso(`❌ Error al mezclar los audios.\n${err.message || err}`)
   }
 }
