@@ -225,6 +225,7 @@ const METADATA_COMANDOS = {
   vimg: { area: 'Edición', description: 'Une una imagen y un audio en video MP4.', parameters: '[url_audio]', example: '.vimg', mediaType: 'image_or_video' },
   vaudio: { area: 'Edición', description: 'Fusiona o reemplaza audio en un video.', parameters: '[mix]', example: '.vaudio mix', mediaType: 'image_or_video' },
   adub: { area: 'Edición', description: 'Inserta un segundo audio en un rango.', parameters: '<inicio|inicio-fin>', example: '.adub 5-15', mediaType: 'image_or_video', requiresArgs: true },
+  audfusi: { area: 'Edición', description: 'Une varios audios (notas de voz, MP3, OGG, M4A, WAV) en un solo MP3.', parameters: '[cantidad]', example: '.audfusi 3', mediaType: 'audio' },
   vs: { area: 'Edición', description: 'Extrae video y audio de un Sound Sticker.', parameters: '', example: '.vs', mediaType: 'sticker' },
   toimg: { area: 'Edición', description: 'Convierte sticker WebP a PNG.', parameters: '', example: '.toimg', mediaType: 'sticker' },
   tovideo: { area: 'Edición', description: 'Convierte sticker WebP a MP4.', parameters: '', example: '.tovideo', mediaType: 'sticker' },

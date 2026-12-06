@@ -90,7 +90,7 @@ function medios(p) {
     `• *${p}fusionar* ó *${p}vidfusi* ó *${p}unirvideos*\n` +
     `  Une varios videos en uno solo, normalizando formato y audio.\n` +
     `  _Uso: ${p}vidfusi [n] [--recortar] [--silencio]_\n\n` +
-    `• *${p}audfusi* ó *${p}fusionaraudios*\n` +
+    `• *${p}audfusi* ó *${p}fusionaraudios* ó *${p}uniraudios*\n` +
     `  Une varios audios (notas de voz, MP3, OGG, M4A, WAV) en un solo MP3.\n` +
     `  _Uso: ${p}audfusi [n] — usa los audios recientes o cita uno._\n\n` +
     `• *${p}mute* ó *${p}silenciar*\n` +

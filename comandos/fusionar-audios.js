@@ -167,7 +167,7 @@ function sondearAudio(archivo) {
   })
 }
 
-function unirAudios({ audios }) {
+export function unirAudios({ audios }) {
   return new Promise((resolve) => {
     const id = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), `audfusi_${id}_`))
