@@ -162,9 +162,10 @@ export async function convertirVideoAStickerWebp(
   // se reduce la calidad gradualmente, con enfoque para compensar la compresión.
   const tiers = modoHd
     ? [
-        { quality: Math.max(calidadBase, 85), scale: 512 },
+        // Se ordenan del mayor a menor calidad para elegir primero la mejor opción
+        // que cumpla el límite de tamaño y no perder calidad innecesariamente.
         { quality: 92, scale: 512 },
-        { quality: 88, scale: 512 },
+        { quality: 85, scale: 512 },
         { quality: 84, scale: 480 },
         { quality: 80, scale: 448 },
         { quality: 76, scale: 416 },
