@@ -148,9 +148,9 @@ export async function convertirVideoAStickerWebp(
   const inp = path.join(os.tmpdir(), `mix_vid_in_${id}.mp4`)
   fs.writeFileSync(inp, buffer)
 
-  // WhatsApp descarta o congela stickers animados que superan ~850-1000 KB.
-  // En modo HD se usa el máximo seguro y se prioriza la nitidez.
-  const MAX_STICKER_SIZE = (modoHd ? 1000 : 850) * 1024
+  // WhatsApp descarta o congela stickers animados que superan ~850 KB. Se usa
+  // el mismo límite en ambos modos para que el sticker animado se reproduzca.
+  const MAX_STICKER_SIZE = 850 * 1024
   const fps = Math.max(
     1,
     Math.min(30, Number(fpsPersonalizado) || Number(config.fpsSticker) || 12)
@@ -175,7 +175,12 @@ export async function convertirVideoAStickerWebp(
         { quality: 56, scale: 256 },
         { quality: 54, scale: 224 },
         { quality: 52, scale: 192 },
-        { quality: 50, scale: 160 }
+        { quality: 50, scale: 160 },
+        { quality: 48, scale: 144 },
+        { quality: 46, scale: 128 },
+        { quality: 44, scale: 112 },
+        { quality: 42, scale: 96 },
+        { quality: 40, scale: 80 }
       ]
     : [
         { quality: calidadBase, scale: 512 },
@@ -216,10 +221,10 @@ export async function convertirVideoAStickerWebp(
         '-i', inp,
         '-t', String(duracion),
         ...filtros,
-        // En HD se usa el encoder animado para conservar todos los frames y
-        // sus tiempos; en el modo normal se mantiene el comportamiento previo.
-        '-vcodec', modoHd ? 'libwebp_anim' : 'libwebp',
-        ...(modoHd ? ['-preset', 'picture'] : []),
+        // Se usa siempre libwebp (no libwebp_anim): este último puede marcar
+        // frames con método de disposición que WhatsApp no reproduce y deja el
+        // sticker congelado. libwebp conserva la animación de forma compatible.
+        '-vcodec', 'libwebp',
         '-lossless', '0',
         '-compression_level', '6',
         '-q:v', String(tier.quality),
