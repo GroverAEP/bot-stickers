@@ -623,8 +623,8 @@ async function iniciar() {
       if (cmd) {
         if (!permitido) continue
 
-        // Marca el mensaje del comando con un check para confirmar que el bot
-        // lo recibió y lo está procesando. Si falla, se cambia a ❌.
+        // Reacción de espera mientras el comando se ejecuta. Al terminar se
+        // cambia a ✅ si salió bien o a ❌ si falló.
         const reaccionarComando = async (emoji) => {
           try {
             await sock.sendMessage(msg.key.remoteJid, {
@@ -632,13 +632,14 @@ async function iniciar() {
             })
           } catch {}
         }
-        await reaccionarComando('✅')
+        await reaccionarComando('⏳')
 
         const tInicio = Date.now()
         const autorNumero = soloNumero(remitente)
 
         try {
           await cmd.ejecutar(sock, msg)
+          await reaccionarComando('✅')
           const duracion = Date.now() - tInicio
           localApi.onCommandExecuted({ cmd: nombreCmd, duracion })
           logComando({
@@ -649,7 +650,7 @@ async function iniciar() {
             tiempoMs: duracion
           })
         } catch (errCmd) {
-          reaccionarComando('❌').catch(() => {})
+          await reaccionarComando('❌')
           const duracion = Date.now() - tInicio
           localApi.onCommandExecuted({ cmd: nombreCmd, duracion, error: errCmd })
           logComando({
