@@ -1,8 +1,6 @@
 import {
   normalizeMessageContent,
-  downloadMediaMessage,
-  generateWAMessage,
-  prepareWAMessageMedia
+  downloadMediaMessage
 } from '@whiskeysockets/baileys'
 import { spawn } from 'child_process'
 import fs from 'fs'
@@ -10,16 +8,15 @@ import path from 'path'
 import os from 'os'
 import config from '../config.js'
 import { esStickerAnimado, stickerAVideo } from '../utils/sticker-convert.js'
-import { crearStickerDeImagen, agregarHashAudioAWebp } from '../utils/sticker-maker.js'
+import { crearStickerDeImagen } from '../utils/sticker-maker.js'
+import { instalarParcheStickerConAudio } from '../utils/sound-sticker.js'
 import {
-  instalarParcheStickerConAudio,
-  marcarStickerConAudio,
-  guardarAudioEnCache,
-  agregarStreamingSidecar
-} from '../utils/sound-sticker.js'
-import { convertirVideoAStickerWebp, extraerAudioOpus } from './mix.js'
+  convertirVideoAStickerWebp,
+  enviarStickerConAudio,
+  extraerAudioOpus
+} from './mix.js'
 
-export const nombre = ['ssa', 'sticker-sound', 'soundsticker', 'ssa-audio']
+export const nombre = ['ssa', 'saa', 'sticker-sound', 'soundsticker', 'ssa-audio']
 
 // El comando gestiona sus propias reacciones (⚡ en el paso 2), así que el
 // index no debe añadir ⏳/✅/❌ encima.
@@ -270,7 +267,6 @@ export async function ejecutar(sock, msg) {
       if (!audioOgg) throw new Error('No se pudo convertir el audio')
 
       let stickerWebp = guardado.buffer
-      let animado = guardado.animated
 
       if (guardado.animated) {
         const duracionGuardada = Number(guardado.seconds) || 0
@@ -298,16 +294,26 @@ export async function ejecutar(sock, msg) {
           )
           if (!stickerWebp) throw new Error('No se pudo regenerar el sticker')
         }
-        animado = true
-      }
-
-      // El hash del audio va en el EXIF del WebP: es lo que usa WhatsApp
-      // para emparejar la imagen con el sonido. Debe calcularse sobre el
-      // mismo buffer OGG/Opus que se sube en el campo 26.
-      try {
-        stickerWebp = await agregarHashAudioAWebp(stickerWebp, audioOgg)
-      } catch (err) {
-        console.error('No se pudo añadir sound-sha256 al sticker .ssa:', err)
+      } else {
+        // Un sticker estático o imagen debe convertirse a WebP animado
+        // (`isAnimated: true`) para que WhatsApp reproduzca el audio del
+        // Sound Sticker de forma confiable.
+        const video = await stickerAVideo(guardado.buffer, {
+          audioBuffer,
+          animado: false
+        })
+        if (video) {
+          const convertido = await convertirVideoAStickerWebp(
+            video,
+            Math.min(duracion, 2),
+            Math.max(85, Number(config.calidadSticker) || 40),
+            config.modoAspecto || 'aspect',
+            false,
+            1,
+            true
+          )
+          if (convertido) stickerWebp = convertido
+        }
       }
 
       if (stickerWebp.length + audioOgg.length > MAX_SOUND_BYTES) {
@@ -317,46 +323,13 @@ export async function ejecutar(sock, msg) {
         )
       }
 
-      const waMsg = await generateWAMessage(jid, {
+      await enviarStickerConAudio(sock, jid, {
         sticker: stickerWebp,
-        isAnimated: animado,
-        width: 512,
-        height: 512
-      }, {
-        userJid: sock.authState.creds.me.id,
-        upload: sock.waUploadToServer,
+        audio: audioOgg,
+        segundos: duracion,
+        animado: true,
         quoted: msg
       })
-
-      const stickerMsg = waMsg.message.stickerMessage
-      if (stickerMsg) {
-        stickerMsg.isAnimated = animado
-        stickerMsg.contextInfo = stickerMsg.contextInfo || {}
-        stickerMsg.stickerSentTs = Date.now()
-        stickerMsg.isAvatar = false
-        stickerMsg.isAiSticker = false
-        stickerMsg.isLottie = false
-        stickerMsg.accessibilityLabel = stickerMsg.accessibilityLabel || ''
-      }
-
-      const { audioMessage } = await prepareWAMessageMedia({
-        audio: audioOgg,
-        mimetype: 'audio/ogg; codecs=opus',
-        ptt: false,
-        seconds: Math.max(1, Math.ceil(duracion))
-      }, { upload: sock.waUploadToServer })
-
-      if (audioMessage) {
-        // Sin streamingSidecar el sticker se ve pero WhatsApp no reproduce el audio.
-        await agregarStreamingSidecar(audioMessage, audioOgg)
-        delete audioMessage.ptt
-      }
-
-      marcarStickerConAudio(waMsg.message, audioMessage)
-      if (waMsg.key?.id) guardarAudioEnCache(waMsg.key.id, audioOgg)
-      if (stickerMsg?.fileSha256) guardarAudioEnCache(stickerMsg.fileSha256, audioOgg)
-
-      await sock.relayMessage(jid, waMsg.message, { messageId: waMsg.key.id })
 
       // La caché se consume al enviar el sound sticker: el siguiente .ssa
       // empieza limpio con otro sticker o imagen.

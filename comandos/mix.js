@@ -271,13 +271,15 @@ export async function convertirVideoAStickerWebp(
  * "No se puede reproducir audio" en WhatsApp.
  */
 export function extraerAudioOpus(buffer, segundos) {
-  return new Promise((resolve) => {
+  const MAX_AUDIO_BYTES = 1024 * 1024
+  const baseBitrate = segundos > 120 ? '20k' : (segundos > 60 ? '24k' : '32k')
+  const intentos = [...new Set([baseBitrate, '16k', '12k'])]
+
+  const codificar = (bitrate) => new Promise((resolve) => {
     const id = Date.now() + '_' + Math.random().toString(36).slice(2, 7)
     const inp = path.join(os.tmpdir(), `mix_in_${id}.mp4`)
     const out = path.join(os.tmpdir(), `mix_out_${id}.ogg`)
     fs.writeFileSync(inp, buffer)
-
-    const bitrate = segundos > 120 ? '20k' : (segundos > 60 ? '24k' : '32k')
 
     const ff = spawn(FFMPEG, [
       '-y', '-nostdin',
@@ -303,8 +305,6 @@ export function extraerAudioOpus(buffer, segundos) {
       try {
         if (code === 0 && fs.existsSync(out) && fs.statSync(out).size > 0) {
           audio = fs.readFileSync(out)
-          // Límite de seguridad para sound stickers en WhatsApp (~1 MB)
-          if (audio.length > 1024 * 1024) audio = null
         }
       } catch {}
       limpiar(audio)
@@ -317,6 +317,17 @@ export function extraerAudioOpus(buffer, segundos) {
       resolve(result)
     }
   })
+
+  return (async () => {
+    let ultimo = null
+    for (const bitrate of intentos) {
+      const audio = await codificar(bitrate)
+      if (!audio) return null
+      ultimo = audio
+      if (audio.length <= MAX_AUDIO_BYTES) return audio
+    }
+    return ultimo
+  })()
 }
 
 export async function ejecutar(sock, msg, opciones = {}) {
@@ -512,7 +523,8 @@ export async function enviarStickerConAudio(sock, jid, {
   sticker,
   audio = null,
   segundos = 0,
-  animado = true
+  animado = true,
+  quoted = null
 } = {}) {
   if (!sticker?.length) throw new Error('Sticker vacío')
 
@@ -531,7 +543,8 @@ export async function enviarStickerConAudio(sock, jid, {
     height: 512
   }, {
     userJid,
-    upload: sock.waUploadToServer
+    upload: sock.waUploadToServer,
+    ...(quoted ? { quoted } : {})
   })
 
   const stickerMsg = waMsg.message.stickerMessage
