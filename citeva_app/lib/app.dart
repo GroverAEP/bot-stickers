@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'core/state/app_providers.dart';
 import 'core/theme/app_theme.dart';
 import 'features/access/access_screen.dart';
+import 'features/auth/github_login_screen.dart';
 import 'features/auth/splash_screen.dart';
 import 'features/commands/commands_screen.dart';
 import 'features/commands/execute_command_screen.dart';
@@ -27,6 +28,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/splash',
         builder: (_, _) => const SplashScreen(),
+      ),
+      GoRoute(
+        path: '/github-login',
+        builder: (_, _) => const GitHubLoginScreen(),
       ),
       GoRoute(
         path: '/termux',

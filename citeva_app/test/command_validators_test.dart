@@ -113,6 +113,15 @@ void main() {
         hasMedia: true,
       );
       expect(withMedia.isValid, isTrue);
+
+      expect(CommandValidators.validateCalidad([]).isValid, isTrue);
+      expect(CommandValidators.validateCalidad(['suave']).isValid, isTrue);
+      expect(CommandValidators.validateCalidad(['fuerte']).isValid, isTrue);
+      expect(CommandValidators.validateCalidad(['ultra']).isValid, isFalse);
+
+      expect(CommandValidators.validateAuto(['on', 'voz']).isValid, isTrue);
+      expect(CommandValidators.validateAuto(['modo']).isValid, isFalse);
+      expect(CommandValidators.validateAuto(['bad']).isValid, isFalse);
     });
   });
 }

@@ -2,8 +2,9 @@
 //
 // El propietario activa el modo por chat con `.auto`. Cuando está activo, el
 // bot contesta únicamente si lo mencionan con @ o si citan uno de sus mensajes.
-// La respuesta sale del modelo local de Ollama y, opcionalmente, se convierte
-// en nota de voz con Fish Audio.
+// La respuesta sale del modelo local de Ollama (con historial por chat) y,
+// opcionalmente, se convierte en nota de voz con Fish Audio o con un perfil
+// local (Miku, Teto).
 // No genera mensajes de progreso: envía directamente la respuesta final (texto
 // o nota de voz) o, en caso de error, un único mensaje final.
 import fs from 'node:fs'
@@ -19,13 +20,29 @@ import {
   sintetizar,
   vozDelChat
 } from './fishaudio.js'
+import { obtenerConfigIA, sintetizarVozVLD } from './ia-audio.js'
 
 const RUTA = path.resolve('data', 'auto-respuesta.json')
+const RUTA_HISTORIAL = path.resolve('data', 'auto-historial.json')
 const MODOS = new Set(['texto', 'voz'])
 const MAX_RESPUESTA = 900
+const MAX_HISTORIAL = 8
+const MAX_CHARS_HISTORIAL = 2400
 const enCurso = new Set()
 
+// Prompt propio del modo automático: evita saludos y muletillas repetidas y
+// obliga a usar el historial para responder con contexto.
+const PROMPT_AUTO =
+  'Eres un participante más de este chat de WhatsApp. Responde en español, ' +
+  'de forma breve (1 a 3 frases), natural y directa, usando el historial de ' +
+  'la conversación para mantener el hilo. No saludes, no te presentes y no ' +
+  'repitas muletillas como "Hola, ¿cómo estás?" en cada respuesta: saluda solo ' +
+  'si el usuario te saluda o inicia la conversación. No repitas la pregunta ' +
+  'del usuario ni frases ya dichas. Si no sabes algo, dilo con claridad. ' +
+  'Evita emojis excesivos.'
+
 let cache = null
+let cacheHistorial = null
 
 function cargar() {
   if (cache) return cache
@@ -50,18 +67,34 @@ function normalizarModo(modo) {
   return MODOS.has(limpio) ? limpio : null
 }
 
+/** Perfiles de voz locales disponibles (miku, teto…). */
+export function perfilesVozAuto() {
+  return Object.keys(obtenerConfigIA().vld || {})
+}
+
+function limpiarVoz(voz) {
+  const valor = String(voz || '').trim()
+  return valor || ''
+}
+
 export function obtenerAuto(jid = '') {
   const valor = cargar()[jid]
   return {
     activo: valor?.activo === true,
-    modo: normalizarModo(valor?.modo) || 'voz'
+    modo: normalizarModo(valor?.modo) || 'voz',
+    voz: limpiarVoz(valor?.voz)
   }
 }
 
-export function activarAuto(jid, modo = 'voz') {
+export function activarAuto(jid, modo = 'voz', voz) {
   const elegido = normalizarModo(modo) || 'voz'
   const datos = cargar()
-  datos[jid] = { activo: true, modo: elegido, activadoEn: Date.now() }
+  datos[jid] = {
+    activo: true,
+    modo: elegido,
+    ...(voz !== undefined && { voz: limpiarVoz(voz) }),
+    activadoEn: Date.now()
+  }
   cache = datos
   guardar()
   return obtenerAuto(jid)
@@ -77,15 +110,89 @@ export function desactivarAuto(jid) {
   return obtenerAuto(jid)
 }
 
-export function cambiarModoAuto(jid, modo) {
+export function cambiarModoAuto(jid, modo, voz) {
   const elegido = normalizarModo(modo)
   if (!elegido) return null
   const datos = cargar()
   const actual = datos[jid] || {}
-  datos[jid] = { ...actual, activo: true, modo: elegido }
+  datos[jid] = {
+    ...actual,
+    activo: true,
+    modo: elegido,
+    ...(voz !== undefined && { voz: limpiarVoz(voz) })
+  }
   cache = datos
   guardar()
   return obtenerAuto(jid)
+}
+
+/** Cambia solo la voz del modo automático (perfil local o voz de Fish Audio). */
+export function cambiarVozAuto(jid, voz) {
+  const datos = cargar()
+  const actual = datos[jid] || {}
+  datos[jid] = { ...actual, activo: true, voz: limpiarVoz(voz) }
+  cache = datos
+  guardar()
+  return obtenerAuto(jid)
+}
+
+// ── Historial de conversación por chat ───────────────────────────────────────
+function cargarHistorial() {
+  if (cacheHistorial) return cacheHistorial
+  try {
+    const datos = JSON.parse(fs.readFileSync(RUTA_HISTORIAL, 'utf8'))
+    cacheHistorial = datos && typeof datos === 'object' ? datos : {}
+  } catch {
+    cacheHistorial = {}
+  }
+  return cacheHistorial
+}
+
+function guardarHistorial() {
+  fs.mkdirSync(path.dirname(RUTA_HISTORIAL), { recursive: true })
+  const temporal = `${RUTA_HISTORIAL}.tmp`
+  fs.writeFileSync(temporal, JSON.stringify(cacheHistorial ?? {}, null, 2) + '\n')
+  fs.renameSync(temporal, RUTA_HISTORIAL)
+}
+
+function normalizarEntradaHistorial(texto = '') {
+  return String(texto).replace(/\s+/g, ' ').trim().slice(0, 400)
+}
+
+export function historialAuto(jid = '') {
+  const lista = cargarHistorial()[jid]
+  return Array.isArray(lista) ? lista : []
+}
+
+function agregarHistorial(jid, usuario, asistente) {
+  const datos = cargarHistorial()
+  const lista = Array.isArray(datos[jid]) ? datos[jid] : []
+  lista.push(
+    { role: 'user', content: normalizarEntradaHistorial(usuario) },
+    { role: 'assistant', content: normalizarEntradaHistorial(asistente) }
+  )
+
+  let recortada = lista.slice(-MAX_HISTORIAL)
+  while (
+    recortada.length > 2 &&
+    recortada.reduce((total, m) => total + m.content.length, 0) > MAX_CHARS_HISTORIAL
+  ) {
+    recortada.shift()
+  }
+
+  datos[jid] = recortada
+  cacheHistorial = datos
+  guardarHistorial()
+}
+
+/** Borra el historial de un chat. */
+export function limpiarHistorialAuto(jid = '') {
+  const datos = cargarHistorial()
+  if (datos[jid]) {
+    delete datos[jid]
+    cacheHistorial = datos
+    guardarHistorial()
+  }
 }
 
 function soloNumero(jid = '') {
@@ -188,9 +295,45 @@ function recortar(texto = '') {
     : limpio
 }
 
-async function responderConVoz(sock, jid, texto, msg) {
+// Quita un saludo inicial cuando el usuario no saludó, para evitar respuestas
+// repetitivas del tipo "Hola, ¿cómo estás?" en cada mensaje.
+const SALUDO_INICIAL =
+  /^(?:¡?\s*(?:hola|buenas(?:\s+(?:tardes|noches|días))?|buenos\s+días|hey|qué\s+tal)\b[^.!?\n]{0,40}[.!?…]?\s*)+/i
+
+function quitarSaludoRepetido(respuesta = '', entrada = '') {
+  const usuarioSaluda =
+    /(^|\s)(hola|buenas|buenos\s+días|hey|qué\s+tal)(\s|$|[,.!?])/i.test(entrada)
+  if (usuarioSaluda) return respuesta
+  const limpio = String(respuesta).replace(SALUDO_INICIAL, '').trim()
+  return limpio.length >= 10 ? limpio : respuesta
+}
+
+async function responderConVoz(sock, jid, texto, msg, ajustes = {}) {
   const cfgFish = await cargarConfigFish()
-  const voz = (await vozDelChat(jid)) ?? cfgFish.voz
+  const cfgIA = obtenerConfigIA()
+  const perfiles = cfgIA.vld || {}
+  const vozConfig = String(ajustes.voz || '').trim()
+  const perfil = vozConfig.toLowerCase()
+
+  // Perfil local (miku, teto…): TTS de Hugging Face + transformación de tono.
+  if (perfil && perfiles[perfil]) {
+    const maximo = Math.max(10, Number(cfgIA.ttsMaxCaracteres) || 600)
+    const paraVoz = texto.length > maximo ? texto.slice(0, maximo) : texto
+    const { ogg } = await sintetizarVozVLD(paraVoz, perfil)
+    await sock.sendMessage(jid, {
+      audio: ogg,
+      mimetype: 'audio/ogg; codecs=opus',
+      ptt: cfgIA.ttsPtt !== false
+    }, { quoted: msg })
+    return
+  }
+
+  // Fish Audio: 'fish' usa la voz del chat (.fish voz) o la de config.
+  let voz
+  if (perfil.startsWith('fish:')) voz = vozConfig.slice(5).trim()
+  else if (vozConfig && perfil !== 'fish') voz = vozConfig
+  else voz = (await vozDelChat(jid)) ?? cfgFish.voz
+
   const maximo = Math.max(10, Number(cfgFish.maxCaracteres) || 1000)
   const paraVoz = texto.length > maximo ? texto.slice(0, maximo) : texto
   const mp3 = await sintetizar(paraVoz, { voz, cfg: cfgFish })
@@ -241,12 +384,22 @@ export async function procesarAutoRespuesta(sock, msg, opciones = {}) {
       return true
     }
 
-    const salida = await generarTexto([
-      { role: 'user', content: construirPregunta(texto, citado) }
-    ])
+    const pregunta = construirPregunta(texto, citado)
+    const salida = await generarTexto(
+      [...historialAuto(jid), { role: 'user', content: pregunta }],
+      {
+        prompt: PROMPT_AUTO,
+        temperatura: 0.7,
+        maxPalabras: Math.max(40, Math.min(80, obtenerConfigOllama().maxPalabras || 40))
+      }
+    )
 
-    const respuesta = recortar(salida.texto)
+    let respuesta = recortar(salida.texto)
     if (!respuesta) throw new Error('El modelo devolvió una respuesta vacía.')
+    respuesta = quitarSaludoRepetido(respuesta, texto || citado)
+
+    // Guarda el turno para que las próximas respuestas tengan contexto.
+    agregarHistorial(jid, texto || `Contexto citado: ${citado}`, respuesta)
 
     if (ajustes.modo === 'texto') {
       await sock.sendMessage(jid, { text: respuesta }, { quoted: msg })
@@ -254,12 +407,12 @@ export async function procesarAutoRespuesta(sock, msg, opciones = {}) {
     }
 
     try {
-      await responderConVoz(sock, jid, respuesta, msg)
+      await responderConVoz(sock, jid, respuesta, msg, ajustes)
       return true
-    } catch (errFish) {
-      console.error('Error de Fish Audio en respuesta automática:', errFish)
+    } catch (errVoz) {
+      console.error('Error al generar la voz de respuesta automática:', errVoz)
       await sock.sendMessage(jid, {
-        text: `⚠️ No pude generar el audio: ${errFish.message}\n\n${respuesta}`
+        text: `⚠️ No pude generar el audio: ${errVoz.message}\n\n${respuesta}`
       }, { quoted: msg })
       return true
     }

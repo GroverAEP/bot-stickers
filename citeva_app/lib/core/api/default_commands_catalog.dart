@@ -386,6 +386,14 @@ const List<CommandDef> kDefaultCitevaCommands = [
     parameters: '[piedra|papel|tijera]',
     example: '.ppt tijera',
   ),
+  CommandDef(
+    name: 'rom',
+    aliases: ['roms', 'gameboy', 'gb', 'homebrew'],
+    area: CommandArea.games,
+    description: 'Busca ROMs homebrew/open source de Game Boy y analiza archivos .gb/.gbc.',
+    parameters: '[buscar <juego> | fuentes | archivo]',
+    example: '.rom buscar tetris',
+  ),
 
   // Acceso
   CommandDef(

@@ -29,6 +29,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   late final TextEditingController _kickMinCtrl;
   late final TextEditingController _accesoMinCtrl;
   late final TextEditingController _revisionMinCtrl;
+  late final TextEditingController _ollamaUrlCtrl;
+  late final TextEditingController _ollamaModeloCtrl;
+  late final TextEditingController _iaPromptCtrl;
+  late final TextEditingController _iaPalabrasCtrl;
+  late final TextEditingController _iaCtxCtrl;
+  late final TextEditingController _iaHilosCtrl;
+  late final TextEditingController _iaKeepAliveCtrl;
 
   @override
   void initState() {
@@ -41,6 +48,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     _kickMinCtrl = TextEditingController();
     _accesoMinCtrl = TextEditingController();
     _revisionMinCtrl = TextEditingController();
+    _ollamaUrlCtrl = TextEditingController();
+    _ollamaModeloCtrl = TextEditingController();
+    _iaPromptCtrl = TextEditingController();
+    _iaPalabrasCtrl = TextEditingController();
+    _iaCtxCtrl = TextEditingController();
+    _iaHilosCtrl = TextEditingController();
+    _iaKeepAliveCtrl = TextEditingController();
   }
 
   @override
@@ -53,6 +67,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     _kickMinCtrl.dispose();
     _accesoMinCtrl.dispose();
     _revisionMinCtrl.dispose();
+    _ollamaUrlCtrl.dispose();
+    _ollamaModeloCtrl.dispose();
+    _iaPromptCtrl.dispose();
+    _iaPalabrasCtrl.dispose();
+    _iaCtxCtrl.dispose();
+    _iaHilosCtrl.dispose();
+    _iaKeepAliveCtrl.dispose();
     super.dispose();
   }
 
@@ -66,6 +87,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     _kickMinCtrl.text = '${s.kickMinutos}';
     _accesoMinCtrl.text = '${s.accesoMinutos}';
     _revisionMinCtrl.text = '${s.revisionMinutos}';
+    _ollamaUrlCtrl.text = s.ollamaUrl;
+    _ollamaModeloCtrl.text = s.ollamaModelo;
+    _iaPromptCtrl.text = s.iaPrompt;
+    _iaPalabrasCtrl.text = '${s.iaMaxPalabras}';
+    _iaCtxCtrl.text = '${s.iaNumCtx}';
+    _iaHilosCtrl.text = '${s.iaNumThread}';
+    _iaKeepAliveCtrl.text = s.iaKeepAlive;
   }
 
   Future<void> _saveSettings() async {
@@ -103,6 +131,25 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       revisionMinutos:
           (int.tryParse(_revisionMinCtrl.text) ?? current.revisionMinutos)
               .clamp(1, 15),
+      ollamaUrl: _ollamaUrlCtrl.text.trim().isEmpty
+          ? current.ollamaUrl
+          : _ollamaUrlCtrl.text.trim(),
+      ollamaModelo: _ollamaModeloCtrl.text.trim().isEmpty
+          ? current.ollamaModelo
+          : _ollamaModeloCtrl.text.trim(),
+      iaPrompt: _iaPromptCtrl.text.trim().isEmpty
+          ? current.iaPrompt
+          : _iaPromptCtrl.text.trim(),
+      iaMaxPalabras:
+          (int.tryParse(_iaPalabrasCtrl.text) ?? current.iaMaxPalabras)
+              .clamp(5, 200),
+      iaNumCtx: (int.tryParse(_iaCtxCtrl.text) ?? current.iaNumCtx)
+          .clamp(256, 8192),
+      iaNumThread: (int.tryParse(_iaHilosCtrl.text) ?? current.iaNumThread)
+          .clamp(1, 16),
+      iaKeepAlive: _iaKeepAliveCtrl.text.trim().isEmpty
+          ? current.iaKeepAlive
+          : _iaKeepAliveCtrl.text.trim(),
     );
 
     setState(() => _saving = true);
@@ -473,6 +520,95 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           onChanged: (v) => setState(
                             () => _draft = s.copyWith(enviarAudio: v),
                           ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'IA y Ollama (.ajustes ia)',
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        TextField(
+                          controller: _ollamaUrlCtrl,
+                          decoration: const InputDecoration(
+                            labelText: 'Servidor Ollama (URL)',
+                            hintText: 'http://127.0.0.1:11434',
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        TextField(
+                          controller: _ollamaModeloCtrl,
+                          decoration: const InputDecoration(
+                            labelText: 'Modelo activo (.ollama usar)',
+                            hintText: 'gemma3:1b',
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        TextField(
+                          controller: _iaPromptCtrl,
+                          maxLines: 3,
+                          decoration: const InputDecoration(
+                            labelText: 'ia_prompt (personalidad de Cite)',
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                controller: _iaPalabrasCtrl,
+                                keyboardType: TextInputType.number,
+                                decoration: const InputDecoration(
+                                  labelText: 'ia_palabras (5-200)',
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: TextField(
+                                controller: _iaCtxCtrl,
+                                keyboardType: TextInputType.number,
+                                decoration: const InputDecoration(
+                                  labelText: 'ia_contexto',
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                controller: _iaHilosCtrl,
+                                keyboardType: TextInputType.number,
+                                decoration: const InputDecoration(
+                                  labelText: 'ia_hilos (1-16)',
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: TextField(
+                                controller: _iaKeepAliveCtrl,
+                                decoration: const InputDecoration(
+                                  labelText: 'ia_keep_alive',
+                                  hintText: '2m o 0',
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),

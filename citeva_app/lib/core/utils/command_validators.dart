@@ -92,6 +92,27 @@ class CommandValidators {
     'vocaloid': validateVld,
     'mixlink': validateMixLink,
     'mixurl': validateMixLink,
+    'remix': validateMixLink,
+    'reemplazar': validateMixLink,
+    'cambiar-audio': validateMixLink,
+    'tiktok-audio': validateMixLink,
+    'calidad': validateCalidad,
+    'hd': validateCalidad,
+    'nitido': validateCalidad,
+    'mejorar': validateCalidad,
+    'x': validateNonEmptyText,
+    'post': validateNonEmptyText,
+    'tweet': validateNonEmptyText,
+    'twitter': validateNonEmptyText,
+    'anime': validateNonEmptyText,
+    'animeflv': validateNonEmptyText,
+    'animes': validateNonEmptyText,
+    'chat': validateNonEmptyText,
+    'asistente': validateNonEmptyText,
+    'preguntar': validateNonEmptyText,
+    'vozia': validateNonEmptyText,
+    'auto': validateAuto,
+    'autorespuesta': validateAuto,
   };
 
   static final Set<String> mediaRequiredCommands = {
@@ -107,6 +128,10 @@ class CommandValidators {
     'partirlr',
     'mixcolor',
     'mixc',
+    'calidad',
+    'hd',
+    'nitido',
+    'mejorar',
     'cortar',
     'trim',
     'dividir',
@@ -432,5 +457,36 @@ class CommandValidators {
     final uri = Uri.tryParse(raw.trim());
     if (uri == null) return false;
     return (uri.scheme == 'http' || uri.scheme == 'https') && uri.host.isNotEmpty;
+  }
+
+  static ValidationResult validateCalidad(List<String> args) {
+    if (args.isEmpty) return const ValidationResult.ok();
+    final mode = args[0].trim().toLowerCase();
+    if (mode != 'suave' && mode != 'fuerte') {
+      return ValidationResult.fail(
+        'Modo "$mode" inválido para .calidad.',
+        hint: 'Usa suave, fuerte o sin argumento (enfoque balanceado).',
+      );
+    }
+    return const ValidationResult.ok();
+  }
+
+  static ValidationResult validateAuto(List<String> args) {
+    const hint = 'Uso: .auto on [texto|voz], .auto modo texto|voz, .auto off, .auto estado';
+    if (args.isEmpty) return const ValidationResult.ok();
+    final first = args[0].trim().toLowerCase();
+    if (!{'on', 'off', 'modo', 'estado'}.contains(first)) {
+      return ValidationResult.fail(
+        'Subcomando "$first" inválido para .auto.',
+        hint: hint,
+      );
+    }
+    if (first == 'modo' && args.length < 2) {
+      return const ValidationResult.fail(
+        'Indica el formato: texto o voz.',
+        hint: hint,
+      );
+    }
+    return const ValidationResult.ok();
   }
 }

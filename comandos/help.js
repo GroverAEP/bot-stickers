@@ -44,7 +44,8 @@ function stickers(p) {
     `  _Uso: ${p}remix <enlace> respondiendo a un sticker._\n\n` +
     `• *${p}ssa*\n` +
     `  Guarda un sticker/imagen y lo fusiona con un audio/video citado.\n` +
-    `  _Conserva la calidad original y borra los mensajes usados al terminar._\n\n` +
+    `  _Conserva la calidad original y borra los mensajes usados al terminar._\n` +
+    `  _El audio se limita a 30 s (límite de WhatsApp para sound stickers)._\n\n` +
     `• *${p}calidad* ó *${p}hd* ó *${p}nitido*\n` +
     `  Mejora la calidad de un sticker (conserva audio y animación).\n\n` +
     `• *${p}pack* ó *${p}packn*\n` +
@@ -93,6 +94,19 @@ function medios(p) {
     `• *${p}audfusi* ó *${p}fusionaraudios* ó *${p}mezclaraudios*\n` +
     `  Mezcla varios audios en uno solo (suenan al mismo tiempo).\n` +
     `  _Uso: ${p}audfusi [n] — usa los audios recientes o cita uno._\n\n` +
+    `• *${p}unir* ó *${p}uniraudios* ó *${p}concatenaraudios*\n` +
+    `  Une varios audios en orden, uno después de otro.\n` +
+    `  _Uso: ${p}unir [n] — usa los audios recientes o cita uno._\n\n` +
+    `• *${p}separarmusica* ó *${p}stems* ó *${p}instrumental*\n` +
+    `  Separa una canción en voz e instrumental (Demucs).\n` +
+    `  _Uso: responde a un audio con ${p}separarmusica._\n\n` +
+    `• *${p}cambiarvoz* ó *${p}changevoice* ó *${p}cvoz*\n` +
+    `  Convierte una voz o canción a la voz seleccionada (Miku por defecto).\n` +
+    `  _Uso: ${p}cambiarvoz, ${p}cambiarvoz miku, ${p}cambiarvoz 12, ${p}cambiarvoz full._\n` +
+    `  _Límite: 2:30 min por conversión._\n\n` +
+    `• *${p}cancelar* ó *${p}detener* ó *${p}parar*\n` +
+    `  Detiene los comandos activos de este chat (procesos de audio/video incluidos).\n` +
+    `  _Uso: ${p}cancelar · ${p}cancelar todo (solo propietario)._\n\n` +
     `• *${p}mute* ó *${p}silenciar*\n` +
     `  Quita el audio de un video.\n\n` +
     `• *${p}separar* ó *${p}split*\n` +
@@ -193,7 +207,7 @@ function ia(p) {
     `  Pregunta a Ollama y responde con nota de voz (Fish Audio).\n\n` +
     `• *${p}auto* ó *${p}autorespuesta*\n` +
     `  Respuestas automáticas al mencionar o citar al bot (solo propietario).\n` +
-    `  _Uso: ${p}auto on, ${p}auto on texto, ${p}auto modo voz, ${p}auto off._\n\n` +
+    `  _Uso: ${p}auto on, ${p}auto on voz miku, ${p}auto voz fish, ${p}auto historial, ${p}auto off._\n\n` +
     `• *${p}voz* ó *${p}stt*\n` +
     `  Transcribe audios y videos.\n` +
     `  _Uso: responde al audio con ${p}voz._\n\n` +
@@ -205,6 +219,10 @@ function ia(p) {
     `  Genera una nota de voz desde texto.\n\n` +
     `• *${p}vld* ó *${p}vocaloid*\n` +
     `  Nota de voz con perfil de personaje (Miku, Teto).\n\n` +
+    `• *${p}voces* ó *${p}vozsel*\n` +
+    `  Lista o selecciona la voz de changevoice para este chat.\n` +
+    `  _Uso: ${p}voces, ${p}voces miku, ${p}vozsel <voz>._\n` +
+    `  _Por defecto: miku._\n\n` +
     `• *${p}fish* ó *${p}fa*\n` +
     `  Nota de voz con Fish Audio.\n` +
     `  _Uso: ${p}fish <texto>, ${p}fish buscar <nombre>, ${p}fish voz <id>._\n\n` +

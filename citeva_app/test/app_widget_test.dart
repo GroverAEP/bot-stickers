@@ -10,6 +10,7 @@ class _TestAppStorage extends AppStorage {
   _TestAppStorage({required super.prefs});
 
   String _token = 'test-token';
+  String _ghToken = '';
 
   @override
   Future<String> getToken() async => _token;
@@ -18,9 +19,43 @@ class _TestAppStorage extends AppStorage {
   Future<void> setToken(String token) async {
     _token = token;
   }
+
+  @override
+  Future<String> getGitHubToken() async => _ghToken;
+
+  @override
+  Future<void> setGitHubToken(String token) async {
+    _ghToken = token;
+  }
 }
 
 void main() {
+  testWidgets('App routes to GitHub Login when no GitHub session is saved', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      'citeva_demo_mode': false,
+      'citeva_configured': false,
+    });
+    final prefs = await SharedPreferences.getInstance();
+    final storage = _TestAppStorage(prefs: prefs);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          appStorageProvider.overrideWithValue(storage),
+        ],
+        child: const CitevaApp(),
+      ),
+    );
+
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text('Acceso con GitHub'), findsOneWidget);
+    expect(find.text('Inicia sesión con tu cuenta GitHub'), findsOneWidget);
+  });
+
   testWidgets('App boots into Demo Dashboard when demo mode is enabled', (
     tester,
   ) async {
@@ -40,7 +75,7 @@ void main() {
       ),
     );
 
-    // Espera el timer de Splash (350ms) + carga mock de Dashboard (200ms)
+    // Espera el timer de Splash + carga mock de Dashboard
     await tester.pump(const Duration(milliseconds: 450));
     await tester.pump(const Duration(milliseconds: 450));
     await tester.pump(const Duration(milliseconds: 450));

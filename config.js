@@ -34,8 +34,9 @@ export default {
   // Solo se usa si WhatsApp rechaza un video descargado con .mp4/.video.
   // El original se intenta enviar primero, sin límite de descarga.
   maxVideoWhatsAppMb: 1900,
-  // Segundos de audio que se incluyen en el sticker con sonido (.mix)
-  audioStickerSegundos: 300,
+  // Segundos de audio que se incluyen en el sticker con sonido (.mix).
+  // El formato de Sound Sticker de WhatsApp solo reproduce hasta 30 s.
+  audioStickerSegundos: 30,
   // Calidad del sticker con sonido (0-100). Más bajo = más liviano.
   calidadSticker: 40,
   // FPS constante para videos convertidos a sticker (1-30). Más FPS = movimiento más fluido y archivo más pesado.
@@ -56,6 +57,14 @@ export default {
   // También puedes colocar un archivo 'cookies.txt' en la carpeta raíz del bot.
   navegadorCookies: '',
 
+  // ── Cola de comandos ───────────────────────────────────────────────
+  // Cada chat ejecuta sus comandos de uno en uno (FIFO). Este límite es
+  // global entre chats para que las conversiones pesadas no saturen la CPU.
+  // Súbelo si tu equipo es potente; bájalo a 1 para máxima estabilidad.
+  cola: {
+    maxConcurrentes: 2
+  },
+
   // ── Respaldo HTTP para generar imágenes/video sin Chromium ─────────
   // En Termux no hay Chromium/Playwright, así que .img, .furryzone y
   // .aivideo usan Pollinations por HTTP cuando gflow/Furryzone no están
@@ -75,6 +84,20 @@ export default {
   // ── Módulo nuevo: IA de audio/voz (.voz) ──────────────────────────
   // Hugging Face (Transformers.js) transcribe localmente con un modelo
   // Whisper cuantizado ONNX. Ollama procesa el texto con un modelo GGUF.
+  // Cambio de voz y separación de pistas con la carpeta changevoice.
+  changevoice: {
+    // Voz RVC usada por defecto. Debe existir en changevoice/modelos/<voz>/.
+    vozPorDefecto: 'miku',
+    // Modelo de Demucs para separar voz e instrumental.
+    // 'htdemucs' = rápido | 'htdemucs_ft' = mejor calidad (más lento).
+    modeloDemucs: 'htdemucs',
+    // 'auto', 'cpu:0' o 'cuda:0'.
+    dispositivo: 'auto',
+    // Semitonos por defecto al cambiar voz (12 para voz masculina → Miku).
+    pitch: 0,
+    // Duración máxima del audio a convertir (segundos). 150 s = 2:30 min.
+    maxSegundos: 150
+  },
   ia: {
     // Modelos Whisper pequeños y cuantizados de Hugging Face.
     // Alternativas: 'Xenova/whisper-tiny' (más liviano, ~41 MB),

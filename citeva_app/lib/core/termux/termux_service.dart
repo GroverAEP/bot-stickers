@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/services.dart';
 
@@ -64,36 +65,63 @@ class TermuxService {
     });
   }
 
-  /// Instala dependencias faltantes (Node, FFmpeg, Git, yt-dlp, Ollama),
-  /// clona/prepara el repositorio y arranca el bot con el puente local en
-  /// 127.0.0.1:3000.
+  String _gitAuthSnippet(String? githubToken) {
+    final token = githubToken?.trim() ?? '';
+    if (token.isEmpty) return 'git';
+    final b64 = base64Encode(utf8.encode('x-access-token:$token'));
+    return 'git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $b64"';
+  }
+
+  /// Instala dependencias (Node, FFmpeg, Git, yt-dlp, Ollama), realiza
+  /// `git clone`/`git pull` en la carpeta del proyecto y levanta Ollama + Citeva.
   Future<void> installAndStartBot({
     String repoUrl = defaultRepoUrl,
     String folderName = defaultFolder,
+    String? githubToken,
+    bool startOllama = true,
   }) async {
     final safeFolder = folderName.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '');
     final safeRepo = repoUrl.trim();
+    final gitCmd = _gitAuthSnippet(githubToken);
+
+    final ollamaSnippet = startOllama
+        ? '''
+if ! command -v ollama >/dev/null 2>&1; then
+  pkg install -y ollama || true
+fi
+if command -v ollama >/dev/null 2>&1; then
+  mkdir -p data
+  if ! pgrep -f "ollama serve" >/dev/null 2>&1; then
+    OLLAMA_NUM_PARALLEL=1 OLLAMA_MAX_LOADED_MODELS=1 nohup ollama serve > data/ollama.log 2>&1 &
+    sleep 2
+  fi
+fi
+'''
+        : '';
+
     final script = '''
 set -e
 echo "=== Citeva: preparando entorno en Termux ==="
 if ! command -v node >/dev/null 2>&1 || ! command -v ffmpeg >/dev/null 2>&1 || ! command -v git >/dev/null 2>&1; then
   pkg update -y && pkg upgrade -y
-  pkg install -y git nodejs-lts ffmpeg python
+  pkg install -y git nodejs-lts ffmpeg python ollama || pkg install -y git nodejs-lts ffmpeg python
   pip install -U yt-dlp || true
 fi
-# Ollama es opcional: solo se instala si el paquete existe en el repositorio.
-command -v ollama >/dev/null 2>&1 || pkg install -y ollama >/dev/null 2>&1 || true
 cd "\$HOME"
 if [ ! -d "$safeFolder/.git" ]; then
-  git clone "$safeRepo" "$safeFolder"
+  $gitCmd clone "$safeRepo" "$safeFolder"
+  cd "\$HOME/$safeFolder"
+else
+  cd "\$HOME/$safeFolder"
+  $gitCmd pull --ff-only || true
 fi
-cd "\$HOME/$safeFolder"
 if [ ! -d "node_modules" ]; then
   npm ci --ignore-scripts --omit=peer
 fi
 command -v termux-wake-lock >/dev/null 2>&1 && termux-wake-lock || true
+$ollamaSnippet
 pkill -f "index.js" >/dev/null 2>&1 || true
-echo "=== Iniciando Citeva Bot en 127.0.0.1:3000 ==="
+echo "=== Iniciando Citeva Bot + Ollama ==="
 CITEVA_API_HEADLESS=1 node index.js
 ''';
     await runScript(
@@ -103,15 +131,52 @@ CITEVA_API_HEADLESS=1 node index.js
     );
   }
 
-  /// Inicia directamente el bot ya instalado en Termux en segundo plano o sesión.
+  /// Ejecuta `git pull` en la carpeta del proyecto y levanta ambos servidores
+  /// locales: Ollama (`127.0.0.1:11434`) y Citeva Bot (`127.0.0.1:3000`).
   Future<void> startBot({
     String folderName = defaultFolder,
+    String repoUrl = defaultRepoUrl,
+    String? githubToken,
+    bool autoGitPull = true,
+    bool startOllama = true,
     bool background = true,
   }) async {
     final safeFolder = folderName.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '');
-    final script = '''
+    final safeRepo = repoUrl.trim();
+    final gitCmd = _gitAuthSnippet(githubToken);
+
+    final pullBlock = autoGitPull
+        ? '''
+if [ ! -d "\$HOME/$safeFolder/.git" ]; then
+  cd "\$HOME"
+  $gitCmd clone "$safeRepo" "$safeFolder"
+fi
 cd "\$HOME/$safeFolder" || exit 1
+$gitCmd pull --ff-only || true
+if [ ! -d "node_modules" ]; then
+  npm ci --ignore-scripts --omit=peer
+fi
+'''
+        : '''
+cd "\$HOME/$safeFolder" || exit 1
+''';
+
+    final ollamaBlock = startOllama
+        ? '''
+if command -v ollama >/dev/null 2>&1; then
+  mkdir -p data
+  if ! pgrep -f "ollama serve" >/dev/null 2>&1; then
+    OLLAMA_NUM_PARALLEL=1 OLLAMA_MAX_LOADED_MODELS=1 nohup ollama serve > data/ollama.log 2>&1 &
+    sleep 1
+  fi
+fi
+'''
+        : '';
+
+    final script = '''
+$pullBlock
 command -v termux-wake-lock >/dev/null 2>&1 && termux-wake-lock || true
+$ollamaBlock
 pkill -f "index.js" >/dev/null 2>&1 || true
 CITEVA_API_HEADLESS=1 nohup node index.js > citeva-termux.log 2>&1 &
 sleep 1
@@ -123,9 +188,25 @@ sleep 1
     );
   }
 
+  Future<void> startOllamaOnly({String folderName = defaultFolder}) async {
+    final safeFolder = folderName.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '');
+    final script = '''
+cd "\$HOME/$safeFolder" 2>/dev/null || cd "\$HOME"
+mkdir -p data
+if command -v ollama >/dev/null 2>&1; then
+  if ! pgrep -f "ollama serve" >/dev/null 2>&1; then
+    OLLAMA_NUM_PARALLEL=1 OLLAMA_MAX_LOADED_MODELS=1 nohup ollama serve > data/ollama.log 2>&1 &
+    sleep 1
+  fi
+fi
+''';
+    await runScript(script: script, background: true, sessionAction: '2');
+  }
+
   Future<void> stopBot() async {
     await runScript(
-      script: 'pkill -f "index.js" >/dev/null 2>&1 || true',
+      script:
+          'pkill -f "index.js" >/dev/null 2>&1 || true; pkill -f "ollama serve" >/dev/null 2>&1 || true',
       background: true,
       sessionAction: '2',
     );

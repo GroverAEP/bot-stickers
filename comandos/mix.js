@@ -10,7 +10,7 @@ import path from 'path'
 import os from 'os'
 import config from '../config.js'
 import { instalarParcheStickerConAudio, marcarStickerConAudio, guardarAudioEnCache, agregarStreamingSidecar } from '../utils/sound-sticker.js'
-import { agregarExifAWebp } from '../utils/sticker-maker.js'
+import { agregarExifAWebp, agregarHashAudioAWebp } from '../utils/sticker-maker.js'
 import { duracionDeBuffer } from '../utils/edicion-video.js'
 import {
   descargarMediaConRespaldo,
@@ -411,8 +411,9 @@ export async function ejecutar(sock, msg, opciones = {}) {
       }, { quoted: msg })
     }
 
-    // El audio acompaña al sticker durante toda la duración del video.
-    const duracionAudio = duracionVideo
+    // El audio acompaña al sticker durante toda la duración del video, pero
+    // el formato de sound sticker solo reproduce hasta 30 s.
+    const duracionAudio = Math.min(duracionVideo, 30)
 
     // Con `.mix fps` se usa la tasa de cuadros real del archivo original.
     const fpsOriginal = usarFpsOriginal ? await fpsDeBuffer(buffer) : null
@@ -435,10 +436,21 @@ export async function ejecutar(sock, msg, opciones = {}) {
     // 2) Audio del video en OGG/Opus optimizado
     const audio = await extraerAudioOpus(buffer, duracionAudio)
 
+    // El EXIF del sticker debe llevar el SHA-256 del audio para que WhatsApp
+    // empareje imagen y sonido.
+    const stickerConHash = audio
+      ? await agregarHashAudioAWebp(stickerWebp, audio).catch((err) => {
+          console.error('mix: no se pudo añadir sound-sha256:', err)
+          return stickerWebp
+        })
+      : stickerWebp
+
     // 3) Se genera el mensaje completo (sube el sticker) y se le inyecta el audio
     const waMsg = await generateWAMessage(jid, {
-      sticker: stickerWebp,
-      isAnimated: true
+      sticker: stickerConHash,
+      isAnimated: true,
+      width: 512,
+      height: 512
     }, {
       userJid: sock.authState.creds.me.id,
       upload: sock.waUploadToServer,
@@ -463,11 +475,6 @@ export async function ejecutar(sock, msg, opciones = {}) {
         ptt: false,
         seconds: Math.max(1, Math.ceil(duracionAudio))
       }, { upload: sock.waUploadToServer })
-
-      if (stickerMsg) {
-        stickerMsg.soundStickerVersion = 0
-        stickerMsg.stickerEmoji = stickerMsg.stickerEmoji || '🎵'
-      }
 
       if (audioMessage) {
         // Sin este campo WhatsApp muestra el sticker pero no reproduce el audio.
@@ -509,10 +516,19 @@ export async function enviarStickerConAudio(sock, jid, {
 } = {}) {
   if (!sticker?.length) throw new Error('Sticker vacío')
 
+  const stickerConHash = audio?.length
+    ? await agregarHashAudioAWebp(sticker, audio).catch((err) => {
+        console.error('enviarStickerConAudio: no se pudo añadir sound-sha256:', err)
+        return sticker
+      })
+    : sticker
+
   const userJid = sock.authState?.creds?.me?.id || sock.user?.id
   const waMsg = await generateWAMessage(jid, {
-    sticker,
-    isAnimated: animado
+    sticker: stickerConHash,
+    isAnimated: animado,
+    width: 512,
+    height: 512
   }, {
     userJid,
     upload: sock.waUploadToServer
@@ -538,10 +554,6 @@ export async function enviarStickerConAudio(sock, jid, {
       seconds: duracion
     }, { upload: sock.waUploadToServer })
 
-    if (stickerMsg) {
-      stickerMsg.soundStickerVersion = 0
-      stickerMsg.stickerEmoji = stickerMsg.stickerEmoji || '🎵'
-    }
     if (audioMessage) {
       await agregarStreamingSidecar(audioMessage, audio)
       delete audioMessage.ptt

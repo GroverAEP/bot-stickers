@@ -7,6 +7,7 @@ import '../../shared/models/bot_status.dart';
 import '../../shared/models/chat_info.dart';
 import '../../shared/models/command_def.dart';
 import '../../shared/models/command_result.dart';
+import '../../shared/models/github_user.dart';
 import '../../shared/models/health_info.dart';
 import '../../shared/models/json_parsers.dart';
 import '../../shared/models/log_entry.dart';
@@ -14,6 +15,7 @@ import '../api/bot_repository.dart';
 import '../api/dio_client.dart';
 import '../api/mock_bot_repository.dart';
 import '../api/remote_bot_repository.dart';
+import '../auth/github_auth_service.dart';
 import '../l10n/app_strings.dart';
 import '../storage/app_storage.dart';
 import '../termux/termux_service.dart';
@@ -26,6 +28,42 @@ final appStorageProvider = Provider<AppStorage>((ref) {
 final termuxServiceProvider = Provider<TermuxService>((ref) {
   return TermuxService();
 });
+
+final githubAuthServiceProvider = Provider<GitHubAuthService>((ref) {
+  return GitHubAuthService();
+});
+
+class GitHubSessionNotifier extends Notifier<GitHubUser?> {
+  @override
+  GitHubUser? build() => ref.watch(appStorageProvider).getGitHubUser();
+
+  Future<GitHubUser> signInWithToken({
+    required String token,
+    required String repoUrl,
+  }) async {
+    final user = await ref.read(githubAuthServiceProvider).authenticateWithToken(
+          token: token,
+          repoUrlOrSlug: repoUrl,
+          allowedUsers: AppStorage.envGitHubAllowedUsers,
+        );
+    final storage = ref.read(appStorageProvider);
+    await storage.setGitHubToken(token);
+    await storage.setGitHubUser(user);
+    await storage.setTermuxRepo(repoUrl);
+    state = user;
+    return user;
+  }
+
+  Future<void> signOut() async {
+    await ref.read(appStorageProvider).clearGitHubSession();
+    state = null;
+  }
+}
+
+final githubSessionProvider =
+    NotifierProvider<GitHubSessionNotifier, GitHubUser?>(
+  GitHubSessionNotifier.new,
+);
 
 class ThemeModeNotifier extends Notifier<ThemeMode> {
   @override

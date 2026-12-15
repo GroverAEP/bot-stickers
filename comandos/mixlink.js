@@ -4,8 +4,8 @@ import fs from 'fs'
 import path from 'path'
 import os from 'os'
 import config from '../config.js'
-import { instalarParcheStickerConAudio, marcarStickerConAudio, guardarAudioEnCache } from '../utils/sound-sticker.js'
-import { agregarExifAWebp } from '../utils/sticker-maker.js'
+import { instalarParcheStickerConAudio, marcarStickerConAudio, guardarAudioEnCache, agregarStreamingSidecar } from '../utils/sound-sticker.js'
+import { agregarExifAWebp, agregarHashAudioAWebp } from '../utils/sticker-maker.js'
 import { downloadMediaMessage, generateWAMessage, prepareWAMessageMedia } from '@whiskeysockets/baileys'
 import { descargarVideoUrl } from '../utils/descargas.js'
 
@@ -193,16 +193,25 @@ export async function ejecutar(sock, msg) {
     const maxSegundos = config.maxSegundos || 300
     const segundosMedia = Number(mediaCitada?.seconds || 0)
     const duracionVideo = Math.min(segundosMedia || maxSegundos, maxSegundos)
-    const duracionAudio = Math.min(config.audioStickerSegundos || maxSegundos, duracionVideo)
+    const duracionAudio = Math.min(config.audioStickerSegundos || maxSegundos, duracionVideo, 30)
 
     const stickerWebp = await convertirVideoAStickerWebp(buffer, duracionVideo, config.calidadSticker ?? 40, modoAspecto)
     if (!stickerWebp) throw new Error('No se pudo procesar el video a WebP animado')
 
     const audio = await extraerAudioOpus(buffer, duracionAudio)
 
+    const stickerConHash = audio
+      ? await agregarHashAudioAWebp(stickerWebp, audio).catch((err) => {
+          console.error('mixlink: no se pudo añadir sound-sha256:', err)
+          return stickerWebp
+        })
+      : stickerWebp
+
     const waMsg = await generateWAMessage(jid, {
-      sticker: stickerWebp,
-      isAnimated: true
+      sticker: stickerConHash,
+      isAnimated: true,
+      width: 512,
+      height: 512
     }, {
       userJid: sock.authState.creds.me.id,
       upload: sock.waUploadToServer,
@@ -228,12 +237,8 @@ export async function ejecutar(sock, msg) {
         seconds: Math.round(duracionAudio)
       }, { upload: sock.waUploadToServer })
 
-      if (stickerMsg) {
-        stickerMsg.soundStickerVersion = 0
-        stickerMsg.stickerEmoji = stickerMsg.stickerEmoji || '🎵'
-      }
-
       if (audioMessage) {
+        await agregarStreamingSidecar(audioMessage, audio)
         audioMessage.contextInfo = audioMessage.contextInfo || {}
         delete audioMessage.ptt
       }

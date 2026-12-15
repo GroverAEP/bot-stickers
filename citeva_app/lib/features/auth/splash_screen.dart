@@ -30,7 +30,17 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
       return;
     }
 
-    // Verifica si el motor local en Termux ya está corriendo en 127.0.0.1:3000
+    // 1. Verificar sesión de GitHub antes de permitir acceso y arranque.
+    final ghUser = ref.read(githubSessionProvider);
+    final ghToken = await ref.read(appStorageProvider).getGitHubToken();
+    if (!mounted) return;
+
+    if (ghUser == null || ghToken.isEmpty) {
+      context.go('/github-login');
+      return;
+    }
+
+    // 2. Comprobar si el bot local en la carpeta del git pull ya está activo.
     final localAlive = await _checkLocalBot();
     if (!mounted) return;
     if (localAlive) {
@@ -92,7 +102,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
             ),
             const SizedBox(height: 6),
             Text(
-              'Buscando motor local en Termux...',
+              'Verificando cuenta GitHub y servidores...',
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),

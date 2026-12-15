@@ -9,7 +9,7 @@ Bot personal multifuncional para WhatsApp basado en [@whiskeysockets/baileys](ht
 
 ## ✨ Características Principales
 
-- 🎵 **Sound Stickers** — Crea stickers animados de hasta 5 minutos con audio embebido reproducible en WhatsApp.
+- 🎵 **Sound Stickers** — Crea stickers animados con audio embebido reproducible en WhatsApp (hasta 30 s de audio, límite del formato).
 - ✂️ **Partir Video en 2 Stickers con Audio** — Divide un video temporalmente (`.mixsplit`) en 2 stickers consecutivos con sus audios sincronizados (Parte 1 y 2).
 - 🖼️ **Partir Video Horizontal [Izq / Der]** — Divide un video horizontalmente (`.mixlr`) en 2 stickers [Izquierda ◀ | ▶ Derecha] con audio, formando el video completo al unirse.
 - 📐 **Relación de aspecto inteligente** — Modo `aspect` (proporción natural), `crop` (1:1) o `full` (con márgenes).
@@ -23,6 +23,8 @@ Bot personal multifuncional para WhatsApp basado en [@whiskeysockets/baileys](ht
 - 🖼️ **Foto + Audio → Video** — Une una imagen con un audio para crear un MP4 (`.vimg`).
 - 🎞️ **Fusionar audio en video** — Reemplaza o mezcla el audio de un video (`.vaudio`), o inserta un segundo audio en un punto/rango específico (`.adub`).
 - 🎧 **Mezclar audios** — Superpone varias notas de voz o archivos de audio en un solo MP3, con la duración del audio más largo (`.audfusi`).
+- 🔗 **Unir audios** — Concatena varias notas de voz o archivos de audio en orden (`.unir`).
+- 🎼 **Separar voz e instrumental** — Divide una canción en dos pistas con Demucs (`.separarmusica`), y convierte la voz a Miku con RVC (`.cambiarvoz`).
 - 📤 **Extraer Sound Sticker** — Convierte un sticker con audio de vuelta a MP4 con sonido (`.vs`).
 - 🖼️🎬 **Sticker → Imagen/Video** — Convierte cualquier sticker a PNG (`.toimg`) o a MP4 incluyendo su audio si es Sound Sticker (`.tovideo`).
 - 🎙️ **Transcripción de voz con IA** — Transcribe notas de voz, audios o videos con Whisper cuantizado de Hugging Face y procesa el texto con modelos pequeños de Ollama (`.voz`).
@@ -77,7 +79,7 @@ Cuando el bot recibe un comando válido y autorizado, reacciona con **⏳** al m
 | `.mixlink` | `.mixurl`, `.saurl` | Descarga un video de YouTube/TikTok/Instagram (o usa un video citado) y crea un **Sound Sticker**. |
 | `.remix` | `.reemplazar`, `.cambiar-audio`, `.tiktok-audio` | Crea un Sound Sticker con el video/audio de TikTok, YouTube, Instagram u otra red, o reemplaza el audio de un sticker citado conservando su imagen/animación. |
 | `.mixcolor` | `.mixc`, `.coloraudio` | Crea un Sound Sticker con un ecualizador multicolor que se anima con el audio. |
-| `.ssa` | `.sticker-sound`, `.soundsticker` | Guarda un sticker o una imagen en caché y luego lo fusiona con el audio de un audio o video citado para crear un Sound Sticker. La caché se limpia al enviar el resultado. Si el sticker dura más que el audio, se recorta en alta calidad a la duración del audio. Si es más corto o igual, se envía sin re-codificar (conserva calidad y FPS). |
+| `.ssa` | `.sticker-sound`, `.soundsticker` | Guarda un sticker o una imagen en caché y luego lo fusiona con el audio de un audio o video citado para crear un Sound Sticker. La caché se limpia al enviar el resultado. Si el sticker dura más que el audio, se recorta en alta calidad a la duración del audio. Si es más corto o igual, se envía sin re-codificar (conserva calidad y FPS). No envía mensajes de estado: reacciona con ⚡ al guardar y con ✅ al fusionar. |
 | `.quitarfondo` | `.sinfondo`, `.nofondo`, `.removerfondo`, `.bgremove` | Quita el fondo de una imagen o sticker (modelo Xenova/modnet) conservando transparencia y, si existe, el audio. |
 | `.calidad` | `.hd`, `.mejorar`, `.upscale`, `.nitido`, `.sharp`, `.enfoque`, `.restaurar` | Mejora un sticker WebP: re-codifica en alta calidad, escala hasta 512 px, conserva transparencia/animación y el audio si es Sound Sticker. Acepta stickers, imágenes y videos. |
 | `.pack` / `.packn` | `.stickerpack`, `.spack` | Crea un **pack de stickers sin audio** (hasta 15) a partir de enlaces separados por `-`. Acepta imágenes directas y videos de YouTube, TikTok, Instagram, etc. |
@@ -93,7 +95,7 @@ Cuando el bot recibe un comando válido y autorizado, reacciona con **⏳** al m
 1. Envía hasta 15 enlaces separados por `-` (también se aceptan espacios o saltos de línea).
 2. El bot descarga cada enlace y lo convierte en un sticker de 512 px. En `.packn` los videos se recortan a 5 segundos.
 3. `.packn` envía un **pack nativo** de WhatsApp (si falla, manda los stickers individuales).
-4. `.packa` usa la misma duración que `.mix`: el video hasta `maxSegundos` (300 s) y el audio hasta `audioStickerSegundos` (300 s). Envía **Sound Stickers** uno por uno, sin citar mensajes. Las imágenes o videos sin audio se envían sin sonido.
+4. `.packa` usa la misma duración que `.mix`: el video hasta `maxSegundos` (300 s) y el audio hasta 30 s (límite del formato de Sound Sticker). Envía **Sound Stickers** uno por uno, sin citar mensajes. Las imágenes o videos sin audio se envían sin sonido.
 5. Los stickers usan la atribución fija **Citeva**.
 
 #### Uso de `.ssa`
@@ -105,8 +107,10 @@ Cuando el bot recibe un comando válido y autorizado, reacciona con **⏳** al m
 
 1. Cita o envía un sticker o una imagen con `.ssa`; el bot lo guarda durante 30 minutos. Las imágenes se convierten automáticamente en sticker WebP estático.
 2. Responde a un audio o video con `.ssa`; el bot extrae el audio y lo fusiona con el sticker guardado.
-3. Si el sticker animado es más largo que el audio, se recorta en alta calidad a la duración del audio. Si es más corto o igual, se envía **sin re-codificar**, conservando su calidad y FPS originales.
+3. Si el sticker animado es más largo que el audio, se recorta en alta calidad a la duración del audio. Si es más corto o igual, se envía **sin re-codificar**, conservando su calidad y FPS originales. El audio se limita a **30 s** (máximo del formato de Sound Sticker).
 4. Al completarse el sticker se borran los mensajes usados (sticker/imagen, audio/video y comandos) y la caché de ese chat se limpia automáticamente.
+
+> El receptor necesita un WhatsApp actualizado para oír el sonido. El bot escribe `sound-sha256` en el EXIF del sticker y el `streamingSidecar` del audio, que son los datos con los que WhatsApp empareja imagen y sonido.
 
 #### Uso de `.remix`
 
@@ -184,7 +188,11 @@ Cuando el bot recibe un comando válido y autorizado, reacciona con **⏳** al m
 | `.vimg` | `.imgvideo`, `.fotoaudio` | Une una foto y un audio para crear un video MP4. |
 | `.vaudio` | `.merge`, `.fusionar` | Fusiona o reemplaza el audio de un video. Usa `.vaudio mix` para mezclar. |
 | `.adub` | `.insertaraudio`, `.iaudio` | Inserta un segundo audio en un punto o rango del video. Ej: `.adub 5` o `.adub 5-15`. |
-| `.audfusi` | `.audfusion`, `.audiofusi`, `.fusionaraudios`, `.fusionar-audios`, `.uniraudios`, `.mezclaraudios`, `.superponeraudios`, `.mergeaudios` | Mezcla varios audios en un solo MP3: todos suenan al mismo tiempo y el resultado dura lo que el audio más largo. Usa los audios recientes del chat o cita uno. Ej: `.audfusi`, `.audfusi 2`. |
+| `.audfusi` | `.audfusion`, `.audiofusi`, `.fusionaraudios`, `.fusionar-audios`, `.mezclaraudios`, `.superponeraudios`, `.mergeaudios` | Mezcla varios audios en un solo MP3: todos suenan al mismo tiempo y el resultado dura lo que el audio más largo. Usa los audios recientes del chat o cita uno. Ej: `.audfusi`, `.audfusi 2`. |
+| `.unir` | `.uniraudio`, `.uniraudios`, `.juntar`, `.juntaraudios`, `.concatenaraudios`, `.pegaraudios` | Une varios audios en orden, uno después de otro (no los superpone). Ej: `.unir`, `.unir 2`. |
+| `.separarmusica` | `.sepmusica`, `.stems`, `.vozinstrumental`, `.instrumental`, `.separarvoz`, `.separarvoces`, `.separarcancion` | Separa una canción o audio en dos pistas: voz e instrumental (Demucs). |
+| `.cambiarvoz` | `.changevoice`, `.cvoz`, `.rvoz`, `.vozcambio`, `.vozcambiar` | Convierte una voz o canción al modelo RVC seleccionado (Miku por defecto). Límite: 2:30 min por conversión. Usa `.cambiarvoz full` para separar, convertir la voz y mezclarla con el instrumental. |
+| `.cancelar` | `.cancel`, `.detener`, `.parar`, `.abortar`, `.stop` | Detiene los comandos activos de este chat, incluidos los procesos de audio/video. `.cancelar todo` detiene todas las ejecuciones (solo propietario). |
 | `.vs` | `.vsa`, `.desmix`, `.stickervideo` | Extrae un Sound Sticker a MP4 con audio. |
 | `.toimg` | `.toimage`, `.stickerimg` | Convierte un sticker WebP a imagen PNG (primer fotograma si es animado). |
 | `.tovideo` | `.tomp4`, `.tovid` | Convierte un sticker WebP a video MP4; incluye el audio si es Sound Sticker. |
@@ -273,10 +281,12 @@ playwright install chromium
 | `.voz` | `.stt`, `.transcribir`, `.ia` | Transcribe una nota de voz, audio, video o sticker con sonido y envía solo el texto reconocido. |
 | `.chat <texto>` | `.asistente`, `.charla` | Conversa con el modelo local de Ollama. Mantiene un historial corto por chat. Usa `.chat nuevo` para reiniciarlo. |
 | `.preguntar <pregunta>` | `.vozia`, `.audioia`, `.respuestavoz`, `.pensar` | Pregunta a Ollama y envía la respuesta como nota de voz con Fish Audio. Si Fish falla, responde en texto. |
-| `.auto on [texto\|voz]` | `.autorespuesta` | Activa respuestas automáticas a menciones y citas del bot en este chat. Por defecto usa voz. |
+| `.auto on [texto\|voz] [voz]` | `.autorespuesta` | Activa respuestas automáticas a menciones y citas del bot en este chat. Por defecto usa voz con Fish Audio; acepta perfiles locales (`miku`, `teto`) o `fish:<id>`. Ej: `.auto on voz miku`. |
 | `.auto modo texto\|voz` | — | Cambia el formato de las respuestas automáticas sin desactivarlas. |
+| `.auto voz [perfil\|fish\|fish:<id>\|reset]` | — | Elige la voz del modo automático: perfil local, Fish Audio o un id concreto. `reset` vuelve a Fish Audio. |
+| `.auto historial [borrar]` | — | Muestra el historial de conversación guardado del chat o lo borra. |
 | `.auto off` | — | Desactiva las respuestas automáticas en este chat. |
-| `.auto` | `.auto estado` | Muestra si las respuestas automáticas están activas y en qué formato. |
+| `.auto` | `.auto estado` | Muestra si las respuestas automáticas están activas, el formato, la voz y el historial. |
 | `.ollama estado` | `.llm estado` | Muestra si el servidor de Ollama está activo, el modelo seleccionado y los modelos instalados. |
 | `.ollama iniciar` | `.ollama start` | Ejecuta `ollama serve` en segundo plano (útil en Termux). |
 | `.ollama detener` | `.ollama stop` | Detiene el servidor local de Ollama. |
@@ -294,9 +304,29 @@ playwright install chromium
 | `.voz estado` | `.voz status`, `.voz motores` | Muestra el estado de Hugging Face y Ollama. |
 | `.decir <texto>` | `.tts`, `.hablar`, `.vozgen`, `.generarvoz` | Genera una nota de voz con un modelo TTS cuantizado de Hugging Face. |
 | `.vld <voz> <texto>` | `.vocaloid`, `.vozld` | Genera una nota de voz con un perfil de personaje (`miku` o `teto`). |
+| `.voces [voz]` | `.vozlist`, `.listavoces`, `.vozsel`, `.setvoz`, `.seleccionarvoz`, `.usarvoz`, `.vozmodelo`, `.vozactual` | Lista o selecciona la voz de `changevoice` para este chat. Por defecto usa `miku`. Ej: `.voces`, `.voces miku`, `.vozsel miku`. |
 
 > Responde al audio/video con el comando. `.voz` devuelve únicamente el texto reconocido. Ejemplo: responde a una nota de voz con `.voz` o `.voz resumen`.
 > Para generar voz: `.decir Hola, ¿cómo estás?` o responde a un texto con `.decir`.
+
+#### Cambio de voz y separación de pistas
+
+Los comandos `.cambiarvoz`, `.separarmusica` y `.voces` usan la carpeta
+`changevoice/` del proyecto. Instala su entorno una sola vez:
+
+```bash
+bash changevoice/setup.sh
+```
+
+- Los modelos RVC se leen de `changevoice/modelos/<voz>/` (`.pth` y `.index`).
+- Por defecto se usa **Miku**. Puedes cambiar la voz con `.voces <voz>`.
+- En CPU la conversión tarda aproximadamente 1–2 minutos por cada 10 s de audio.
+- **Límite de 2:30 min** por conversión. Si el audio es más largo se rechaza.
+- `.cambiarvoz full` separa la canción, convierte la voz y la mezcla con el
+  instrumental automáticamente.
+- Cada chat ejecuta un comando a la vez (cola FIFO) y hay un máximo global de
+  comandos simultáneos (`config.cola.maxConcurrentes`). Usa `.cancelar` para
+  detener una conversión en curso; los procesos de Python/FFmpeg se matan.
 
 #### Ollama local en Termux
 
@@ -340,19 +370,28 @@ Luego, desde WhatsApp:
 `.auto` permite que el bot conteste solo cuando lo mencionan con `@` o cuando citan un mensaje suyo:
 
 ```text
-.auto on            # respuestas en nota de voz
-.auto on texto      # respuestas en texto
-.auto modo voz      # cambia el formato sin desactivarlo
-.auto off           # desactiva en este chat
-.auto               # muestra el estado
+.auto on              # respuestas en nota de voz (Fish Audio)
+.auto on voz miku     # respuestas con un perfil de voz local
+.auto on texto        # respuestas en texto
+.auto modo voz        # cambia el formato sin desactivarlo
+.auto voz miku        # cambia la voz a Miku (perfil local)
+.auto voz fish        # vuelve a Fish Audio (voz de .fish voz)
+.auto voz fish:<id>   # usa una voz concreta de Fish Audio
+.auto voz reset       # restablece la voz por defecto
+.auto historial       # muestra el historial de conversación
+.auto historial borrar
+.auto off             # desactiva en este chat
+.auto                 # muestra estado, voz e historial
 ```
 
 - La configuración es **por chat**: activarlo en un grupo no afecta a otros chats.
-- Solo el propietario puede activarlo, desactivarlo o cambiar el formato.
-- El estado se guarda en `data/auto-respuesta.json`.
+- Solo el propietario puede activarlo, desactivarlo o cambiar el formato/voz.
+- El estado se guarda en `data/auto-respuesta.json` y el historial en
+  `data/auto-historial.json` (máx. 8 mensajes / 2400 caracteres por chat).
 - Las respuestas automáticas no se disparan con mensajes propios ni con comandos, para evitar bucles.
 - No usan mensaje de estado intermedio: la respuesta se envía directamente como texto o como nota de voz (`.auto on voz`, por defecto).
-- En modo voz, si Fish Audio falla, la respuesta automática se envía como texto.
+- En modo voz, por defecto se usa **Fish Audio**; los perfiles locales (`miku`, `teto`) usan el TTS de Hugging Face. Si la voz falla, la respuesta se envía como texto.
+- El prompt del modo automático evita saludos repetitivos y usa el historial del chat para responder con contexto.
 
 
 > [!NOTE]
@@ -792,6 +831,11 @@ bot-stickers/
 │   ├── auto.js           # .auto — respuestas automáticas a menciones y citas
 │   ├── decir.js          # .decir — generación de voz (TTS)
 │   ├── vld.js            # .vld — voces de personajes (Miku, Teto)
+│   ├── voces.js          # .voces — listar/seleccionar voz de changevoice
+│   ├── cambiar-voz.js    # .cambiarvoz — RVC (Miku) sobre una voz/canción
+│   ├── separar-musica.js # .separarmusica — voz e instrumental (Demucs)
+│   ├── unir-audios.js    # .unir — concatenar audios en orden
+│   ├── cancelar.js       # .cancelar — detener ejecuciones activas
 │   ├── showme.js         # .showme — recuperar medios de una sola visualización
 │   └── help.js           # .help — menú de ayuda
 └── utils/
@@ -801,6 +845,8 @@ bot-stickers/
     ├── sticker-convert.js # Conversión WebP → PNG/MP4
     ├── logger.js         # Consola visual estética ANSI en tiempo real
     ├── ia-audio.js       # Hugging Face (Whisper/TTS) + Ollama
+    ├── cola.js           # Cola de comandos, límite de concurrencia y cancelación
+    ├── changevoice.js    # RVC (cambiar voz), Demucs y unión de audios
     ├── ollama.js         # Servidor Ollama, modelos y chat (/api/*)
     ├── auto-respuesta.js # Detección de menciones/citas y respuesta automática
     ├── estado.js         # Edición de un único mensaje de progreso
@@ -827,7 +873,7 @@ bot-stickers/
 - **IA de audio/voz:** `utils/ia-audio.js` convierte el audio a PCM 16 kHz con FFmpeg, transcribe localmente con Whisper cuantizado (ONNX q8) de Hugging Face y envía el texto a Ollama (`/api/chat`) para limpiarlo, resumirlo o responder preguntas. Los modelos se descargan una sola vez y quedan cacheados.
 - **Ollama independiente:** `utils/ollama.js` administra `ollama serve` como proceso aparte (inicio, parada, logs y PID), descarga/elimina modelos vía `/api/pull` y `/api/delete`, y guarda el modelo/URL elegidos en `data/ollama-modelo.txt` y `data/ollama-url.txt`. Los comandos `.ollama` y `.chat` usan ese módulo; los cambios de modelo o servidor se aplican sin reiniciar el bot. Las llamadas limitan `num_ctx`, `num_thread`, `num_batch`, `num_predict` y `keep_alive` con los valores de `.ajustes ia_*` para reducir el consumo.
 - **Scraper de anime:** `comandos/anime.js` ejecuta `scraper.py` con Python/Playwright en una carpeta temporal, lee los JSON de salida y los formatea para WhatsApp. Las búsquedas y fichas usan Playwright en modo headless; si Python o el navegador no están instalados, el comando responde con instrucciones en lugar de afectar al resto del bot.
-- **Respuestas automáticas:** `utils/auto-respuesta.js` detecta menciones (`mentionedJid`) y citas cuyo autor es el bot, consulta a Ollama y responde en texto o con Fish Audio según `.auto`. El envío de la respuesta ya no usa mensajes de progreso: solo la respuesta final (texto o nota de voz), o un único mensaje de error si falla. El estado por chat vive en `data/auto-respuesta.json` y solo lo modifica el propietario.
+- **Respuestas automáticas:** `utils/auto-respuesta.js` detecta menciones (`mentionedJid`) y citas cuyo autor es el bot, consulta a Ollama con el historial del chat y responde en texto o con voz. La voz se elige por chat con `.auto voz` (perfiles locales como `miku`/`teto` o Fish Audio). El prompt evita saludos repetitivos. El envío de la respuesta no usa mensajes de progreso: solo la respuesta final (texto o nota de voz), o un único mensaje de error si falla. El estado por chat vive en `data/auto-respuesta.json`, el historial en `data/auto-historial.json` y solo lo modifica el propietario.
 - **Generación de voz:** `.decir` usa un modelo TTS MMS/VITS cuantizado (`Xenova/mms-tts-spa`, ~37 MB) para crear el audio y FFmpeg lo convierte a OGG/Opus. Whisper solo se usa para transcribir, no para generar voz.
 - **Acceso en otros chats:** si `permitirPropietarioEnOtrosChats` es `true`, la cuenta propietaria puede usar cualquier comando en chats privados (`@s.whatsapp.net` o `@lid`). Si `permitirPropietarioEnGrupos` es `true`, puede usarlos también en grupos (`@g.us`), pero **solo el propietario**: los mensajes de otros miembros se ignoran. Además, un contacto autorizado con `.add_user` puede usar el bot en **su chat privado** aunque `soloMiChat` sea `true`; el permiso se evalúa antes que esa opción. La lógica está centralizada en `utils/acceso.js`.
 - **FFmpeg:** el bot usa exclusivamente el FFmpeg del sistema (`ffmpeg` en PATH). En Termux, instálalo con `pkg install ffmpeg`; esto evita binarios precompilados incompatibles con Android ARM64.

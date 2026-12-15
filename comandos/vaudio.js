@@ -7,7 +7,7 @@ import os from 'os'
 import config from '../config.js'
 import { crearEstado } from '../utils/estado.js'
 
-export const nombre = ['vaudio', 'merge', 'fusionar', 'unir', 'videoaudio', 'mixvideo']
+export const nombre = ['vaudio', 'merge', 'fusionar', 'videoaudio', 'mixvideo', 'unirvideo']
 
 const URL_REGEX = /https?:\/\/[^\s]+/i
 

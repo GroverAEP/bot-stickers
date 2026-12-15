@@ -1,7 +1,9 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../shared/models/github_user.dart';
 
 class AppStorage {
   AppStorage({
@@ -21,8 +23,29 @@ class AppStorage {
   static const String _keyLocale = 'citeva_locale';
   static const String _keyTermuxFolder = 'citeva_termux_folder';
   static const String _keyTermuxRepo = 'citeva_termux_repo';
+  static const String _keyGithubToken = 'citeva_github_token';
+  static const String _keyGithubUser = 'citeva_github_user';
 
   String? _memoryTokenFallback;
+  String? _memoryGithubTokenFallback;
+
+  static String get envGitHubClientId {
+    const fromDefine = String.fromEnvironment('GITHUB_CLIENT_ID');
+    if (fromDefine.isNotEmpty) return fromDefine;
+    return _safeDotEnv('GITHUB_CLIENT_ID')?.trim() ?? '';
+  }
+
+  static List<String> get envGitHubAllowedUsers {
+    const fromDefine = String.fromEnvironment('GITHUB_ALLOWED_USERS');
+    final raw = fromDefine.isNotEmpty
+        ? fromDefine
+        : (_safeDotEnv('GITHUB_ALLOWED_USERS') ?? '');
+    return raw
+        .split(',')
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+  }
 
   static String? _safeDotEnv(String key) {
     if (!dotenv.isInitialized) return null;
@@ -151,5 +174,55 @@ class AppStorage {
 
   Future<void> setTermuxRepo(String repo) async {
     await _prefs.setString(_keyTermuxRepo, repo.trim());
+  }
+
+  Future<String> getGitHubToken() async {
+    try {
+      final token = await _secureStorage.read(key: _keyGithubToken);
+      if (token != null) return token;
+    } catch (_) {
+      if (_memoryGithubTokenFallback != null) {
+        return _memoryGithubTokenFallback!;
+      }
+    }
+    return '';
+  }
+
+  Future<void> setGitHubToken(String token) async {
+    final clean = token.trim();
+    _memoryGithubTokenFallback = clean;
+    try {
+      if (clean.isEmpty) {
+        await _secureStorage.delete(key: _keyGithubToken);
+      } else {
+        await _secureStorage.write(key: _keyGithubToken, value: clean);
+      }
+    } catch (_) {}
+  }
+
+  GitHubUser? getGitHubUser() {
+    final raw = _prefs.getString(_keyGithubUser);
+    if (raw == null || raw.trim().isEmpty) return null;
+    try {
+      final map = jsonDecode(raw);
+      if (map is Map<String, dynamic>) return GitHubUser.fromJson(map);
+      if (map is Map) {
+        return GitHubUser.fromJson(Map<String, dynamic>.from(map));
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<void> setGitHubUser(GitHubUser? user) async {
+    if (user == null) {
+      await _prefs.remove(_keyGithubUser);
+    } else {
+      await _prefs.setString(_keyGithubUser, jsonEncode(user.toJson()));
+    }
+  }
+
+  Future<void> clearGitHubSession() async {
+    await setGitHubToken('');
+    await setGitHubUser(null);
   }
 }

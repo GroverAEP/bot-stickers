@@ -1,16 +1,17 @@
 // Soporte para "sound stickers" de WhatsApp (sticker con audio).
 //
 // WhatsApp transporta el audio dentro del propio sticker:
-//   Message.134 { 1: Message { 26: StickerMessage { 24, 25, 26: AudioMessage } } }
+//   Message.134 { 1: Message { 26: StickerMessage { 26: AudioMessage } } }
 //
-// WAProto (Baileys 7.0.0-rc14) todavía no conoce el campo 134 ni los
-// campos 24/25/26 del sticker, así que agregamos esa compatibilidad en tiempo de
-// ejecución: al recibir (decode) y al enviar (encode).
+// WAProto (Baileys 7.0.0-rc14) todavía no conoce el campo 134 ni el campo 26
+// del sticker, así que agregamos esa compatibilidad en tiempo de ejecución: al
+// recibir (decode) y al enviar (encode). El campo 24/25 (versión/emoji) se lee
+// al recibir por compatibilidad, pero NO se escribe: el formato probado solo
+// lleva el audio en el campo 26.
 import { proto, downloadMediaMessage, getMediaKeys } from '@whiskeysockets/baileys'
 import $protobuf from 'protobufjs/minimal.js'
 import { createCipheriv, createHash, createHmac, timingSafeEqual } from 'node:crypto'
 
-const $Writer = $protobuf.Writer
 const $Reader = $protobuf.Reader
 const AUDIO = Symbol('wa.soundStickerAudio')
 
@@ -114,39 +115,48 @@ function leerExtrasSticker(sticker, stickerBytes) {
   return audio
 }
 
+/** Escribe un varint protobuf (soporta los tamaños que usamos aquí). */
+function varint(valor) {
+  const bytes = []
+  do {
+    let byte = valor % 128
+    valor = Math.floor(valor / 128)
+    if (valor) byte |= 0x80
+    bytes.push(byte)
+  } while (valor)
+  return Buffer.from(bytes)
+}
+
+/** Campo protobuf "length-delimited" (wire type 2). */
+function campoBytes(campo, payload) {
+  const datos = Buffer.from(payload)
+  return Buffer.concat([varint(campo * 8 + 2), varint(datos.length), datos])
+}
+
 /**
  * Encode: si el sticker tiene audio, lo mueve al campo 134 con la estructura
  * que espera WhatsApp (y quita el stickerMessage de nivel superior).
+ *
+ *   Message.134 { 1: Message { 26: StickerMessage { 26: AudioMessage } } }
+ *
+ * Solo se anexa el campo 26 (audio) al sticker. Los campos 24/25 (versión y
+ * emoji) NO forman parte del formato probado: agregarlos puede hacer que el
+ * cliente muestre la imagen pero no reproduzca el sonido.
  */
-function escribirSoundSticker(message, writer) {
+function escribirSoundSticker(message) {
   const audio = message?.[AUDIO] || message?.stickerMessage?.audio
   if (!audio || !message.stickerMessage) return null
 
-  const w = writer || $Writer.create()
+  // Sticker normal + audio al final (campo 26 del StickerMessage).
+  const stickerBytes = proto.Message.StickerMessage.encode(message.stickerMessage).finish()
+  const stickerConAudio = Buffer.concat([
+    Buffer.from(stickerBytes),
+    campoBytes(26, proto.Message.AudioMessage.encode(audio).finish())
+  ])
 
-  // 1) Resto del mensaje, sin el stickerMessage de nivel superior.
-  const resto = { ...message }
-  delete resto.stickerMessage
-  proto.Message.encode.call(proto.Message, resto, w)
-
-  // 2) Sticker normal + campos nuevos: 24 (versión), 25 (emoji), 26 (audio).
-  const stickerBase = proto.Message.StickerMessage.encode(message.stickerMessage).finish()
-  const extras = $Writer.create()
-  extras.uint32((24 << 3) | 0).uint32(message.stickerMessage.soundStickerVersion || 0)
-  if (message.stickerMessage.stickerEmoji) {
-    extras.uint32((25 << 3) | 2).bytes(Buffer.from(message.stickerMessage.stickerEmoji, 'utf8'))
-  }
-  extras.uint32((26 << 3) | 2).bytes(proto.Message.AudioMessage.encode(audio).finish())
-  const stickerConAudio = Buffer.concat([Buffer.from(stickerBase), Buffer.from(extras.finish())])
-
-  // 3) 134 { 1: Message { 26: <sticker> } }
-  w.uint32((134 << 3) | 2).fork()
-  w.uint32((1 << 3) | 2).fork()
-  w.uint32((26 << 3) | 2).bytes(stickerConAudio)
-  w.ldelim()
-  w.ldelim()
-
-  return w
+  // 134 { 1: { 26: <sticker con audio> } }: devolvemos el contenido del
+  // campo 134 (FutureProofMessage); el encode le pone la etiqueta.
+  return campoBytes(1, campoBytes(26, stickerConAudio))
 }
 
 export function instalarParcheStickerConAudio() {
@@ -204,8 +214,16 @@ export function instalarParcheStickerConAudio() {
   // --- 3. Encode: enviar stickers con audio ---
   const encodeOriginal = proto.Message.encode
   proto.Message.encode = function encode(message, writer) {
-    const resultado = escribirSoundSticker(message, writer)
-    return resultado || encodeOriginal.call(this, message, writer)
+    const envoltorio = escribirSoundSticker(message)
+    if (!envoltorio) return encodeOriginal.call(this, message, writer)
+
+    // `stickerMessage` se conserva en el objeto para que Baileys detecte el
+    // mediatype "sticker", pero al protobuf solo se escriben los demás campos
+    // más el envoltorio 134.
+    const { stickerMessage, ...resto } = message
+    const salida = encodeOriginal.call(this, resto, writer)
+    salida.uint32(134 * 8 + 2).bytes(envoltorio)
+    return salida
   }
 }
 
@@ -273,9 +291,11 @@ export function marcarStickerConAudio(mensaje, audioMessage) {
   if (mensaje?.stickerMessage) {
     mensaje.stickerMessage.audio = audioMessage
   }
+  // Enumerable para que sobreviva a los `{ ...message }` que Baileys hace en
+  // grupos y reenvíos. El protobuf ignora claves Symbol, así que no se filtra.
   Object.defineProperty(mensaje, AUDIO, {
     value: audioMessage,
-    enumerable: false,
+    enumerable: true,
     configurable: true
   })
 }

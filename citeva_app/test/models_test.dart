@@ -84,6 +84,11 @@ void main() {
         soloMiChat: false,
         calidadSticker: 60,
         kickVotos: 20,
+        ollamaModelo: 'qwen2.5:0.5b',
+        iaMaxPalabras: 40,
+        iaNumCtx: 512,
+        iaNumThread: 4,
+        iaKeepAlive: '5m',
       );
       final parsed = BotSettings.fromJson(original.toJson(), chatId: '123@g.us');
       expect(parsed, original);

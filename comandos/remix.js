@@ -17,11 +17,12 @@ import path from 'node:path'
 import config from '../config.js'
 import { descargarAudioUrl, descargarVideoUrl } from '../utils/descargas.js'
 import { esStickerAnimado, stickerAVideo } from '../utils/sticker-convert.js'
-import { crearStickerDeImagen } from '../utils/sticker-maker.js'
+import { crearStickerDeImagen, agregarHashAudioAWebp } from '../utils/sticker-maker.js'
 import {
   instalarParcheStickerConAudio,
   marcarStickerConAudio,
-  guardarAudioEnCache
+  guardarAudioEnCache,
+  agregarStreamingSidecar
 } from '../utils/sound-sticker.js'
 import { convertirVideoAStickerWebp, extraerAudioOpus } from './mix.js'
 import { crearEstado } from '../utils/estado.js'
@@ -176,10 +177,10 @@ export async function ejecutar(sock, msg, deps = {}) {
   )
 
   try {
-    const limite = Math.max(
+    const limite = Math.min(30, Math.max(
       1,
       Number(config.audioStickerSegundos) || Number(config.maxSegundos) || 300
-    )
+    ))
     let segundos = 0
     let audioFuente = null
     let stickerWebp = null
@@ -261,9 +262,16 @@ export async function ejecutar(sock, msg, deps = {}) {
     }
 
     await estado.editar('📤 Enviando sticker con audio...')
+    const stickerConHash = await agregarHashAudioAWebp(stickerWebp, audioOgg).catch((err) => {
+      console.error('remix: no se pudo añadir sound-sha256:', err)
+      return stickerWebp
+    })
+
     const waMsg = await generateWAMessage(jid, {
-      sticker: stickerWebp,
-      isAnimated: animado
+      sticker: stickerConHash,
+      isAnimated: animado,
+      width: 512,
+      height: 512
     }, {
       userJid: sock.authState.creds.me.id,
       upload: sock.waUploadToServer,
@@ -288,11 +296,8 @@ export async function ejecutar(sock, msg, deps = {}) {
       seconds: Math.round(segundos)
     }, { upload: sock.waUploadToServer })
 
-    if (stickerMsg) {
-      stickerMsg.soundStickerVersion = 0
-      stickerMsg.stickerEmoji = stickerMsg.stickerEmoji || '🎵'
-    }
     if (audioMessage) {
+      await agregarStreamingSidecar(audioMessage, audioOgg)
       audioMessage.contextInfo = audioMessage.contextInfo || {}
       delete audioMessage.ptt
     }

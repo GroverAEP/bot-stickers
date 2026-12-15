@@ -9,8 +9,8 @@ import fs from 'fs'
 import path from 'path'
 import os from 'os'
 import config from '../config.js'
-import { marcarStickerConAudio, guardarAudioEnCache } from '../utils/sound-sticker.js'
-import { agregarExifAWebp } from '../utils/sticker-maker.js'
+import { marcarStickerConAudio, guardarAudioEnCache, agregarStreamingSidecar } from '../utils/sound-sticker.js'
+import { agregarExifAWebp, agregarHashAudioAWebp } from '../utils/sticker-maker.js'
 import {
   descargarMediaConRespaldo,
   obtenerUltimoMedia
@@ -213,9 +213,18 @@ function extraerSegmentoAudioOpus({ buffer, ss = 0, duracion }) {
  * Envía un sticker animado inyectándole su pista de audio correspondiente.
  */
 async function enviarStickerConAudio(sock, jid, stickerWebp, audio, duracionAudio, quotedMsg) {
+  const stickerConHash = audio
+    ? await agregarHashAudioAWebp(stickerWebp, audio).catch((err) => {
+        console.error('mixsplit: no se pudo añadir sound-sha256:', err)
+        return stickerWebp
+      })
+    : stickerWebp
+
   const waMsg = await generateWAMessage(jid, {
-    sticker: stickerWebp,
-    isAnimated: true
+    sticker: stickerConHash,
+    isAnimated: true,
+    width: 512,
+    height: 512
   }, {
     userJid: sock.authState.creds.me.id,
     upload: sock.waUploadToServer,
@@ -241,12 +250,8 @@ async function enviarStickerConAudio(sock, jid, stickerWebp, audio, duracionAudi
       seconds: Math.max(1, Math.round(duracionAudio))
     }, { upload: sock.waUploadToServer })
 
-    if (stickerMsg) {
-      stickerMsg.soundStickerVersion = 0
-      stickerMsg.stickerEmoji = stickerMsg.stickerEmoji || '🎵'
-    }
-
     if (audioMessage) {
+      await agregarStreamingSidecar(audioMessage, audio)
       audioMessage.contextInfo = audioMessage.contextInfo || {}
       delete audioMessage.ptt
     }
@@ -339,6 +344,9 @@ export async function ejecutar(sock, msg) {
     const mitad = duracionExacta / 2
     const duracionParte1 = mitad
     const duracionParte2 = duracionExacta - mitad
+    // El sound sticker solo reproduce hasta 30 s de audio por sticker.
+    const audioParte1 = Math.min(duracionParte1, 30)
+    const audioParte2 = Math.min(duracionParte2, 30)
 
     // ─────────────────────── PARTE 1 (0 a mitad) ───────────────────────
     const [sticker1, audio1] = await Promise.all([
@@ -353,7 +361,7 @@ export async function ejecutar(sock, msg) {
       extraerSegmentoAudioOpus({
         buffer,
         ss: 0,
-        duracion: duracionParte1
+        duracion: audioParte1
       })
     ])
 
@@ -361,7 +369,7 @@ export async function ejecutar(sock, msg) {
       throw new Error('No se pudo procesar la Parte 1 del video')
     }
 
-    await enviarStickerConAudio(sock, jid, sticker1, audio1, duracionParte1, msg)
+    await enviarStickerConAudio(sock, jid, sticker1, audio1, audioParte1, msg)
 
     // Pequeña pausa entre stickers para garantizar orden de llegada en WhatsApp
     await new Promise(r => setTimeout(r, 600))
@@ -379,7 +387,7 @@ export async function ejecutar(sock, msg) {
       extraerSegmentoAudioOpus({
         buffer,
         ss: mitad,
-        duracion: duracionParte2
+        duracion: audioParte2
       })
     ])
 
@@ -387,7 +395,7 @@ export async function ejecutar(sock, msg) {
       throw new Error('No se pudo procesar la Parte 2 del video')
     }
 
-    await enviarStickerConAudio(sock, jid, sticker2, audio2, duracionParte2, msg)
+    await enviarStickerConAudio(sock, jid, sticker2, audio2, audioParte2, msg)
 
     if (!audio1 && !audio2) {
       await progreso('ℹ️ El video no contenía pista de audio, por lo que ambos stickers se enviaron animados sin sonido.')

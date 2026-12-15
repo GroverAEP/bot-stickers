@@ -30,6 +30,23 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     ]);
   }
 
+  Future<void> _toggleOllama(BuildContext context, bool currentlyRunning) async {
+    try {
+      final repo = ref.read(botRepositoryProvider);
+      if (currentlyRunning) {
+        await repo.stopOllama();
+      } else {
+        await repo.startOllama();
+      }
+      await ref.read(dashboardStatusProvider.notifier).refresh();
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(AppErrorMapper.map(e).message)),
+      );
+    }
+  }
+
   Future<void> _refreshQr() async {
     setState(() => _refreshingQr = true);
     try {
@@ -114,14 +131,22 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                         const SizedBox(width: 16),
                         Expanded(
                           flex: 2,
-                          child: _ServicesCard(services: status.services),
+                          child: _ServicesCard(
+                            services: status.services,
+                            onToggleOllama: (running) =>
+                                _toggleOllama(context, running),
+                          ),
                         ),
                       ],
                     )
                   else ...[
                     _ActivityChartCard(points: status.hourlyActivity),
                     const SizedBox(height: 16),
-                    _ServicesCard(services: status.services),
+                    _ServicesCard(
+                      services: status.services,
+                      onToggleOllama: (running) =>
+                          _toggleOllama(context, running),
+                    ),
                   ],
                   const SizedBox(height: 16),
                   _AccessSummaryCard(accessAsync: accessAsync),
@@ -722,9 +747,13 @@ class _ActivityChartCard extends StatelessWidget {
 }
 
 class _ServicesCard extends StatelessWidget {
-  const _ServicesCard({required this.services});
+  const _ServicesCard({
+    required this.services,
+    this.onToggleOllama,
+  });
 
   final List<ExternalServiceInfo> services;
+  final ValueChanged<bool>? onToggleOllama;
 
   @override
   Widget build(BuildContext context) {
@@ -791,6 +820,12 @@ class _ServicesCard extends StatelessWidget {
                           ],
                         ),
                       ),
+                      if (svc.name.toLowerCase() == 'ollama' &&
+                          onToggleOllama != null)
+                        TextButton(
+                          onPressed: () => onToggleOllama!(svc.available),
+                          child: Text(svc.available ? 'Detener' : 'Iniciar'),
+                        ),
                     ],
                   ),
                 ),

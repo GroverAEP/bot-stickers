@@ -8,7 +8,7 @@ import config from '../config.js'
 import { objetivoMedia } from '../utils/media-message.js'
 import { esStickerAnimado } from '../utils/sticker-convert.js'
 import { quitarFondoImagen, quitarFondoAnimado } from '../utils/quitar-fondo.js'
-import { crearStickerDeImagen, agregarExifAWebp } from '../utils/sticker-maker.js'
+import { crearStickerDeImagen, agregarExifAWebp, agregarHashAudioAWebp } from '../utils/sticker-maker.js'
 import {
   instalarParcheStickerConAudio,
   marcarStickerConAudio,
@@ -118,7 +118,7 @@ export async function ejecutar(sock, msg) {
 
     if (!audioBuffer?.length && (tipo === 'video' || tipo === 'sticker-animado')) {
       const duracion = tipo === 'video'
-        ? Math.min(Number(video?.seconds || 0) || 10, config.maxSegundos || 300)
+        ? Math.min(Number(video?.seconds || 0) || 10, config.maxSegundos || 300, 30)
         : 10
       audioBuffer = await extraerAudioOpus(buffer, duracion).catch(() => null)
       audioSegundos = duracion
@@ -132,9 +132,16 @@ export async function ejecutar(sock, msg) {
       )
 
       if (audioBuffer?.length) {
+        const stickerConHash = await agregarHashAudioAWebp(stickerWebp, audioBuffer).catch((err) => {
+          console.error('quitar-fondo: no se pudo añadir sound-sha256:', err)
+          return stickerWebp
+        })
+
         const waMsg = await generateWAMessage(jid, {
-          sticker: stickerWebp,
-          isAnimated: animado
+          sticker: stickerConHash,
+          isAnimated: animado,
+          width: 512,
+          height: 512
         }, {
           userJid: sock.authState.creds.me.id,
           upload: sock.waUploadToServer,
@@ -159,10 +166,6 @@ export async function ejecutar(sock, msg) {
           seconds: Math.max(1, Math.ceil(audioSegundos || 1))
         }, { upload: sock.waUploadToServer })
 
-        if (stickerMsg) {
-          stickerMsg.soundStickerVersion = 0
-          stickerMsg.stickerEmoji = stickerMsg.stickerEmoji || '🎨'
-        }
         if (audioMessage) {
           await agregarStreamingSidecar(audioMessage, audioBuffer)
           delete audioMessage.ptt

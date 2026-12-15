@@ -20,6 +20,14 @@ class BotSettings extends Equatable {
     this.accesoMinutos = 60,
     this.revisionMinutos = 5,
     this.avisosEncuesta = false,
+    this.ollamaUrl = 'http://127.0.0.1:11434',
+    this.ollamaModelo = 'gemma3:1b',
+    this.iaPrompt =
+        'Eres Cite, un personaje neutral, alegre y carismático, siempre entusiasmado. Responde de forma natural y limita cada respuesta a un máximo de 25 palabras.',
+    this.iaMaxPalabras = 25,
+    this.iaNumCtx = 1024,
+    this.iaNumThread = 2,
+    this.iaKeepAlive = '2m',
   });
 
   final String? chatId;
@@ -42,6 +50,15 @@ class BotSettings extends Equatable {
   final int revisionMinutos;
   final bool avisosEncuesta;
 
+  // Ajustes globales de IA / Ollama (.ajustes ia_* y .ollama)
+  final String ollamaUrl;
+  final String ollamaModelo;
+  final String iaPrompt;
+  final int iaMaxPalabras;
+  final int iaNumCtx;
+  final int iaNumThread;
+  final String iaKeepAlive;
+
   BotSettings copyWith({
     String? chatId,
     bool clearChatId = false,
@@ -61,6 +78,13 @@ class BotSettings extends Equatable {
     int? accesoMinutos,
     int? revisionMinutos,
     bool? avisosEncuesta,
+    String? ollamaUrl,
+    String? ollamaModelo,
+    String? iaPrompt,
+    int? iaMaxPalabras,
+    int? iaNumCtx,
+    int? iaNumThread,
+    String? iaKeepAlive,
   }) {
     return BotSettings(
       chatId: clearChatId ? null : (chatId ?? this.chatId),
@@ -82,6 +106,13 @@ class BotSettings extends Equatable {
       accesoMinutos: accesoMinutos ?? this.accesoMinutos,
       revisionMinutos: revisionMinutos ?? this.revisionMinutos,
       avisosEncuesta: avisosEncuesta ?? this.avisosEncuesta,
+      ollamaUrl: ollamaUrl ?? this.ollamaUrl,
+      ollamaModelo: ollamaModelo ?? this.ollamaModelo,
+      iaPrompt: iaPrompt ?? this.iaPrompt,
+      iaMaxPalabras: iaMaxPalabras ?? this.iaMaxPalabras,
+      iaNumCtx: iaNumCtx ?? this.iaNumCtx,
+      iaNumThread: iaNumThread ?? this.iaNumThread,
+      iaKeepAlive: iaKeepAlive ?? this.iaKeepAlive,
     );
   }
 
@@ -108,6 +139,16 @@ class BotSettings extends Equatable {
       revisionMinutos:
           asInt(json['revisionMinutos'] ?? kick['revisionMinutos'], 5),
       avisosEncuesta: asBool(json['avisos'] ?? kick['avisos'], false),
+      ollamaUrl: asString(json['ollamaUrl'], 'http://127.0.0.1:11434'),
+      ollamaModelo: asString(json['ollamaModelo'], 'gemma3:1b'),
+      iaPrompt: asString(
+        json['iaPrompt'],
+        'Eres Cite, un personaje neutral, alegre y carismático, siempre entusiasmado. Responde de forma natural y limita cada respuesta a un máximo de 25 palabras.',
+      ),
+      iaMaxPalabras: asInt(json['iaMaxPalabras'], 25),
+      iaNumCtx: asInt(json['iaNumCtx'], 1024),
+      iaNumThread: asInt(json['iaNumThread'], 2),
+      iaKeepAlive: asString(json['iaKeepAlive'], '2m'),
     );
   }
 
@@ -130,6 +171,13 @@ class BotSettings extends Equatable {
         'accesoMinutos': accesoMinutos,
         'revisionMinutos': revisionMinutos,
         'avisos': avisosEncuesta,
+        'ollamaUrl': ollamaUrl,
+        'ollamaModelo': ollamaModelo,
+        'iaPrompt': iaPrompt,
+        'iaMaxPalabras': iaMaxPalabras,
+        'iaNumCtx': iaNumCtx,
+        'iaNumThread': iaNumThread,
+        'iaKeepAlive': iaKeepAlive,
       };
 
   @override
@@ -151,5 +199,12 @@ class BotSettings extends Equatable {
         accesoMinutos,
         revisionMinutos,
         avisosEncuesta,
+        ollamaUrl,
+        ollamaModelo,
+        iaPrompt,
+        iaMaxPalabras,
+        iaNumCtx,
+        iaNumThread,
+        iaKeepAlive,
       ];
 }

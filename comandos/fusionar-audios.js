@@ -26,14 +26,11 @@ export const nombre = [
   'audiofusi',
   'fusionaraudios',
   'fusionar-audios',
-  'uniraudios',
-  'unir-audios',
   'mezclaraudios',
   'mezclar-audios',
   'superponeraudios',
   'mixaudios',
-  'mergeaudios',
-  'concatenaraudios'
+  'mergeaudios'
 ]
 
 const MAX_AUDIOS = 12

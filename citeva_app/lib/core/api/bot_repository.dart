@@ -15,6 +15,8 @@ abstract class BotRepository {
   Future<String> requestPairingCode(String phone);
   Future<void> restartBot();
   Future<void> logoutSession();
+  Future<void> startOllama();
+  Future<void> stopOllama();
 
   Future<List<CommandDef>> getCommands();
   Future<List<ChatInfo>> getChats();

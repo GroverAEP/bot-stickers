@@ -75,6 +75,10 @@ import * as slideshow from './comandos/slideshow.js'
 import * as videoEstatico from './comandos/video-estatico.js'
 import * as fusionarVideos from './comandos/fusionar-videos.js'
 import * as fusionarAudios from './comandos/fusionar-audios.js'
+import * as unirAudios from './comandos/unir-audios.js'
+import * as separarMusica from './comandos/separar-musica.js'
+import * as cambiarVoz from './comandos/cambiar-voz.js'
+import * as voces from './comandos/voces.js'
 import * as stickerArchivo from './comandos/sticker-archivo.js'
 import * as furryzone from './comandos/furryzone.js'
 import * as furryzoneEstilos from './comandos/furryzone-estilos.js'
@@ -82,9 +86,11 @@ import * as quitarFondo from './comandos/quitar-fondo.js'
 import * as pdfVideo from './comandos/pdf-video.js'
 import * as desactivarGrupo from './comandos/desactivar-grupo.js'
 import * as activarGrupo from './comandos/activar-grupo.js'
+import * as cancelar from './comandos/cancelar.js'
 import { instalarParcheStickerConAudio } from './utils/sound-sticker.js'
 import { MARCA_BOT } from './utils/branding.js'
 import { permitirComando, usuarioPermitidoEnChat } from './utils/acceso.js'
+import { configurarCola, crearContexto, encolar } from './utils/cola.js'
 import { obtenerAjustes } from './utils/ajustes.js'
 import { registrarMedia } from './utils/ultimo-media.js'
 import { procesarVotoEncuesta } from './utils/encuestas.js'
@@ -108,8 +114,12 @@ instalarParcheStickerConAudio()
 const ajustesIniciales = obtenerAjustes('')
 if (ajustesIniciales.atajo) config.prefijo = ajustesIniciales.atajo
 
+// Límite de comandos simultáneos. Dentro de cada chat se ejecutan de uno en
+// uno (FIFO); entre chats distintos se reparte el límite global.
+configurarCola({ maxConcurrentes: config.cola?.maxConcurrentes ?? 2 })
+
 const comandos = new Map()
-for (const cmd of [sticker, mix, mixsplit, mixlr, mixlink, mixcolor, help, audio, video, mute, separar, cv, vimg, vaudio, adub, vs, voz, decir, toimg, tovideo, vld, showme, traducir, dado, moneda, ppt, kick, autorizar, revision, grantTop, cerrarEncuestaCmd, ssa, pack, cortar, dividir, girar, top, buscar, ajustes, quitarTodos, fish, accesoGrupo, rom, calidad, ollama, chat, preguntar, auto, x, anime, remix, imagen, editarImagen, flowVideo, gflow, cortarAudio, frame, slideshow, videoEstatico, fusionarVideos, fusionarAudios, stickerArchivo, furryzone, furryzoneEstilos, pdfVideo, desactivarGrupo, activarGrupo, quitarFondo]) {
+for (const cmd of [sticker, mix, mixsplit, mixlr, mixlink, mixcolor, help, audio, video, mute, separar, cv, vimg, vaudio, adub, vs, voz, decir, toimg, tovideo, vld, showme, traducir, dado, moneda, ppt, kick, autorizar, revision, grantTop, cerrarEncuestaCmd, ssa, pack, cortar, dividir, girar, top, buscar, ajustes, quitarTodos, fish, accesoGrupo, rom, calidad, ollama, chat, preguntar, auto, x, anime, remix, imagen, editarImagen, flowVideo, gflow, cortarAudio, frame, slideshow, videoEstatico, fusionarVideos, fusionarAudios, unirAudios, separarMusica, cambiarVoz, voces, stickerArchivo, furryzone, furryzoneEstilos, pdfVideo, desactivarGrupo, activarGrupo, quitarFondo, cancelar]) {
   for (const n of cmd.nombre) comandos.set(n, cmd)
 }
 
@@ -626,6 +636,7 @@ async function iniciar() {
         // Reacción de espera mientras el comando se ejecuta. Al terminar se
         // cambia a ✅ si salió bien o a ❌ si falló.
         const reaccionarComando = async (emoji) => {
+          if (cmd.sinReaccion) return
           try {
             await sock.sendMessage(msg.key.remoteJid, {
               react: { text: emoji, key: msg.key }
@@ -634,34 +645,59 @@ async function iniciar() {
         }
         await reaccionarComando('⏳')
 
-        const tInicio = Date.now()
-        const autorNumero = soloNumero(remitente)
+        const ejecutarComando = async () => {
+          const tInicio = Date.now()
+          const autorNumero = soloNumero(remitente)
 
-        try {
-          await cmd.ejecutar(sock, msg)
-          await reaccionarComando('✅')
-          const duracion = Date.now() - tInicio
-          localApi.onCommandExecuted({ cmd: nombreCmd, duracion })
-          logComando({
-            cmd: nombreCmd,
-            autor: autorNumero,
-            chat: msg.key.remoteJid,
-            esGrupo,
-            tiempoMs: duracion
-          })
-        } catch (errCmd) {
-          await reaccionarComando('❌')
-          const duracion = Date.now() - tInicio
-          localApi.onCommandExecuted({ cmd: nombreCmd, duracion, error: errCmd })
-          logComando({
-            cmd: nombreCmd,
-            autor: autorNumero,
-            chat: msg.key.remoteJid,
-            esGrupo,
-            tiempoMs: duracion,
-            error: errCmd
-          })
+          try {
+            await cmd.ejecutar(sock, msg)
+            await reaccionarComando('✅')
+            const duracion = Date.now() - tInicio
+            localApi.onCommandExecuted({ cmd: nombreCmd, duracion })
+            logComando({
+              cmd: nombreCmd,
+              autor: autorNumero,
+              chat: msg.key.remoteJid,
+              esGrupo,
+              tiempoMs: duracion
+            })
+          } catch (errCmd) {
+            if (errCmd?.cancelado) {
+              await reaccionarComando('🛑')
+              return
+            }
+            await reaccionarComando('❌')
+            const duracion = Date.now() - tInicio
+            localApi.onCommandExecuted({ cmd: nombreCmd, duracion, error: errCmd })
+            logComando({
+              cmd: nombreCmd,
+              autor: autorNumero,
+              chat: msg.key.remoteJid,
+              esGrupo,
+              tiempoMs: duracion,
+              error: errCmd
+            })
+          }
         }
+
+        // Los comandos inmediatos (.cancelar) se ejecutan sin cola para poder
+        // detener justo el comando pesado que está ocupando la CPU.
+        if (cmd.inmediata) {
+          await ejecutarComando()
+          continue
+        }
+
+        const contexto = crearContexto({
+          jid: msg.key.remoteJid,
+          comando: nombreCmd,
+          msg
+        })
+
+        // Cola FIFO: un comando por chat a la vez y un límite global para no
+        // saturar el procesador con conversiones simultáneas.
+        encolar(ejecutarComando, contexto).then((resultado) => {
+          if (resultado?.cancelado) reaccionarComando('🛑')
+        })
         continue
       }
 

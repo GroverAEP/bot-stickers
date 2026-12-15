@@ -19,5 +19,7 @@ class ApiEndpoints {
   static const String settings = '/api/settings';
   static const String logs = '/api/logs';
   static const String media = '/api/media';
+  static const String ollamaStart = '/api/ollama/start';
+  static const String ollamaStop = '/api/ollama/stop';
   static const String ws = '/ws';
 }

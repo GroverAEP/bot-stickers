@@ -10,7 +10,7 @@ import path from 'path'
 import os from 'os'
 import config from '../config.js'
 import { esStickerAnimado, stickerAVideo } from '../utils/sticker-convert.js'
-import { crearStickerDeImagen } from '../utils/sticker-maker.js'
+import { crearStickerDeImagen, agregarHashAudioAWebp } from '../utils/sticker-maker.js'
 import {
   instalarParcheStickerConAudio,
   marcarStickerConAudio,
@@ -18,11 +18,17 @@ import {
   agregarStreamingSidecar
 } from '../utils/sound-sticker.js'
 import { convertirVideoAStickerWebp, extraerAudioOpus } from './mix.js'
-import { crearEstado } from '../utils/estado.js'
 
 export const nombre = ['ssa', 'sticker-sound', 'soundsticker', 'ssa-audio']
 
+// El comando gestiona sus propias reacciones (⚡ en el paso 2), así que el
+// index no debe añadir ⏳/✅/❌ encima.
+export const sinReaccion = true
+
 const TTL = 30 * 60 * 1000
+// Límites oficiales del formato "sound sticker" de WhatsApp.
+const MAX_SOUND_SEGUNDOS = 30
+const MAX_SOUND_BYTES = 1000 * 1000
 const cache = new Map() // jid -> { buffer, animated, seconds, ts }
 
 function contextoDe(message = {}) {
@@ -162,7 +168,7 @@ function responderAyuda(sock, jid, msg) {
     text: `🎵 *${p}ssa* — Sticker con audio en dos pasos\n\n` +
       `1) Envía o cita un *sticker* o una *imagen* con *${p}ssa* para guardarlo en caché.\n` +
       `2) Responde a un audio o video con *${p}ssa* para crear el sound sticker.\n\n` +
-      `_Si usas un video, el bot extrae su audio. Si el sticker es más largo que el audio, se recorta a la duración del audio._\n` +
+      `_Si usas un video, el bot extrae su audio (máximo 30 s, límite de WhatsApp). Si el sticker es más largo que el audio, se recorta a la duración del audio._\n` +
       `_La caché se limpia después de crear el sound sticker, así puedes empezar con otro._`
   }, { quoted: msg })
 }
@@ -172,10 +178,12 @@ export async function ejecutar(sock, msg) {
 
   const jid = msg.key.remoteJid
 
-  let estado = null
-  const progreso = async (texto) => {
-    if (!estado) estado = await crearEstado(sock, jid, texto, msg)
-    else await estado.editar(texto)
+  // El comando no envía mensajes de texto: solo reacciona.
+  // Paso 1 (guardar sticker) → ⚡ · Paso 2 (fusionar con audio) → ✅.
+  const reaccionar = async (emoji) => {
+    try {
+      await sock.sendMessage(jid, { react: { text: emoji, key: msg.key } })
+    } catch {}
   }
 
   const contexto = contextoDe(msg.message)
@@ -184,14 +192,10 @@ export async function ejecutar(sock, msg) {
   const imagen = imagenDe(contenido)
   const mediaAudio = soloAudioOVideo(contenido)
 
-  // Paso 1: guardar el sticker o la imagen en caché.
+  // Paso 1: guardar el sticker o la imagen en caché (solo reacción ⚡).
   if (sticker || imagen) {
     try {
-      await progreso(
-        imagen && !sticker
-          ? '⏳ Convirtiendo imagen en sticker...'
-          : '⏳ Guardando sticker en caché...'
-      )
+      await reaccionar('⚡')
 
       const buffer = await downloadMediaMessage(target, 'buffer', {})
       if (!buffer?.length) throw new Error('Contenido vacío')
@@ -200,22 +204,16 @@ export async function ejecutar(sock, msg) {
         const animated = esStickerAnimado(buffer, sticker)
         const info = animated ? await infoSticker(buffer) : { seconds: 0, fps: 0 }
 
-        const mensaje = await progreso(
-          `✅ Sticker guardado (${animated ? 'animado' : 'estático'}${animated && info.seconds ? `, ${info.seconds.toFixed(1)} s` : ''}).\n\n` +
-          `Ahora responde a un *audio* con *${config.prefijo}ssa* para fusionarlo y crear el sound sticker.`
-        )
-
         guardarEnCache(jid, {
           buffer,
           animated,
           seconds: info.seconds || 5,
           fps: info.fps || 0,
           fuenteKey: target.key,
-          comandoKey: msg.key,
-          estadoKey: estado?.key
+          comandoKey: msg.key
         })
 
-        return mensaje
+        return
       }
 
       // Imagen (JPG, PNG, etc.): se convierte a sticker WebP estático.
@@ -226,25 +224,19 @@ export async function ejecutar(sock, msg) {
       )
       if (!stickerBuffer?.length) throw new Error('No se pudo convertir la imagen')
 
-      const mensaje = await progreso(
-        `✅ Imagen convertida y guardada (estática).\n\n` +
-        `Ahora responde a un *audio* con *${config.prefijo}ssa* para fusionarla y crear el sound sticker.`
-      )
-
       guardarEnCache(jid, {
         buffer: stickerBuffer,
         animated: false,
         seconds: 0,
         fps: 0,
         fuenteKey: target.key,
-        comandoKey: msg.key,
-        estadoKey: estado?.key
+        comandoKey: msg.key
       })
 
-      return mensaje
+      return
     } catch (err) {
       console.error('Error al guardar sticker/imagen para .ssa:', err)
-      return progreso('❌ No pude guardar el sticker o la imagen en caché.')
+      return reaccionar('❌')
     }
   }
 
@@ -259,13 +251,19 @@ export async function ejecutar(sock, msg) {
     }
 
     try {
-      await progreso('⏳ Creando sticker con audio...')
+      // El sticker ya está en caché: solo se reacciona con electricidad, sin
+      // mensajes de progreso en el chat.
+      await reaccionar('⚡')
 
       const audioBuffer = await downloadMediaMessage(target, 'buffer', {})
       if (!audioBuffer?.length) throw new Error('Audio vacío')
 
       const segundosAudio = Number(mediaAudio.media?.seconds || 0) || await duracionAudio(audioBuffer)
-      const limite = config.audioStickerSegundos || config.maxSegundos || 300
+      // El formato de sound sticker de WhatsApp admite como máximo 30 s.
+      const limite = Math.min(
+        MAX_SOUND_SEGUNDOS,
+        Number(config.audioStickerSegundos) || MAX_SOUND_SEGUNDOS
+      )
       const duracion = Math.max(1, Math.min(segundosAudio || guardado.seconds || 10, limite))
 
       const audioOgg = await extraerAudioOpus(audioBuffer, duracion)
@@ -303,9 +301,27 @@ export async function ejecutar(sock, msg) {
         animado = true
       }
 
+      // El hash del audio va en el EXIF del WebP: es lo que usa WhatsApp
+      // para emparejar la imagen con el sonido. Debe calcularse sobre el
+      // mismo buffer OGG/Opus que se sube en el campo 26.
+      try {
+        stickerWebp = await agregarHashAudioAWebp(stickerWebp, audioOgg)
+      } catch (err) {
+        console.error('No se pudo añadir sound-sha256 al sticker .ssa:', err)
+      }
+
+      if (stickerWebp.length + audioOgg.length > MAX_SOUND_BYTES) {
+        console.warn(
+          `Sound sticker .ssa grande: ${stickerWebp.length} B sticker + ${audioOgg.length} B audio ` +
+          `(límite recomendado ${MAX_SOUND_BYTES} B)`
+        )
+      }
+
       const waMsg = await generateWAMessage(jid, {
         sticker: stickerWebp,
-        isAnimated: animado
+        isAnimated: animado,
+        width: 512,
+        height: 512
       }, {
         userJid: sock.authState.creds.me.id,
         upload: sock.waUploadToServer,
@@ -330,10 +346,6 @@ export async function ejecutar(sock, msg) {
         seconds: Math.max(1, Math.ceil(duracion))
       }, { upload: sock.waUploadToServer })
 
-      if (stickerMsg) {
-        stickerMsg.soundStickerVersion = 0
-        stickerMsg.stickerEmoji = stickerMsg.stickerEmoji || '🎵'
-      }
       if (audioMessage) {
         // Sin streamingSidecar el sticker se ve pero WhatsApp no reproduce el audio.
         await agregarStreamingSidecar(audioMessage, audioOgg)
@@ -356,7 +368,6 @@ export async function ejecutar(sock, msg) {
       const usados = [
         guardado.fuenteKey,
         guardado.comandoKey,
-        guardado.estadoKey,
         target.key,
         msg.key
       ].filter(Boolean)
@@ -367,15 +378,19 @@ export async function ejecutar(sock, msg) {
         try { await sock.sendMessage(jid, { delete: clave }) } catch {}
       }
 
-      // El mensaje de progreso también sobra una vez enviado el sticker.
-      if (estado) await estado.eliminar()
+      // Fusión completada: ✅ como confirmación final.
+      await reaccionar('✅')
     } catch (err) {
       console.error('Error al crear sound sticker .ssa:', err)
-      return progreso('❌ No pude fusionar el sticker con el audio.')
+      return reaccionar('❌')
     }
 
     return
   }
+
+  // Si ya hay un sticker en caché y no se envió medio, solo se confirma con
+  // electricidad (sin mensajes de ayuda).
+  if (obtenerDeCache(jid)) return reaccionar('⚡')
 
   return responderAyuda(sock, jid, msg)
 }

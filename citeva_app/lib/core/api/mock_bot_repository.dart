@@ -278,6 +278,16 @@ class MockBotRepository implements BotRepository {
   }
 
   @override
+  Future<void> startOllama() async {
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+  }
+
+  @override
+  Future<void> stopOllama() async {
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+  }
+
+  @override
   Future<List<CommandDef>> getCommands() async {
     await Future<void>.delayed(const Duration(milliseconds: 150));
     return kDefaultCitevaCommands;
