@@ -23,8 +23,6 @@ export const nombre = ['ssa', 'saa', 'sticker-sound', 'soundsticker', 'ssa-audio
 export const sinReaccion = true
 
 const TTL = 30 * 60 * 1000
-// Límites oficiales del formato "sound sticker" de WhatsApp.
-const MAX_SOUND_SEGUNDOS = 30
 const MAX_SOUND_BYTES = 1000 * 1000
 const cache = new Map() // jid -> { buffer, animated, seconds, ts }
 
@@ -151,11 +149,21 @@ function soloAudioOVideo(contenido) {
   return null
 }
 
-/** Imagen normal o documento de imagen (JPG, PNG, etc.). */
+/** Imagen normal o documento de imagen (JPG, PNG, etc.), sin incluir GIF. */
 function imagenDe(contenido) {
   if (contenido?.imageMessage) return contenido.imageMessage
   const documento = contenido?.documentMessage
-  if (documento && /^image\//i.test(documento.mimetype || '')) return documento
+  const mime = documento?.mimetype || ''
+  if (documento && /^image\//i.test(mime) && !/^image\/gif/i.test(mime)) return documento
+  return null
+}
+
+/** GIF animado: documento image/gif o video marcado como GIF por WhatsApp. */
+function gifDe(contenido) {
+  const documento = contenido?.documentMessage
+  if (documento && /^image\/gif/i.test(documento.mimetype || '')) return documento
+  if (contenido?.videoMessage?.gifPlayback) return contenido.videoMessage
+  if (contenido?.ptvMessage?.gifPlayback) return contenido.ptvMessage
   return null
 }
 
@@ -165,7 +173,7 @@ function responderAyuda(sock, jid, msg) {
     text: `🎵 *${p}ssa* — Sticker con audio en dos pasos\n\n` +
       `1) Envía o cita un *sticker* o una *imagen* con *${p}ssa* para guardarlo en caché.\n` +
       `2) Responde a un audio o video con *${p}ssa* para crear el sound sticker.\n\n` +
-      `_Si usas un video, el bot extrae su audio (máximo 30 s, límite de WhatsApp). Si el sticker es más largo que el audio, se recorta a la duración del audio._\n` +
+      `_Si usas un video, el bot extrae su audio. Si el sticker es más largo que el audio, se recorta a la duración del audio._\n` +
       `_La caché se limpia después de crear el sound sticker, así puedes empezar con otro._`
   }, { quoted: msg })
 }
@@ -187,10 +195,11 @@ export async function ejecutar(sock, msg) {
   const { target, contenido } = targetDe(msg, contexto)
   const sticker = contenido?.stickerMessage
   const imagen = imagenDe(contenido)
+  const gif = gifDe(contenido)
   const mediaAudio = soloAudioOVideo(contenido)
 
-  // Paso 1: guardar el sticker o la imagen en caché (solo reacción ⚡).
-  if (sticker || imagen) {
+  // Paso 1: guardar el sticker, la imagen o el GIF en caché (solo reacción ⚡).
+  if (sticker || imagen || gif) {
     try {
       await reaccionar('⚡')
 
@@ -210,6 +219,29 @@ export async function ejecutar(sock, msg) {
           comandoKey: msg.key
         })
 
+        return
+      }
+
+      // GIF animado: se convierte directamente a sticker WebP animado.
+      if (gif) {
+        const segundosGif = Number(gif.seconds || 0) || await duracionAudio(buffer) || 5
+        const stickerBuffer = await convertirVideoAStickerWebp(
+          buffer,
+          Math.min(segundosGif, config.maxSegundos || 300),
+          config.calidadSticker ?? 40,
+          config.modoAspecto || 'aspect'
+        )
+        if (!stickerBuffer?.length) throw new Error('No se pudo convertir el GIF')
+
+        const info = await infoSticker(stickerBuffer)
+        guardarEnCache(jid, {
+          buffer: stickerBuffer,
+          animated: true,
+          seconds: info.seconds || segundosGif,
+          fps: info.fps || 0,
+          fuenteKey: target.key,
+          comandoKey: msg.key
+        })
         return
       }
 
@@ -256,11 +288,7 @@ export async function ejecutar(sock, msg) {
       if (!audioBuffer?.length) throw new Error('Audio vacío')
 
       const segundosAudio = Number(mediaAudio.media?.seconds || 0) || await duracionAudio(audioBuffer)
-      // El formato de sound sticker de WhatsApp admite como máximo 30 s.
-      const limite = Math.min(
-        MAX_SOUND_SEGUNDOS,
-        Number(config.audioStickerSegundos) || MAX_SOUND_SEGUNDOS
-      )
+      const limite = config.audioStickerSegundos || config.maxSegundos || 300
       const duracion = Math.max(1, Math.min(segundosAudio || guardado.seconds || 10, limite))
 
       const audioOgg = await extraerAudioOpus(audioBuffer, duracion)

@@ -1,5 +1,4 @@
 import webpmux from 'node-webpmux'
-import { createHash } from 'node:crypto'
 import { FFMPEG_PATH as FFMPEG } from '../setup.js'
 import { spawn } from 'child_process'
 import fs from 'fs'
@@ -52,29 +51,6 @@ export async function agregarExifAWebp(webpBuffer, { categories = ['⭐', '😀'
   const img = new webpmux.Image()
   await img.load(webpBuffer)
   img.exif = exif
-  return await img.save(null)
-}
-
-/**
- * Añade `sound-sha256` al EXIF del sticker, conservando el resto de metadatos.
- *
- * WhatsApp empareja la imagen del sound sticker con su audio comparando este
- * hash con el SHA-256 del OGG/Opus que viaja en el campo 26. Sin él, el
- * sticker se muestra pero el sonido no se reproduce.
- */
-export async function agregarHashAudioAWebp(webpBuffer, audioBuffer) {
-  if (!Buffer.isBuffer(webpBuffer) || webpBuffer.length < 12) {
-    throw new Error('WebP inválido para sound sticker')
-  }
-  if (!Buffer.isBuffer(audioBuffer) || audioBuffer.length === 0) {
-    throw new Error('Audio vacío para sound sticker')
-  }
-
-  const img = new webpmux.Image()
-  await img.load(webpBuffer)
-  const meta = leerExif(img.exif)
-  meta['sound-sha256'] = createHash('sha256').update(audioBuffer).digest('hex')
-  img.exif = construirExif(meta)
   return await img.save(null)
 }
 

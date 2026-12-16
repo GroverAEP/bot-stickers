@@ -25,7 +25,7 @@ function stickers(p) {
     `  Imagen, video o GIF a sticker.\n` +
     `  _Uso: ${p}s, ${p}s crop, ${p}s full, ${p}s aspect._\n\n` +
     `• *${p}mix* ó *${p}sa*\n` +
-    `  Sticker animado con sonido (Sound Sticker).\n` +
+    `  Sticker animado con sonido (Sound Sticker) desde video o GIF.\n` +
     `  _Uso: ${p}mix, ${p}mix crop, ${p}mix full._\n` +
     `  _Añade *fps* para conservar los FPS originales: ${p}mix crop fps._\n` +
     `  _Añade *hd* para mejorar la calidad: ${p}mix crop fps hd._\n` +
@@ -42,10 +42,12 @@ function stickers(p) {
     `• *${p}remix* ó *${p}reemplazar*\n` +
     `  Cambia el audio de un sticker o crea uno con audio de TikTok.\n` +
     `  _Uso: ${p}remix <enlace> respondiendo a un sticker._\n\n` +
+    `• *${p}fishmix* ó *${p}fmix*\n` +
+    `  Cambia el audio del sticker/imagen/GIF/video citado por una voz de Fish Audio.\n` +
+    `  _Uso: responde con ${p}fishmix <texto>._\n\n` +
     `• *${p}ssa*\n` +
-    `  Guarda un sticker/imagen y lo fusiona con un audio/video citado.\n` +
-    `  _Conserva la calidad original y borra los mensajes usados al terminar._\n` +
-    `  _El audio se limita a 30 s (límite de WhatsApp para sound stickers)._\n\n` +
+    `  Guarda un sticker/imagen/GIF y lo fusiona con un audio/video citado.\n` +
+    `  _Conserva la calidad original y borra los mensajes usados al terminar._\n\n` +
     `• *${p}calidad* ó *${p}hd* ó *${p}nitido*\n` +
     `  Mejora la calidad de un sticker (conserva audio y animación).\n\n` +
     `• *${p}pack* ó *${p}packn*\n` +
@@ -225,7 +227,7 @@ function ia(p) {
     `  _Por defecto: miku._\n\n` +
     `• *${p}fish* ó *${p}fa*\n` +
     `  Nota de voz con Fish Audio.\n` +
-    `  _Uso: ${p}fish <texto>, ${p}fish buscar <nombre>, ${p}fish voz <id>._\n\n` +
+    `  _Uso: ${p}fish <texto>, ${p}fish buscar <nombre> (elige con número o botón), ${p}fish voz <id|número>._\n\n` +
     `• *${p}traducir* ó *${p}tr*\n` +
     `  Traduce texto entre español e inglés.\n` +
     `  _Uso: ${p}tr <texto>, ${p}tr en <texto>, ${p}tr es <texto>._`

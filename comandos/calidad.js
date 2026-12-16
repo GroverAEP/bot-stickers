@@ -21,7 +21,6 @@ import {
   audioDeSticker,
   agregarStreamingSidecar
 } from '../utils/sound-sticker.js'
-import { agregarHashAudioAWebp } from '../utils/sticker-maker.js'
 import { crearEstado } from '../utils/estado.js'
 import { extraerAudioOpus } from './mix.js'
 
@@ -76,13 +75,8 @@ async function enviarMejorado(sock, jid, stickerBuffer, {
     }, quoted ? { quoted } : undefined)
   }
 
-  const stickerConHash = await agregarHashAudioAWebp(stickerBuffer, audioBuffer).catch((err) => {
-    console.error('calidad: no se pudo añadir sound-sha256:', err)
-    return stickerBuffer
-  })
-
   const waMsg = await generateWAMessage(jid, {
-    sticker: stickerConHash,
+    sticker: stickerBuffer,
     isAnimated: animado,
     width: 512,
     height: 512
@@ -106,14 +100,12 @@ async function enviarMejorado(sock, jid, stickerBuffer, {
   const { audioMessage } = await prepareWAMessageMedia({
     audio: audioBuffer,
     mimetype: 'audio/ogg; codecs=opus',
-    ptt: false,
     seconds: Math.max(1, Math.round(audioSegundos || 1))
   }, { upload: sock.waUploadToServer })
 
   if (audioMessage) {
     await agregarStreamingSidecar(audioMessage, audioBuffer)
     audioMessage.contextInfo = audioMessage.contextInfo || {}
-    delete audioMessage.ptt
   }
 
   marcarStickerConAudio(waMsg.message, audioMessage)
@@ -183,7 +175,7 @@ export async function ejecutar(sock, msg) {
       const protoAudio = audioDeSticker(target.message)
       audioSegundos = Number(protoAudio?.seconds || 0)
     } else if (tipo === 'video') {
-      const limiteAudio = Math.min(duracion, config.audioStickerSegundos || duracion, 30)
+      const limiteAudio = Math.min(duracion, config.audioStickerSegundos || duracion)
       audioBuffer = await extraerAudioOpus(buffer, limiteAudio).catch(() => null)
       audioSegundos = limiteAudio
     }

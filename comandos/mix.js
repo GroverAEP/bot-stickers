@@ -10,7 +10,7 @@ import path from 'path'
 import os from 'os'
 import config from '../config.js'
 import { instalarParcheStickerConAudio, marcarStickerConAudio, guardarAudioEnCache, agregarStreamingSidecar } from '../utils/sound-sticker.js'
-import { agregarExifAWebp, agregarHashAudioAWebp } from '../utils/sticker-maker.js'
+import { agregarExifAWebp } from '../utils/sticker-maker.js'
 import { duracionDeBuffer } from '../utils/edicion-video.js'
 import {
   descargarMediaConRespaldo,
@@ -23,13 +23,23 @@ export const nombre = ['mix', 'sa', 'sticker-audio']
 function obtenerVideo(m = {}) {
   if (m.videoMessage) return m.videoMessage
   if (m.ptvMessage) return m.ptvMessage
-  if (m.documentMessage && /^video\//i.test(m.documentMessage.mimetype || '')) return m.documentMessage
+  const documento = m.documentMessage
+  if (documento) {
+    const mime = documento.mimetype || ''
+    // Los GIF también se tratan como visual animado: FFmpeg los convierte a
+    // WebP animado igual que un video (sin pista de audio).
+    if (/^video\//i.test(mime) || /^image\/gif/i.test(mime)) return documento
+  }
   return null
 }
 
 /** Comprueba si el mensaje contiene una imagen (normal o documento). */
 function tieneImagen(m = {}) {
-  return !!(m.imageMessage || (m.documentMessage && /^image\//i.test(m.documentMessage.mimetype || '')))
+  const documento = m.documentMessage
+  const esImagen = documento
+    && /^image\//i.test(documento.mimetype || '')
+    && !/^image\/gif/i.test(documento.mimetype || '')
+  return !!(m.imageMessage || esImagen)
 }
 
 /** Descarga el video, cubriendo también las notas de video (ptvMessage). */
@@ -340,7 +350,8 @@ export async function ejecutar(sock, msg, opciones = {}) {
   const texto = msg.message?.conversation
     || msg.message?.extendedTextMessage?.text
     || msg.message?.videoMessage?.caption
-    || msg.message?.imageMessage?.caption || ''
+    || msg.message?.imageMessage?.caption
+    || msg.message?.documentMessage?.caption || ''
 
   // `.mix fps` (o `.mix crop fps`) conserva el FPS real del video original.
   const usarFpsOriginal = /\bfps\b/i.test(texto)
@@ -395,7 +406,7 @@ export async function ejecutar(sock, msg, opciones = {}) {
     return sock.sendMessage(jid, {
       text: hayImagen
         ? `*${comando}* necesita un video con audio. Para imágenes usa *${config.prefijo}s*.`
-        : `Envía un video con *${comando}* como pie de foto o responde a un video con audio.\n\n` +
+        : `Envía un video o GIF con *${comando}* como pie de foto o responde a un video o GIF.\n\n` +
           `También puedes enviar el video y luego *${comando}* (sin citar) dentro de los próximos minutos.\n` +
           `Creo un sticker animado que reproduce el sonido del video (máx. ${maxSegundos} s de duración).\n` +
           (usarVisualizador
@@ -422,9 +433,8 @@ export async function ejecutar(sock, msg, opciones = {}) {
       }, { quoted: msg })
     }
 
-    // El audio acompaña al sticker durante toda la duración del video, pero
-    // el formato de sound sticker solo reproduce hasta 30 s.
-    const duracionAudio = Math.min(duracionVideo, 30)
+    // El audio acompaña al sticker durante toda la duración del video.
+    const duracionAudio = duracionVideo
 
     // Con `.mix fps` se usa la tasa de cuadros real del archivo original.
     const fpsOriginal = usarFpsOriginal ? await fpsDeBuffer(buffer) : null
@@ -447,18 +457,9 @@ export async function ejecutar(sock, msg, opciones = {}) {
     // 2) Audio del video en OGG/Opus optimizado
     const audio = await extraerAudioOpus(buffer, duracionAudio)
 
-    // El EXIF del sticker debe llevar el SHA-256 del audio para que WhatsApp
-    // empareje imagen y sonido.
-    const stickerConHash = audio
-      ? await agregarHashAudioAWebp(stickerWebp, audio).catch((err) => {
-          console.error('mix: no se pudo añadir sound-sha256:', err)
-          return stickerWebp
-        })
-      : stickerWebp
-
     // 3) Se genera el mensaje completo (sube el sticker) y se le inyecta el audio
     const waMsg = await generateWAMessage(jid, {
-      sticker: stickerConHash,
+      sticker: stickerWebp,
       isAnimated: true,
       width: 512,
       height: 512
@@ -483,14 +484,12 @@ export async function ejecutar(sock, msg, opciones = {}) {
       const { audioMessage } = await prepareWAMessageMedia({
         audio,
         mimetype: 'audio/ogg; codecs=opus',
-        ptt: false,
         seconds: Math.max(1, Math.ceil(duracionAudio))
       }, { upload: sock.waUploadToServer })
 
       if (audioMessage) {
         // Sin este campo WhatsApp muestra el sticker pero no reproduce el audio.
         await agregarStreamingSidecar(audioMessage, audio)
-        delete audioMessage.ptt
       }
 
       marcarStickerConAudio(waMsg.message, audioMessage)
@@ -504,7 +503,7 @@ export async function ejecutar(sock, msg, opciones = {}) {
 
     if (!audio) {
       await sock.sendMessage(jid, {
-        text: 'El video no tiene audio, así que envié el sticker animado sin sonido.'
+        text: 'El video o GIF no tiene audio, así que envié el sticker animado sin sonido.'
       }, { quoted: msg })
     }
   } catch (err) {
@@ -528,16 +527,9 @@ export async function enviarStickerConAudio(sock, jid, {
 } = {}) {
   if (!sticker?.length) throw new Error('Sticker vacío')
 
-  const stickerConHash = audio?.length
-    ? await agregarHashAudioAWebp(sticker, audio).catch((err) => {
-        console.error('enviarStickerConAudio: no se pudo añadir sound-sha256:', err)
-        return sticker
-      })
-    : sticker
-
   const userJid = sock.authState?.creds?.me?.id || sock.user?.id
   const waMsg = await generateWAMessage(jid, {
-    sticker: stickerConHash,
+    sticker,
     isAnimated: animado,
     width: 512,
     height: 512
@@ -563,13 +555,11 @@ export async function enviarStickerConAudio(sock, jid, {
     const { audioMessage } = await prepareWAMessageMedia({
       audio,
       mimetype: 'audio/ogg; codecs=opus',
-      ptt: false,
       seconds: duracion
     }, { upload: sock.waUploadToServer })
 
     if (audioMessage) {
       await agregarStreamingSidecar(audioMessage, audio)
-      delete audioMessage.ptt
     }
 
     marcarStickerConAudio(waMsg.message, audioMessage)

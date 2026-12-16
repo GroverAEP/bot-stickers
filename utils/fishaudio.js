@@ -141,22 +141,85 @@ export async function sintetizar(texto, { voz, cfg } = {}) {
   return Buffer.from(await res.arrayBuffer())
 }
 
-/** Busca voces en la Voice Library (ordenadas por popularidad). */
+/** Normaliza un texto para comparar nombres (sin acentos ni mayúsculas). */
+function normalizar(texto = '') {
+  return String(texto)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim()
+}
+
+/**
+ * Busca voces en la Voice Library.
+ * Ordena por precisión del nombre: coincidencia exacta, prefijo, subcadena y
+ * finalmente coincidencia de todas las palabras. Dentro de cada grupo conserva
+ * el orden de popularidad que devuelve Fish Audio.
+ */
 export async function buscarVoces(titulo, { idioma = 'es', limite = 5, cfg } = {}) {
   cfg ??= await cargarConfig()
-  const q = new URLSearchParams({
-    page_size: String(limite),
-    sort_by: 'task_count',
-    ...(titulo && { title: titulo }),
-    ...(idioma && { language: idioma })
-  })
-  const res = await pedir(`/model?${q}`, {}, cfg)
-  const data = await res.json()
-  return (data.items ?? []).map(m => ({
+  const consulta = normalizar(titulo)
+  const cantidad = Math.max(1, Number(limite) || 5)
+
+  const pedirPagina = async (conIdioma) => {
+    const q = new URLSearchParams({
+      page_size: String(consulta ? Math.min(Math.max(cantidad * 6, 30), 100) : Math.max(cantidad, 10)),
+      sort_by: 'task_count',
+      ...(titulo && { title: titulo }),
+      ...(conIdioma && idioma && { language: idioma })
+    })
+    const res = await pedir(`/model?${q}`, {}, cfg)
+    const data = await res.json()
+    return data.items ?? []
+  }
+
+  let items = await pedirPagina(Boolean(idioma))
+
+  // Si la búsqueda con idioma devuelve pocos resultados, se complementa sin
+  // filtrar por idioma para no perder voces con el nombre exacto.
+  if (consulta && items.length < Math.max(3, cantidad) && idioma) {
+    const sinIdioma = await pedirPagina(false)
+    const vistos = new Set(items.map((m) => m._id ?? m.id))
+    for (const modelo of sinIdioma) {
+      const id = modelo._id ?? modelo.id
+      if (!vistos.has(id)) {
+        vistos.add(id)
+        items.push(modelo)
+      }
+    }
+  }
+
+  let resultado = items.map((m) => ({
     id: m._id ?? m.id,
     titulo: m.title,
-    idiomas: m.languages ?? []
+    idiomas: m.languages ?? [],
+    descripcion: m.description ?? ''
   }))
+
+  if (consulta) {
+    const tokens = consulta.split(/\s+/).filter(Boolean)
+    const puntuar = (voz) => {
+      const t = normalizar(voz.titulo)
+      if (t === consulta) return 0
+      if (t.startsWith(consulta)) return 1
+      if (t.includes(consulta)) return 2
+      const encontrados = tokens.filter((token) => t.includes(token)).length
+      if (encontrados === tokens.length) return 3
+      return 4 + (tokens.length - encontrados)
+    }
+
+    resultado = resultado
+      .map((voz) => ({ ...voz, _puntos: puntuar(voz) }))
+      .sort((a, b) => a._puntos - b._puntos)
+
+    // Si hay coincidencias razonables, se descartan las que no se parecen al
+    // nombre buscado. Si no hay ninguna, se conserva lo que devolvió Fish.
+    const precisas = resultado.filter((voz) => voz._puntos <= 3)
+    if (precisas.length) resultado = precisas
+    resultado = resultado.map(({ _puntos, ...voz }) => voz)
+  }
+
+  return resultado.slice(0, cantidad)
 }
 
 /** Devuelve {id, titulo} si la voz existe, o null si no. */

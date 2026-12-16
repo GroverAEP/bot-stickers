@@ -205,10 +205,8 @@ export async function enlaceASticker(url, { conAudio = false } = {}) {
   if (!buffer) return null
 
   // En modo audio se extrae el sonido del video para crear un sound sticker.
-  // El formato solo reproduce hasta 30 s de audio.
-  const duracionSonido = Math.min(duracionAudio, 30)
-  const audio = conAudio ? await extraerAudioOpus(video, duracionSonido) : null
-  return { buffer, animado: true, audio, segundos: audio ? duracionSonido : 0 }
+  const audio = conAudio ? await extraerAudioOpus(video, duracionAudio) : null
+  return { buffer, animado: true, audio, segundos: audio ? duracionAudio : 0 }
 }
 
 /** Genera una portada estática 512x512 (tray icon) a partir de un sticker. */

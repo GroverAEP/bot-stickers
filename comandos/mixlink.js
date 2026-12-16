@@ -100,8 +100,7 @@ export async function ejecutar(sock, msg) {
     )
     const duracionAudio = Math.min(
       config.audioStickerSegundos || maxSegundos,
-      duracionVideo,
-      30
+      duracionVideo
     )
 
     const stickerWebp = await convertirVideoAStickerWebp(

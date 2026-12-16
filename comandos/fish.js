@@ -3,13 +3,14 @@ import {
   cargarConfig, sintetizar, buscarVoces, obtenerModelo,
   aOggOpus, vozDelChat, guardarVozDelChat
 } from '../utils/fishaudio.js'
+import { enviarSelectorVoces, vozPorIndice } from '../utils/fish-selector.js'
 
 export const nombre = ['fish', 'fishaudio', 'fa']
 
 const AYUDA = `🐟 *Fish Audio*
 • .fish <texto> — genera una nota de voz
-• .fish buscar <nombre> — busca voces
-• .fish voz <id> — fija la voz de este chat
+• .fish buscar <nombre> — busca voces y elige con un número o botón
+• .fish voz <id|número> — fija la voz de este chat
 • .fish voz reset — vuelve a la voz por defecto
 • .fish info — muestra el modelo y la configuración actual`
 
@@ -43,13 +44,36 @@ export async function ejecutar(sock, msg) {
     const sub = (partes[0] ?? '').toLowerCase()
 
     if (sub === 'buscar') {
-      const consulta = partes.slice(1).join(' ')
-      const voces = await buscarVoces(consulta, { cfg })
-      if (!voces.length) return responder('No encontré voces con ese nombre.')
+      const consulta = partes.slice(1).join(' ').trim()
+      const voces = await buscarVoces(consulta, { cfg, limite: 8 })
+
+      if (!voces.length) {
+        return responder(
+          consulta
+            ? `No encontré voces con el nombre "${consulta}". Prueba con otra palabra.`
+            : 'No encontré voces populares en este momento.'
+        )
+      }
+
+      // La lista en texto se envía siempre para que la respuesta sea visible
+      // aunque el cliente no renderice mensajes interactivos.
       const lista = voces.map((v, i) =>
         `${i + 1}. *${v.titulo}*${v.idiomas.length ? ` (${v.idiomas.join(', ')})` : ''}\n   ${v.id}`
       ).join('\n')
-      return responder(`🎙️ Voces${consulta ? ` para "${consulta}"` : ' populares'}:\n\n${lista}\n\nUsa: .fish voz <id>`)
+
+      await responder(
+        `🎙️ Voces${consulta ? ` para "${consulta}"` : ' populares'}:\n\n` +
+        `${lista}\n\n` +
+        `Responde con el *número* de la voz (ej: 1) o usa: ${config.prefijo}fish voz 1`
+      )
+
+      // Selector dinámico adicional: lista con botón para fijar la voz.
+      await enviarSelectorVoces(sock, chatId, voces, {
+        consulta,
+        prefijo: config.prefijo
+      })
+
+      return
     }
 
     if (['info', 'modelo', 'estado', 'status'].includes(sub)) {
@@ -76,6 +100,20 @@ export async function ejecutar(sock, msg) {
         await guardarVozDelChat(chatId, null)
         return responder('✅ Voz restablecida a la por defecto.')
       }
+
+      // Si se indica un número, se toma de la última búsqueda del chat.
+      if (/^\d{1,2}$/.test(id)) {
+        const voz = vozPorIndice(chatId, id)
+        if (!voz) {
+          return responder(
+            `❌ No hay una voz número ${id} en la última búsqueda.\n` +
+            `Usa *${config.prefijo}fish buscar <nombre>* y elige un número de la lista.`
+          )
+        }
+        await guardarVozDelChat(chatId, voz.id)
+        return responder(`✅ Voz fijada: *${voz.titulo}*\n${voz.id}`)
+      }
+
       const modelo = await obtenerModelo(id, cfg)
       if (!modelo) return responder('❌ No existe una voz con ese ID.')
       await guardarVozDelChat(chatId, id)

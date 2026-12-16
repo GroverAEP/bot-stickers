@@ -34,9 +34,8 @@ export default {
   // Solo se usa si WhatsApp rechaza un video descargado con .mp4/.video.
   // El original se intenta enviar primero, sin límite de descarga.
   maxVideoWhatsAppMb: 1900,
-  // Segundos de audio que se incluyen en el sticker con sonido (.mix).
-  // El formato de Sound Sticker de WhatsApp solo reproduce hasta 30 s.
-  audioStickerSegundos: 30,
+  // Segundos de audio que se incluyen en el sticker con sonido (.mix)
+  audioStickerSegundos: 300,
   // Calidad del sticker con sonido (0-100). Más bajo = más liviano.
   calidadSticker: 40,
   // FPS constante para videos convertidos a sticker (1-30). Más FPS = movimiento más fluido y archivo más pesado.

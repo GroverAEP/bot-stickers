@@ -17,7 +17,7 @@ import path from 'node:path'
 import config from '../config.js'
 import { descargarAudioUrl, descargarVideoUrl } from '../utils/descargas.js'
 import { esStickerAnimado, stickerAVideo } from '../utils/sticker-convert.js'
-import { crearStickerDeImagen, agregarHashAudioAWebp } from '../utils/sticker-maker.js'
+import { crearStickerDeImagen } from '../utils/sticker-maker.js'
 import {
   instalarParcheStickerConAudio,
   marcarStickerConAudio,
@@ -177,10 +177,10 @@ export async function ejecutar(sock, msg, deps = {}) {
   )
 
   try {
-    const limite = Math.min(30, Math.max(
+    const limite = Math.max(
       1,
       Number(config.audioStickerSegundos) || Number(config.maxSegundos) || 300
-    ))
+    )
     let segundos = 0
     let audioFuente = null
     let stickerWebp = null
@@ -262,13 +262,8 @@ export async function ejecutar(sock, msg, deps = {}) {
     }
 
     await estado.editar('📤 Enviando sticker con audio...')
-    const stickerConHash = await agregarHashAudioAWebp(stickerWebp, audioOgg).catch((err) => {
-      console.error('remix: no se pudo añadir sound-sha256:', err)
-      return stickerWebp
-    })
-
     const waMsg = await generateWAMessage(jid, {
-      sticker: stickerConHash,
+      sticker: stickerWebp,
       isAnimated: animado,
       width: 512,
       height: 512
@@ -292,14 +287,12 @@ export async function ejecutar(sock, msg, deps = {}) {
     const { audioMessage } = await prepareWAMessageMedia({
       audio: audioOgg,
       mimetype: 'audio/ogg; codecs=opus',
-      ptt: false,
       seconds: Math.round(segundos)
     }, { upload: sock.waUploadToServer })
 
     if (audioMessage) {
       await agregarStreamingSidecar(audioMessage, audioOgg)
       audioMessage.contextInfo = audioMessage.contextInfo || {}
-      delete audioMessage.ptt
     }
 
     marcarStickerConAudio(waMsg.message, audioMessage)

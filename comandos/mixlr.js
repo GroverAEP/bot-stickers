@@ -10,7 +10,7 @@ import path from 'path'
 import os from 'os'
 import config from '../config.js'
 import { marcarStickerConAudio, guardarAudioEnCache, agregarStreamingSidecar } from '../utils/sound-sticker.js'
-import { agregarExifAWebp, agregarHashAudioAWebp } from '../utils/sticker-maker.js'
+import { agregarExifAWebp } from '../utils/sticker-maker.js'
 import {
   descargarMediaConRespaldo,
   obtenerUltimoMedia
@@ -193,15 +193,8 @@ function extraerAudioOpus(buffer, segundos) {
  * Envía un sticker animado inyectándole su pista de audio correspondiente.
  */
 async function enviarStickerConAudio(sock, jid, stickerWebp, audio, duracionAudio, quotedMsg) {
-  const stickerConHash = audio
-    ? await agregarHashAudioAWebp(stickerWebp, audio).catch((err) => {
-        console.error('mixlr: no se pudo añadir sound-sha256:', err)
-        return stickerWebp
-      })
-    : stickerWebp
-
   const waMsg = await generateWAMessage(jid, {
-    sticker: stickerConHash,
+    sticker: stickerWebp,
     isAnimated: true,
     width: 512,
     height: 512
@@ -226,14 +219,12 @@ async function enviarStickerConAudio(sock, jid, stickerWebp, audio, duracionAudi
     const { audioMessage } = await prepareWAMessageMedia({
       audio,
       mimetype: 'audio/ogg; codecs=opus',
-      ptt: false,
       seconds: Math.max(1, Math.round(duracionAudio))
     }, { upload: sock.waUploadToServer })
 
     if (audioMessage) {
       await agregarStreamingSidecar(audioMessage, audio)
       audioMessage.contextInfo = audioMessage.contextInfo || {}
-      delete audioMessage.ptt
     }
 
     marcarStickerConAudio(waMsg.message, audioMessage)
@@ -316,8 +307,7 @@ export async function ejecutar(sock, msg) {
   try {
     const buffer = await descargarVideo(target, video, sock)
     const duracionVideo = Math.min(segundosVideo || maxSegundos, maxSegundos)
-    // El formato de sound sticker solo reproduce hasta 30 s de audio.
-    const duracionAudio = Math.min(config.audioStickerSegundos || maxSegundos, duracionVideo, 30)
+    const duracionAudio = Math.min(config.audioStickerSegundos || maxSegundos, duracionVideo)
 
     // Extrae el audio del video para inyectarlo en ambos stickers
     const audio = await extraerAudioOpus(buffer, duracionAudio)

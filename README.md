@@ -9,7 +9,7 @@ Bot personal multifuncional para WhatsApp basado en [@whiskeysockets/baileys](ht
 
 ## ✨ Características Principales
 
-- 🎵 **Sound Stickers** — Crea stickers animados con audio embebido reproducible en WhatsApp (hasta 30 s de audio, límite del formato).
+- 🎵 **Sound Stickers** — Crea stickers animados de hasta 5 minutos con audio embebido reproducible en WhatsApp.
 - ✂️ **Partir Video en 2 Stickers con Audio** — Divide un video temporalmente (`.mixsplit`) en 2 stickers consecutivos con sus audios sincronizados (Parte 1 y 2).
 - 🖼️ **Partir Video Horizontal [Izq / Der]** — Divide un video horizontalmente (`.mixlr`) en 2 stickers [Izquierda ◀ | ▶ Derecha] con audio, formando el video completo al unirse.
 - 📐 **Relación de aspecto inteligente** — Modo `aspect` (proporción natural), `crop` (1:1) o `full` (con márgenes).
@@ -73,13 +73,14 @@ Cuando el bot recibe un comando válido y autorizado, reacciona con **⏳** al m
 | Comando | Alias | Descripción |
 | :--- | :--- | :--- |
 | `.s` | `.sticker` | Convierte imagen, video o GIF a sticker. Modos: `aspect`, `crop`, `full`. |
-| `.mix` | `.sa`, `.sticker-audio` | Crea un **Sound Sticker** a partir de un video. Funciona con el video como pie de foto, citando un video o enviando el video y luego `.mix` (sin citar). Modos: `aspect`, `crop`, `full` o ratio `1:1`, `16:9`, `9:16`, etc. |
+| `.mix` | `.sa`, `.sticker-audio` | Crea un **Sound Sticker** a partir de un video o GIF. Funciona con el video como pie de foto, citando un video/GIF o enviando el video y luego `.mix` (sin citar). Modos: `aspect`, `crop`, `full` o ratio `1:1`, `16:9`, `9:16`, etc. |
 | `.mixsplit` | `.mix2`, `.partir`, `.splitmix` | Divide un video temporalmente a la mitad en **2 stickers animados con audio** (Parte 1 y Parte 2). |
 | `.mixlr` | `.mixh`, `.partirlr`, `.mitades` | Divide un video horizontalmente en **2 stickers [Izquierda ◀ \| ▶ Derecha] con sonido**, que al unirse forman el video completo. |
 | `.mixlink` | `.mixurl`, `.saurl` | Descarga un video de YouTube/TikTok/Instagram (o usa un video citado) y crea un **Sound Sticker**. |
 | `.remix` | `.reemplazar`, `.cambiar-audio`, `.tiktok-audio` | Crea un Sound Sticker con el video/audio de TikTok, YouTube, Instagram u otra red, o reemplaza el audio de un sticker citado conservando su imagen/animación. |
 | `.mixcolor` | `.mixc`, `.coloraudio` | Crea un Sound Sticker con un ecualizador multicolor que se anima con el audio. |
-| `.ssa` | `.sticker-sound`, `.soundsticker` | Guarda un sticker o una imagen en caché y luego lo fusiona con el audio de un audio o video citado para crear un Sound Sticker. La caché se limpia al enviar el resultado. Si el sticker dura más que el audio, se recorta en alta calidad a la duración del audio. Si es más corto o igual, se envía sin re-codificar (conserva calidad y FPS). No envía mensajes de estado: reacciona con ⚡ al guardar y con ✅ al fusionar. |
+| `.fishmix` | `.fmix`, `.stickervoz` | Responde a un sticker, imagen, GIF o video con `.fishmix <texto>` y devuelve ese visual como **Sound Sticker** con una voz generada por Fish Audio. |
+| `.ssa` | `.sticker-sound`, `.soundsticker` | Guarda un sticker, imagen o GIF en caché y luego lo fusiona con el audio de un audio o video citado para crear un Sound Sticker. La caché se limpia al enviar el resultado. Si el sticker dura más que el audio, se recorta en alta calidad a la duración del audio. Si es más corto o igual, se envía sin re-codificar (conserva calidad y FPS). No envía mensajes de estado: reacciona con ⚡ al guardar y con ✅ al fusionar. |
 | `.quitarfondo` | `.sinfondo`, `.nofondo`, `.removerfondo`, `.bgremove` | Quita el fondo de una imagen o sticker (modelo Xenova/modnet) conservando transparencia y, si existe, el audio. |
 | `.calidad` | `.hd`, `.mejorar`, `.upscale`, `.nitido`, `.sharp`, `.enfoque`, `.restaurar` | Mejora un sticker WebP: re-codifica en alta calidad, escala hasta 512 px, conserva transparencia/animación y el audio si es Sound Sticker. Acepta stickers, imágenes y videos. |
 | `.pack` / `.packn` | `.stickerpack`, `.spack` | Crea un **pack de stickers sin audio** (hasta 15) a partir de enlaces separados por `-`. Acepta imágenes directas y videos de YouTube, TikTok, Instagram, etc. |
@@ -95,22 +96,20 @@ Cuando el bot recibe un comando válido y autorizado, reacciona con **⏳** al m
 1. Envía hasta 15 enlaces separados por `-` (también se aceptan espacios o saltos de línea).
 2. El bot descarga cada enlace y lo convierte en un sticker de 512 px. En `.packn` los videos se recortan a 5 segundos.
 3. `.packn` envía un **pack nativo** de WhatsApp (si falla, manda los stickers individuales).
-4. `.packa` usa la misma duración que `.mix`: el video hasta `maxSegundos` (300 s) y el audio hasta 30 s (límite del formato de Sound Sticker). Envía **Sound Stickers** uno por uno, sin citar mensajes. Las imágenes o videos sin audio se envían sin sonido.
+4. `.packa` usa la misma duración que `.mix`: el video hasta `maxSegundos` (300 s) y el audio hasta `audioStickerSegundos` (300 s). Envía **Sound Stickers** uno por uno, sin citar mensajes. Las imágenes o videos sin audio se envían sin sonido.
 5. Los stickers usan la atribución fija **Citeva**.
 
 #### Uso de `.ssa`
 
 ```text
-.ssa        # respondiendo o citando un sticker o imagen: lo guarda en caché
+.ssa        # respondiendo o citando un sticker, imagen o GIF: lo guarda en caché
 .ssa        # respondiendo a un audio o video: crea el sticker con su audio
 ```
 
-1. Cita o envía un sticker o una imagen con `.ssa`; el bot lo guarda durante 30 minutos. Las imágenes se convierten automáticamente en sticker WebP estático.
+1. Cita o envía un sticker, una imagen o un GIF con `.ssa`; el bot lo guarda durante 30 minutos. Las imágenes se convierten automáticamente en sticker WebP estático y los GIF conservan su animación.
 2. Responde a un audio o video con `.ssa`; el bot extrae el audio y lo fusiona con el sticker guardado.
-3. Si el sticker animado es más largo que el audio, se recorta en alta calidad a la duración del audio. Si es más corto o igual, se envía **sin re-codificar**, conservando su calidad y FPS originales. El audio se limita a **30 s** (máximo del formato de Sound Sticker).
+3. Si el sticker animado es más largo que el audio, se recorta en alta calidad a la duración del audio. Si es más corto o igual, se envía **sin re-codificar**, conservando su calidad y FPS originales.
 4. Al completarse el sticker se borran los mensajes usados (sticker/imagen, audio/video y comandos) y la caché de ese chat se limpia automáticamente.
-
-> El receptor necesita un WhatsApp actualizado para oír el sonido. El bot escribe `sound-sha256` en el EXIF del sticker y el `streamingSidecar` del audio, que son los datos con los que WhatsApp empareja imagen y sonido.
 
 #### Uso de `.remix`
 

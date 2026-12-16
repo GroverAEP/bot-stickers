@@ -211,6 +211,7 @@ const METADATA_COMANDOS = {
   mixcolor: { area: 'Stickers', description: 'Sound Sticker con ecualizador multicolor.', parameters: '', example: '.mixcolor', mediaType: 'image_or_video' },
   mixlink: { area: 'Stickers', description: 'Descarga video de URL y crea Sound Sticker.', parameters: '<url> [aspect|crop|full]', example: '.mixlink https://youtu.be/xxx', requiresArgs: true },
   remix: { area: 'Stickers', description: 'Crea un sticker con audio de TikTok u otra red, o reemplaza el audio de un sticker.', parameters: '<url> [aspect|crop|full]', example: '.remix https://vm.tiktok.com/XXXX', requiresArgs: true },
+  fishmix: { area: 'Stickers', description: 'Cambia el audio del sticker/imagen/GIF/video citado por una voz de Fish Audio.', parameters: '<texto>', example: '.fishmix Hola, ¿cómo estás?', mediaType: 'sticker', requiresArgs: true },
   ssa: { area: 'Stickers', description: 'Fusiona sticker en caché con audio o video.', parameters: '', example: '.ssa', mediaType: 'audio' },
   calidad: { area: 'Stickers', description: 'Mejora la calidad de un sticker conservando animación y audio.', parameters: '[suave|fuerte]', example: '.hd', mediaType: 'sticker' },
   pack: { area: 'Stickers', description: 'Pack sin audio desde enlaces separados por "-".', parameters: '<url1>-<url2>', example: '.packn url1-url2', mediaType: 'links', requiresArgs: true },
