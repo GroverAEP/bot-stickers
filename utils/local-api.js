@@ -1021,7 +1021,9 @@ export function crearServidorLocal({
 
   const resumenFish = async (chat = '') => {
     const cfg = await cargarFishConfig()
-    const keys = obtenerKeysFish()
+    const keys = (cfg.apiKeys && cfg.apiKeys.length
+      ? cfg.apiKeys
+      : (cfg.apiKey ? [cfg.apiKey] : []))
     return {
       keys: keys.map(enmascararKeyFish),
       keysCount: keys.length,
@@ -1313,7 +1315,32 @@ export function crearServidorLocal({
         const sock = getSock()
         indexarContactosDeSock(sock)
         const accesos = await enriquecerAccesos(sock, listarTodosLosAccesos())
-        return sendJson(res, 200, accesos)
+        const porChat = new Map(accesos.map((a) => [a.chat, a]))
+        const gruposMap = await obtenerGruposParticipando(sock)
+        for (const [id, grupo] of gruposMap.entries()) {
+          if (!id || !id.endsWith('@g.us') || porChat.has(id)) continue
+          const nombre = limpiarNombre(grupo?.subject || grupo?.name || '')
+          porChat.set(id, {
+            chat: id,
+            chatName: nombre || undefined,
+            name: nombre || undefined,
+            isGroup: true,
+            users: []
+          })
+        }
+        const favoritas = listarVocesFavoritasFish()
+        const resultado = await Promise.all(
+          [...porChat.values()].map(async (entrada) => {
+            const voz = (await vozDelChat(entrada.chat)) || ''
+            const favorita = favoritas.find((v) => v.id === voz)
+            return {
+              ...entrada,
+              fishVoice: voz,
+              fishVoiceTitle: favorita?.titulo || ''
+            }
+          })
+        )
+        return sendJson(res, 200, resultado)
       }
 
       if (req.method === 'POST' && pathname === '/api/access') {

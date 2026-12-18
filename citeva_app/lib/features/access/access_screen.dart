@@ -5,6 +5,7 @@ import '../../core/state/app_providers.dart';
 import '../../core/utils/app_error.dart';
 import '../../shared/models/access_entry.dart';
 import '../../shared/models/chat_info.dart';
+import '../../shared/models/fish_config.dart';
 import '../../shared/widgets/confirm_dialogs.dart';
 import '../../shared/widgets/state_views.dart';
 
@@ -190,6 +191,15 @@ class _AccessScreenState extends ConsumerState<AccessScreen> {
     }
   }
 
+  Future<void> _showFishVoicePicker(ChatAccess chat) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => _FishVoicePickerSheet(chat: chat),
+    );
+  }
+
   Widget _buildChatCard(ThemeData theme, ChatAccess chat) {
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
@@ -258,6 +268,47 @@ class _AccessScreenState extends ConsumerState<AccessScreen> {
                 ),
               ),
             ),
+            if (chat.isGroup) ...[
+              const Divider(height: 24),
+              Row(
+                children: [
+                  Icon(
+                    Icons.record_voice_over_rounded,
+                    color: theme.colorScheme.primary,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Voz de Fish Audio',
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          chat.fishVoice.isEmpty
+                              ? 'Voz por defecto'
+                              : chat.fishVoiceTitle.isNotEmpty
+                                  ? '${chat.fishVoiceTitle} · ${chat.fishVoice}'
+                                  : chat.fishVoice,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () => _showFishVoicePicker(chat),
+                    icon: const Icon(Icons.tune_rounded, size: 18),
+                    label: const Text('Cambiar voz'),
+                  ),
+                ],
+              ),
+            ],
           ],
         ),
       ),
@@ -429,6 +480,290 @@ class _AccessScreenState extends ConsumerState<AccessScreen> {
             },
           ),
         ],
+      ),
+    );
+  }
+}
+
+
+class _FishVoicePickerSheet extends ConsumerStatefulWidget {
+  const _FishVoicePickerSheet({required this.chat});
+
+  final ChatAccess chat;
+
+  @override
+  ConsumerState<_FishVoicePickerSheet> createState() =>
+      _FishVoicePickerSheetState();
+}
+
+class _FishVoicePickerSheetState extends ConsumerState<_FishVoicePickerSheet> {
+  final TextEditingController _searchCtrl = TextEditingController();
+  List<FishVoice> _voices = const [];
+  bool _loading = true;
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _buscar('');
+  }
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _buscar(String query) async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final list = await ref
+          .read(botRepositoryProvider)
+          .searchFishVoices(query);
+      if (!mounted) return;
+      setState(() => _voices = list);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _error = AppErrorMapper.map(e).message);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _aplicar(FishVoice? voz) async {
+    setState(() => _busy = true);
+    try {
+      final repo = ref.read(botRepositoryProvider);
+      await repo.setFishVoice(chat: widget.chat.chatJid, voz: voz?.id);
+      if (voz != null) {
+        await repo.saveFishFavorite(voz, chat: widget.chat.chatJid);
+      }
+      ref.invalidate(fishConfigProvider(widget.chat.chatJid));
+      await ref.read(accessProvider.notifier).refresh();
+      if (!mounted) return;
+      final messenger = ScaffoldMessenger.of(context);
+      Navigator.of(context).pop();
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            voz == null
+                ? 'Voz por defecto restablecida para este grupo.'
+                : 'Voz "${voz.titulo}" guardada para este grupo.',
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(AppErrorMapper.map(e).message)),
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _toggleFavorita(FishVoice voz, bool cargada) async {
+    setState(() => _busy = true);
+    try {
+      final repo = ref.read(botRepositoryProvider);
+      if (cargada) {
+        await repo.removeFishFavorite(voz.id, chat: widget.chat.chatJid);
+      } else {
+        await repo.saveFishFavorite(voz, chat: widget.chat.chatJid);
+      }
+      ref.invalidate(fishConfigProvider(widget.chat.chatJid));
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(AppErrorMapper.map(e).message)),
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Widget _vozTile(FishVoice v, {required bool cargada}) {
+    final theme = Theme.of(context);
+    return ListTile(
+      dense: true,
+      contentPadding: EdgeInsets.zero,
+      title: Text(v.titulo),
+      subtitle: Text(
+        '${v.id}${v.idiomas.isNotEmpty ? ' · ${v.idiomas.join(', ')}' : ''}',
+        style: theme.textTheme.bodySmall,
+      ),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton(
+            tooltip: cargada ? 'Quitar de cargadas' : 'Cargar voz',
+            onPressed: _busy ? null : () => _toggleFavorita(v, cargada),
+            icon: Icon(
+              cargada ? Icons.star_rounded : Icons.star_border_rounded,
+              color: cargada ? Colors.amber : null,
+            ),
+          ),
+          TextButton(
+            onPressed: _busy ? null : () => _aplicar(v),
+            child: const Text('Usar'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final fishAsync = ref.watch(fishConfigProvider(widget.chat.chatJid));
+    final cfg = fishAsync.asData?.value;
+    final favoritas = cfg?.vocesFavoritas ?? const <FishVoice>[];
+    final vozActual = cfg?.vozChat ?? widget.chat.fishVoice;
+    final height = MediaQuery.of(context).size.height * 0.78;
+
+    return SizedBox(
+      height: height,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  Icons.record_voice_over_rounded,
+                  color: theme.colorScheme.primary,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Voz Fish Audio · ${widget.chat.displayName}',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Cerrar',
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(Icons.close_rounded),
+                ),
+              ],
+            ),
+            Text(
+              'Voz actual: ${vozActual.isEmpty ? 'por defecto' : vozActual}',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _searchCtrl,
+                    textInputAction: TextInputAction.search,
+                    onSubmitted: (v) => _buscar(v.trim()),
+                    decoration: const InputDecoration(
+                      labelText: 'Buscar voz en Fish',
+                      hintText: 'Ej: Miku, hombre, narrador...',
+                      prefixIcon: Icon(Icons.search_rounded),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                FilledButton.tonal(
+                  onPressed: _loading
+                      ? null
+                      : () => _buscar(_searchCtrl.text.trim()),
+                  child: Text(_loading ? 'Buscando...' : 'Buscar'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Expanded(
+              child: ListView(
+                children: [
+                  if (favoritas.isNotEmpty) ...[
+                    Text(
+                      'Voces cargadas',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    ...favoritas.map(
+                      (v) => _vozTile(
+                        v,
+                        cargada: true,
+                      ),
+                    ),
+                    const Divider(height: 22),
+                  ],
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          _searchCtrl.text.trim().isEmpty
+                              ? 'Voces populares de Fish'
+                              : 'Resultados de la búsqueda',
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      if (_busy)
+                        const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  if (_loading)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 24),
+                      child: Center(child: CircularProgressIndicator()),
+                    )
+                  else if (_error != null)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      child: Text(
+                        _error!,
+                        style: TextStyle(color: theme.colorScheme.error),
+                      ),
+                    )
+                  else if (_voices.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 16),
+                      child: Text('No se encontraron voces.'),
+                    )
+                  else
+                    ..._voices.map(
+                      (v) => _vozTile(
+                        v,
+                        cargada: favoritas.any((f) => f.id == v.id),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 6),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: _busy ? null : () => _aplicar(null),
+                icon: const Icon(Icons.restart_alt_rounded),
+                label: const Text('Usar voz por defecto en este grupo'),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -528,6 +528,17 @@ class MockBotRepository implements BotRepository {
     } else {
       _fishVoices[chat] = clean;
     }
+    _accessList = _accessList.map((c) {
+      if (c.chatJid != chat) return c;
+      return ChatAccess(
+        chatJid: c.chatJid,
+        chatName: c.chatName,
+        isGroup: c.isGroup,
+        users: c.users,
+        fishVoice: clean,
+        fishVoiceTitle: '',
+      );
+    }).toList();
   }
 
   @override

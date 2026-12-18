@@ -39,13 +39,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   late final TextEditingController _iaKeepAliveCtrl;
   late final TextEditingController _portCtrl;
   final TextEditingController _fishKeyCtrl = TextEditingController();
-  final TextEditingController _fishVoiceCtrl = TextEditingController();
-  final TextEditingController _fishSearchCtrl = TextEditingController();
   bool _fishBusy = false;
-  bool _fishSearchBusy = false;
-  List<FishVoice> _fishVoices = const [];
-  bool _fishVoicesCargadas = false;
-  String? _fishSyncedKey;
 
   @override
   void initState() {
@@ -89,8 +83,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     _iaKeepAliveCtrl.dispose();
     _portCtrl.dispose();
     _fishKeyCtrl.dispose();
-    _fishVoiceCtrl.dispose();
-    _fishSearchCtrl.dispose();
     super.dispose();
   }
 
@@ -133,91 +125,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     }
   }
 
-  Future<void> _buscarVocesFish(String query) async {
-    setState(() => _fishSearchBusy = true);
-    try {
-      final list = await ref
-          .read(botRepositoryProvider)
-          .searchFishVoices(query);
-      if (!mounted) return;
-      setState(() => _fishVoices = list);
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(AppErrorMapper.map(e).message)),
-      );
-    } finally {
-      if (mounted) setState(() => _fishSearchBusy = false);
-    }
-  }
-
-  Future<void> _cargarVocesFishIniciales() async {
-    if (_fishVoices.isNotEmpty) return;
-    setState(() => _fishSearchBusy = true);
-    try {
-      final list = await ref
-          .read(botRepositoryProvider)
-          .searchFishVoices('');
-      if (!mounted) return;
-      if (_fishVoices.isEmpty) {
-        setState(() => _fishVoices = list);
-      }
-    } catch (_) {
-      // Se puede reintentar con el botón Buscar.
-    } finally {
-      if (mounted) setState(() => _fishSearchBusy = false);
-    }
-  }
-
-  Future<void> _usarVozFish(FishVoice voz, String? chatId) async {
-    if (chatId == null || chatId.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Selecciona un grupo arriba en "Configurar para" para asignarle la voz.',
-          ),
-        ),
-      );
-      return;
-    }
-    _fishVoiceCtrl.text = voz.id;
-    await _fishAction(() async {
-      final repo = ref.read(botRepositoryProvider);
-      await repo.setFishVoice(chat: chatId, voz: voz.id);
-      await repo.saveFishFavorite(voz, chat: chatId);
-    }, 'Voz "${voz.titulo}" guardada para este grupo.');
-  }
-
-  Future<void> _toggleFavorita(FishVoice voz, bool cargada) async {
-    final repo = ref.read(botRepositoryProvider);
-    await _fishAction(
-      () => cargada
-          ? repo.removeFishFavorite(voz.id, chat: _selectedChatId)
-          : repo.saveFishFavorite(voz, chat: _selectedChatId),
-      cargada
-          ? 'Voz "${voz.titulo}" quitada de cargadas.'
-          : 'Voz "${voz.titulo}" cargada para reutilizar.',
-    );
-  }
-
   Widget _buildFishCard(ThemeData theme, FishConfig cfg) {
     final repo = ref.read(botRepositoryProvider);
     final chatId = _selectedChatId;
-    final syncKey = '${chatId ?? ''}|${cfg.vozChat}';
-    if (_fishSyncedKey != syncKey) {
-      _fishSyncedKey = syncKey;
-      _fishVoiceCtrl.text = cfg.vozChat;
-    }
     final modelos = cfg.modelos.contains(cfg.modelo)
         ? cfg.modelos
         : [cfg.modelo, ...cfg.modelos];
-
-    if (!_fishVoicesCargadas) {
-      _fishVoicesCargadas = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _cargarVocesFishIniciales();
-      });
-    }
 
     return Card(
       child: Padding(
@@ -233,7 +146,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
             const SizedBox(height: 6),
             Text(
-              'API keys guardadas: ${cfg.keysCount}/${cfg.maxKeys}',
+              'API keys activas: ${cfg.keysCount}/${cfg.maxKeys}',
               style: theme.textTheme.bodySmall,
             ),
             if (cfg.keys.isNotEmpty) ...[
@@ -311,169 +224,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
             const Divider(height: 24),
             Text(
-              'Voces cargadas',
-              style: theme.textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Las voces que marques con ★ quedan guardadas aquí y puedes usarlas en cualquier grupo.',
+              'La voz de cada grupo se elige en la pantalla Accesos, dentro de cada grupo (Voz de Fish Audio), con búsqueda dinámica.',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
-            if (cfg.vocesFavoritas.isEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(
-                  'Aún no hay voces cargadas. Busca abajo y toca ★ para agregarlas.',
-                  style: theme.textTheme.bodySmall,
-                ),
-              )
-            else
-              ...cfg.vocesFavoritas.map(
-                (v) => ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(v.titulo),
-                  subtitle: Text(
-                    '${v.id}${v.idiomas.isNotEmpty ? ' · ${v.idiomas.join(', ')}' : ''}',
-                  ),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      IconButton(
-                        tooltip: 'Quitar de cargadas',
-                        onPressed: _fishBusy
-                            ? null
-                            : () => _toggleFavorita(v, true),
-                        icon: const Icon(
-                          Icons.star_rounded,
-                          color: Colors.amber,
-                        ),
-                      ),
-                      TextButton(
-                        onPressed: _fishBusy
-                            ? null
-                            : () => _usarVozFish(v, chatId),
-                        child: const Text('Usar'),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            const Divider(height: 24),
-            Text(
-              'Voz para este grupo',
-              style: theme.textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 8),
-            if (chatId == null)
-              Text(
-                'Selecciona un grupo arriba en "Configurar para" para asignarle una voz.',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              )
-            else ...[
-              TextField(
-                controller: _fishVoiceCtrl,
-                decoration: InputDecoration(
-                  labelText: 'ID de voz (reference_id)',
-                  hintText: cfg.vozDefault.isNotEmpty
-                      ? 'Por defecto: ${cfg.vozDefault}'
-                      : 'Vacío = voz por defecto',
-                ),
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  FilledButton.tonal(
-                    onPressed: _fishBusy
-                        ? null
-                        : () {
-                            final voz = _fishVoiceCtrl.text.trim();
-                            _fishAction(
-                              () => repo.setFishVoice(chat: chatId, voz: voz),
-                              'Voz guardada para este grupo.',
-                            );
-                          },
-                    child: const Text('Guardar voz'),
-                  ),
-                  const SizedBox(width: 8),
-                  OutlinedButton(
-                    onPressed: _fishBusy
-                        ? null
-                        : () => _fishAction(
-                            () => repo.setFishVoice(chat: chatId, voz: null),
-                            'Voz del grupo restablecida.',
-                          ),
-                    child: const Text('Restablecer'),
-                  ),
-                ],
-              ),
-            ],
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _fishSearchCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Buscar voces en Fish',
-                      hintText: 'Ej: Miku, hombre, narrador...',
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                OutlinedButton(
-                  onPressed: _fishSearchBusy
-                      ? null
-                      : () => _buscarVocesFish(_fishSearchCtrl.text.trim()),
-                  child: Text(_fishSearchBusy ? 'Buscando...' : 'Buscar'),
-                ),
-              ],
-            ),
-            if (_fishVoices.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              ..._fishVoices.map((v) {
-                final cargada = cfg.vocesFavoritas.any((f) => f.id == v.id);
-                return ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(v.titulo),
-                  subtitle: Text(
-                    '${v.id}${v.idiomas.isNotEmpty ? ' · ${v.idiomas.join(', ')}' : ''}',
-                  ),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      IconButton(
-                        tooltip: cargada ? 'Quitar de cargadas' : 'Cargar voz',
-                        onPressed: _fishBusy
-                            ? null
-                            : () => _toggleFavorita(v, cargada),
-                        icon: Icon(
-                          cargada
-                              ? Icons.star_rounded
-                              : Icons.star_border_rounded,
-                          color: cargada ? Colors.amber : null,
-                        ),
-                      ),
-                      TextButton(
-                        onPressed: _fishBusy
-                            ? null
-                            : () => _usarVozFish(v, chatId),
-                        child: const Text('Usar'),
-                      ),
-                    ],
-                  ),
-                );
-              }),
-            ],
           ],
         ),
       ),

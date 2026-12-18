@@ -40,12 +40,16 @@ class ChatAccess extends Equatable {
     required this.chatName,
     required this.isGroup,
     required this.users,
+    this.fishVoice = '',
+    this.fishVoiceTitle = '',
   });
 
   final String chatJid;
   final String chatName;
   final bool isGroup;
   final List<AccessUser> users;
+  final String fishVoice;
+  final String fishVoiceTitle;
 
   String get displayName {
     final raw = chatName.trim();
@@ -67,9 +71,18 @@ class ChatAccess extends Equatable {
       chatName: asString(json['chatName'] ?? json['name'], chatJid),
       isGroup: asBool(json['isGroup'], chatJid.endsWith('@g.us')),
       users: asJsonMapList(json['users']).map(AccessUser.fromJson).toList(),
+      fishVoice: asString(json['fishVoice'], ''),
+      fishVoiceTitle: asString(json['fishVoiceTitle'], ''),
     );
   }
 
   @override
-  List<Object?> get props => [chatJid, chatName, isGroup, users];
+  List<Object?> get props => [
+        chatJid,
+        chatName,
+        isGroup,
+        users,
+        fishVoice,
+        fishVoiceTitle,
+      ];
 }
