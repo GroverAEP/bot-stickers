@@ -282,7 +282,8 @@ export function crearServidorLocal({
   onLogout,
   onRequestQr,
   onQrRefresh,
-  onRequestPairCode
+  onRequestPairCode,
+  onRateLimit
 }) {
   const startedAt = Date.now()
   const host = process.env.CITEVA_API_HOST || '127.0.0.1'
@@ -295,6 +296,27 @@ export function crearServidorLocal({
   const results = []
   const logs = []
   const knownChats = new Map() // jid -> { jid, name, isGroup }
+  // Chats privados donde el propietario ya envió algún mensaje propio.
+  const ownerPrivateChats = new Set()
+
+  function idAlterno(jid) {
+    const id = normalizarId(jid)
+    if (!id) return ''
+    if (id.endsWith('@lid')) return lidToPn.get(id) || ''
+    return pnToLid.get(id) || ''
+  }
+
+  function esErrorRateLimit(err) {
+    if (!err) return false
+    const texto = [
+      err.message,
+      err.output?.payload?.error,
+      err.data?.error,
+      typeof err === 'string' ? err : ''
+    ].filter(Boolean).join(' ').toLowerCase()
+    if (err.output?.statusCode === 429 || err.statusCode === 429) return true
+    return /rate[-_ ]?overlimit|rate[-_ ]?limit|too many requests|demasiadas peticiones|429/.test(texto)
+  }
   const hourlyBuckets = new Map() // '19h' -> { hour, messages, commands }
 
   // ── Resolución de nombres (contactos, LIDs y grupos) ──────────────────
@@ -929,6 +951,7 @@ export function crearServidorLocal({
           entry.status = 'error'
           entry.message = err?.message || String(err)
           pushLog('error', `Error en ${fullText}: ${entry.message}`, 'local-api')
+          if (esErrorRateLimit(err)) onRateLimit?.(err)
         }
         broadcast('command.result', entry)
       }
@@ -1116,11 +1139,15 @@ export function crearServidorLocal({
             participantsCount: g.participants?.length || g.participantsCount || 0
           })
         }
+        const esPrivadoDelPropietario = (jid) =>
+          ownerPrivateChats.has(jid) || ownerPrivateChats.has(idAlterno(jid))
         for (const c of knownChats.values()) {
           const jid = normalizarId(c.jid)
           if (!jid || agregados.has(jid)) continue
-          agregados.add(jid)
           const esGrupo = jid.endsWith('@g.us')
+          // Los chats privados solo se listan si el propietario ya escribió en ellos.
+          if (!esGrupo && !esPrivadoDelPropietario(jid)) continue
+          agregados.add(jid)
           let nombre = ''
           if (esGrupo) {
             nombre = await resolverNombreGrupo(sock, jid, gruposMap)
@@ -1136,13 +1163,14 @@ export function crearServidorLocal({
             participantsCount: c.participantsCount
           })
         }
-        // Chats con acceso configurado (públicos/privados) para que también
-        // aparezcan como destino aunque no hayan escrito recientemente.
+        // Chats con acceso configurado: los grupos siempre; los privados solo
+        // si el propietario ya tiene un mensaje propio ahí.
         for (const acceso of listarTodosLosAccesos()) {
           const jid = normalizarId(acceso.chat)
           if (!jid || agregados.has(jid)) continue
-          agregados.add(jid)
           const esGrupo = jid.endsWith('@g.us')
+          if (!esGrupo && !esPrivadoDelPropietario(jid)) continue
+          agregados.add(jid)
           const nombre = esGrupo
             ? await resolverNombreGrupo(sock, jid, gruposMap)
             : await resolverNombreUsuario(sock, jid)
@@ -1154,21 +1182,6 @@ export function crearServidorLocal({
               ? gruposMap.get(jid)?.participants?.length || 0
               : undefined
           })
-        }
-        // Contactos privados conocidos con nombre visible, para que el selector
-        // de chat destino incluya tanto grupos como privados.
-        for (const [jid, contacto] of contactCache.entries()) {
-          if (agregados.has(jid)) continue
-          if (!jid.endsWith('@s.whatsapp.net') && !jid.endsWith('@lid')) continue
-          if (jid.endsWith('@lid') && lidToPn.has(jid)) continue
-          const nombre =
-            (await resolverNombreUsuario(sock, jid)) ||
-            nombreDeContacto(contacto) ||
-            pushNames.get(jid) ||
-            ''
-          if (!nombre) continue
-          agregados.add(jid)
-          list.push({ jid, name: nombre, isGroup: false })
         }
         // Grupos y luego privados, conservando el chat propio al inicio.
         const propio = list.slice(0, sock?.user?.id ? 1 : 0)
@@ -1556,6 +1569,10 @@ export function crearServidorLocal({
       }
 
       if (jid) {
+        if (!esGrupo && msg?.key?.fromMe) {
+          ownerPrivateChats.add(jid)
+          if (jidAlt) ownerPrivateChats.add(jidAlt)
+        }
         const existente = knownChats.get(jid)
         if (!existente) {
           const nombre = esGrupo
@@ -1578,6 +1595,7 @@ export function crearServidorLocal({
       if (error) {
         state.recentErrors += 1
         pushLog('error', `Comando .${cmd} falló (${duracion}ms): ${error?.message || error}`, 'commands')
+        if (esErrorRateLimit(error)) onRateLimit?.(error)
       } else {
         state.commandsExecuted += 1
         touchHourly('command')

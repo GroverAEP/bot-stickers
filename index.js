@@ -158,6 +158,28 @@ let ultimoCodigoAt = 0
 let watchdogSesion = null
 let reinicioProgramado = false
 let reconexionSuave = false
+let rateLimitCount = 0
+const MAX_RATE_LIMITS_SESION = 5
+
+function registrarRateLimit(err) {
+  if (reinicioProgramado) return
+  rateLimitCount += 1
+  const detalle = err?.message || String(err || 'rate-limit')
+  console.warn(`⚠️  Rate-limit detectado (${rateLimitCount}/${MAX_RATE_LIMITS_SESION}): ${detalle}`)
+  try {
+    localApi?.pushLog?.(
+      'warn',
+      `Rate-limit ${rateLimitCount}/${MAX_RATE_LIMITS_SESION}: ${detalle}`,
+      'baileys'
+    )
+  } catch {}
+  if (rateLimitCount >= MAX_RATE_LIMITS_SESION) {
+    rateLimitCount = 0
+    reiniciarConSesionNueva(
+      `Demasiados errores rate-limit (${MAX_RATE_LIMITS_SESION}). Se requiere validar la sesión de WhatsApp nuevamente.`
+    )
+  }
+}
 
 const SESION_DIR = path.resolve('sesion')
 const CREDS_PATH = path.join(SESION_DIR, 'creds.json')
@@ -295,6 +317,7 @@ const localApi = crearServidorLocal({
     }
     await iniciar()
   },
+  onRateLimit: (err) => registrarRateLimit(err),
   onQrRefresh: async () => {
     // El usuario pidió un QR nuevo desde la app: se descarta cualquier
     // sesión parcial/caducada y se fuerza el método QR para mostrar uno fresco.
@@ -522,6 +545,7 @@ async function iniciar() {
       cancelarWatchdog()
       estadoSocket = 'abierto'
       reconectando = false
+      rateLimitCount = 0
       const num = soloNumero(sock.user?.id)
       localApi.onConnected(num)
       logConectado(num, config.soloMiChat)
