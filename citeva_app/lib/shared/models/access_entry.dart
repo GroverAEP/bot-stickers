@@ -1,14 +1,25 @@
 import 'package:equatable/equatable.dart';
+
 import 'json_parsers.dart';
 
 class AccessUser extends Equatable {
-  const AccessUser({
-    required this.jid,
-    this.name,
-  });
+  const AccessUser({required this.jid, this.name});
 
   final String jid;
   final String? name;
+
+  String get displayName {
+    final raw = (name ?? '').trim();
+    final lower = raw.toLowerCase();
+    if (raw.isEmpty ||
+        raw == jid ||
+        lower.contains('@g.us') ||
+        lower.contains('@lid') ||
+        lower.endsWith('@s.whatsapp.net')) {
+      return 'Contacto sin nombre';
+    }
+    return raw;
+  }
 
   factory AccessUser.fromJson(Map<String, dynamic> json) {
     return AccessUser(
@@ -17,10 +28,7 @@ class AccessUser extends Equatable {
     );
   }
 
-  Map<String, dynamic> toJson() => {
-        'jid': jid,
-        if (name != null) 'name': name,
-      };
+  Map<String, dynamic> toJson() => {'jid': jid, if (name != null) 'name': name};
 
   @override
   List<Object?> get props => [jid, name];
@@ -38,6 +46,19 @@ class ChatAccess extends Equatable {
   final String chatName;
   final bool isGroup;
   final List<AccessUser> users;
+
+  String get displayName {
+    final raw = chatName.trim();
+    final lower = raw.toLowerCase();
+    if (raw.isEmpty ||
+        raw == chatJid ||
+        lower.contains('@g.us') ||
+        lower.contains('@lid') ||
+        lower.endsWith('@s.whatsapp.net')) {
+      return isGroup ? 'Grupo sin nombre' : 'Contacto sin nombre';
+    }
+    return raw;
+  }
 
   factory ChatAccess.fromJson(Map<String, dynamic> json) {
     final chatJid = asString(json['chat'] ?? json['chatJid']);

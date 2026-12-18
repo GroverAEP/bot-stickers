@@ -1,4 +1,5 @@
 import 'package:equatable/equatable.dart';
+
 import 'json_parsers.dart';
 
 enum WhatsAppConnectionState {
@@ -159,6 +160,7 @@ class BotStatus extends Equatable {
     String? pairingCode,
     bool clearPairingCode = false,
     String? errorMessage,
+    bool clearError = false,
   }) {
     return BotStatus(
       connectionState: connectionState ?? this.connectionState,
@@ -179,9 +181,8 @@ class BotStatus extends Equatable {
       hourlyActivity: hourlyActivity ?? this.hourlyActivity,
       services: services ?? this.services,
       qrData: clearQr ? null : (qrData ?? this.qrData),
-      pairingCode:
-          clearPairingCode ? null : (pairingCode ?? this.pairingCode),
-      errorMessage: errorMessage ?? this.errorMessage,
+      pairingCode: clearPairingCode ? null : (pairingCode ?? this.pairingCode),
+      errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
     );
   }
 
@@ -208,10 +209,7 @@ class BotStatus extends Equatable {
           );
         } else {
           services.add(
-            ExternalServiceInfo(
-              name: key.toString(),
-              available: asBool(value),
-            ),
+            ExternalServiceInfo(name: key.toString(), available: asBool(value)),
           );
         }
       });
@@ -234,9 +232,7 @@ class BotStatus extends Equatable {
       messagesProcessed: asInt(
         metrics['messages'] ?? json['messagesProcessed'],
       ),
-      commandsExecuted: asInt(
-        metrics['commands'] ?? json['commandsExecuted'],
-      ),
+      commandsExecuted: asInt(metrics['commands'] ?? json['commandsExecuted']),
       stickersGenerated: asInt(
         metrics['stickers'] ?? json['stickersGenerated'],
       ),
@@ -247,10 +243,7 @@ class BotStatus extends Equatable {
         disk['usedPercent'] ?? metrics['diskUsedPercent'],
       ),
       diskFreeGb: asDouble(disk['freeGb'] ?? metrics['diskFreeGb']),
-      sessionActive: asBool(
-        json['sessionActive'],
-        connectedFlag ?? false,
-      ),
+      sessionActive: asBool(json['sessionActive'], connectedFlag ?? false),
       hourlyActivity: asJsonMapList(json['hourlyActivity'])
           .map(HourlyActivityPoint.fromJson)
           .toList(),
@@ -263,25 +256,25 @@ class BotStatus extends Equatable {
 
   @override
   List<Object?> get props => [
-        connectionState,
-        number,
-        uptimeSeconds,
-        version,
-        prefix,
-        activeCommands,
-        messagesProcessed,
-        commandsExecuted,
-        stickersGenerated,
-        recentErrors,
-        cpuPercent,
-        ramMb,
-        diskUsedPercent,
-        diskFreeGb,
-        sessionActive,
-        hourlyActivity,
-        services,
-        qrData,
-        pairingCode,
-        errorMessage,
-      ];
+    connectionState,
+    number,
+    uptimeSeconds,
+    version,
+    prefix,
+    activeCommands,
+    messagesProcessed,
+    commandsExecuted,
+    stickersGenerated,
+    recentErrors,
+    cpuPercent,
+    ramMb,
+    diskUsedPercent,
+    diskFreeGb,
+    sessionActive,
+    hourlyActivity,
+    services,
+    qrData,
+    pairingCode,
+    errorMessage,
+  ];
 }

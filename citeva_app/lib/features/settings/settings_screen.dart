@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+
 import '../../core/state/app_providers.dart';
 import '../../core/utils/app_error.dart';
 import '../../shared/models/bot_settings.dart';
@@ -36,6 +37,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   late final TextEditingController _iaCtxCtrl;
   late final TextEditingController _iaHilosCtrl;
   late final TextEditingController _iaKeepAliveCtrl;
+  late final TextEditingController _portCtrl;
 
   @override
   void initState() {
@@ -55,6 +57,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     _iaCtxCtrl = TextEditingController();
     _iaHilosCtrl = TextEditingController();
     _iaKeepAliveCtrl = TextEditingController();
+    _portCtrl = TextEditingController(
+      text: '${ref.read(appStorageProvider).getBotPort()}',
+    );
   }
 
   @override
@@ -74,6 +79,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     _iaCtxCtrl.dispose();
     _iaHilosCtrl.dispose();
     _iaKeepAliveCtrl.dispose();
+    _portCtrl.dispose();
     super.dispose();
   }
 
@@ -117,17 +123,22 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       maxSegundos: (int.tryParse(_maxSecCtrl.text) ?? current.maxSegundos)
           .clamp(5, 3600),
       audioStickerSegundos:
-          (int.tryParse(_audioStickerSecCtrl.text) ?? current.audioStickerSegundos)
+          (int.tryParse(_audioStickerSecCtrl.text) ??
+                  current.audioStickerSegundos)
               .clamp(5, 3600),
       packSegundos: (int.tryParse(_packSecCtrl.text) ?? current.packSegundos)
           .clamp(1, 30),
-      kickVotos:
-          (int.tryParse(_kickVotosCtrl.text) ?? current.kickVotos).clamp(1, 100),
+      kickVotos: (int.tryParse(_kickVotosCtrl.text) ?? current.kickVotos).clamp(
+        1,
+        100,
+      ),
       kickMinutos: (int.tryParse(_kickMinCtrl.text) ?? current.kickMinutos)
           .clamp(0, 1440),
       accesoMinutos:
-          (int.tryParse(_accesoMinCtrl.text) ?? current.accesoMinutos)
-              .clamp(0, 1440),
+          (int.tryParse(_accesoMinCtrl.text) ?? current.accesoMinutos).clamp(
+            0,
+            1440,
+          ),
       revisionMinutos:
           (int.tryParse(_revisionMinCtrl.text) ?? current.revisionMinutos)
               .clamp(1, 15),
@@ -141,10 +152,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ? current.iaPrompt
           : _iaPromptCtrl.text.trim(),
       iaMaxPalabras:
-          (int.tryParse(_iaPalabrasCtrl.text) ?? current.iaMaxPalabras)
-              .clamp(5, 200),
-      iaNumCtx: (int.tryParse(_iaCtxCtrl.text) ?? current.iaNumCtx)
-          .clamp(256, 8192),
+          (int.tryParse(_iaPalabrasCtrl.text) ?? current.iaMaxPalabras).clamp(
+            5,
+            200,
+          ),
+      iaNumCtx: (int.tryParse(_iaCtxCtrl.text) ?? current.iaNumCtx).clamp(
+        256,
+        8192,
+      ),
       iaNumThread: (int.tryParse(_iaHilosCtrl.text) ?? current.iaNumThread)
           .clamp(1, 16),
       iaKeepAlive: _iaKeepAliveCtrl.text.trim().isEmpty
@@ -154,8 +169,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
     setState(() => _saving = true);
     try {
-      final saved =
-          await ref.read(botRepositoryProvider).updateSettings(updated);
+      final saved = await ref
+          .read(botRepositoryProvider)
+          .updateSettings(updated);
       ref.invalidate(settingsProvider(_selectedChatId));
       if (!mounted) return;
       setState(() => _syncControllers(saved));
@@ -164,9 +180,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(AppErrorMapper.map(e).message)),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(AppErrorMapper.map(e).message)));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -176,8 +191,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final confirmed = await showDoubleConfirmDialog(
       context,
       title: 'Reiniciar proceso del bot',
-      firstMessage:
-          'Esta acción reiniciará el proceso de Citeva en el servidor. Los comandos en curso pueden interrumpirse.',
+      firstMessage: 'Esta acción reiniciará el proceso de Citeva en el servidor. Los comandos en curso pueden interrumpirse.',
       secondMessage: '¿Confirmas reiniciar el bot ahora?',
       confirmLabel: 'Reiniciar bot',
     );
@@ -193,9 +207,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(AppErrorMapper.map(e).message)),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(AppErrorMapper.map(e).message)));
     } finally {
       if (mounted) setState(() => _actionBusy = false);
     }
@@ -205,8 +218,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final confirmed = await showDoubleConfirmDialog(
       context,
       title: 'Cerrar sesión de WhatsApp',
-      firstMessage:
-          'Se eliminará la carpeta sesion/ en el servidor y deberás volver a escanear el código QR.',
+      firstMessage: 'Se eliminará la carpeta sesion/ en el servidor y deberás volver a escanear el código QR.',
       secondMessage:
           '¿Estás completamente seguro de cerrar la sesión de WhatsApp?',
       confirmLabel: 'Cerrar sesión',
@@ -225,9 +237,78 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       );
     } catch (e) {
       if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(AppErrorMapper.map(e).message)));
+    } finally {
+      if (mounted) setState(() => _actionBusy = false);
+    }
+  }
+
+  Future<void> _savePort() async {
+    final parsed = int.tryParse(_portCtrl.text.trim());
+    if (parsed == null || parsed < 1024 || parsed > 65535) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(AppErrorMapper.map(e).message)),
+        const SnackBar(
+          content: Text('Ingresa un puerto válido entre 1024 y 65535.'),
+        ),
       );
+      return;
+    }
+
+    final storage = ref.read(appStorageProvider);
+    await storage.setBotPort(parsed);
+    final auth = ref.read(authConfigProvider);
+    if (!auth.demoMode) {
+      await ref
+          .read(authConfigProvider.notifier)
+          .saveConnection(
+            baseUrl: storage.getLocalBotUrl(),
+            token: auth.token,
+            demoMode: false,
+          );
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'Puerto local guardado ($parsed). Reinicia el bot desde Termux para aplicarlo.',
+        ),
+      ),
+    );
+  }
+
+  Future<void> _installOptionalComponent({
+    required String title,
+    required String message,
+    required String confirmLabel,
+    required Future<void> Function() action,
+    required Future<void> Function() onSuccess,
+  }) async {
+    final confirmed = await showConfirmDialog(
+      context,
+      title: title,
+      message: message,
+      confirmLabel: confirmLabel,
+    );
+    if (!confirmed || !mounted) return;
+
+    setState(() => _actionBusy = true);
+    try {
+      await action();
+      await onSuccess();
+      if (!mounted) return;
+      setState(() {});
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Instalación enviada a Termux ($title). Revisa la terminal.',
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(AppErrorMapper.map(e).message)));
     } finally {
       if (mounted) setState(() => _actionBusy = false);
     }
@@ -345,7 +426,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           ...groups.map(
                             (g) => DropdownMenuItem<String?>(
                               value: g.jid,
-                              child: Text('Grupo: ${g.name}'),
+                              child: Text('Grupo: ${g.displayName}'),
                             ),
                           ),
                         ],
@@ -467,7 +548,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           divisions: 18,
                           label: '${s.calidadSticker}%',
                           onChanged: (v) => setState(
-                            () => _draft = s.copyWith(calidadSticker: v.round()),
+                            () =>
+                                _draft = s.copyWith(calidadSticker: v.round()),
                           ),
                         ),
                         Text('fpsSticker: ${s.fpsSticker} FPS'),
@@ -681,7 +763,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ),
                       SwitchListTile(
                         contentPadding: EdgeInsets.zero,
-                        title: const Text('Anunciar progreso de votación (avisos)'),
+                        title: const Text(
+                          'Anunciar progreso de votación (avisos)',
+                        ),
                         value: s.avisosEncuesta,
                         onChanged: (v) => setState(
                           () => _draft = s.copyWith(avisosEncuesta: v),
@@ -704,6 +788,209 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 label: Text(_saving ? 'Guardando...' : 'Guardar ajustes'),
               ),
               const SizedBox(height: 24),
+              // Motor local y componentes pesados opcionales
+              Builder(
+                builder: (context) {
+                  final storage = ref.watch(appStorageProvider);
+                  final folderName = storage.getTermuxFolder();
+                  final ollamaEnabled = storage.getEnableOllama();
+                  final hfEnabled = storage.getEnableHuggingFace();
+                  final pwEnabled = storage.getEnablePlaywright();
+                  final cvEnabled = storage.getEnableChangeVoice();
+
+                  return Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Motor local y componentes pesados opcionales',
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            'Al inicio se instala la base para medios y stickers (incluye poppler, FFmpeg y yt-dlp). Aquí puedes cambiar el puerto local o instalar módulos pesados bajo demanda.',
+                            style: theme.textTheme.bodySmall,
+                          ),
+                          const SizedBox(height: 12),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: TextField(
+                                  controller: _portCtrl,
+                                  keyboardType: TextInputType.number,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Puerto del bot (1024-65535)',
+                                    hintText: '3000',
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              FilledButton.tonalIcon(
+                                onPressed: _actionBusy ? null : _savePort,
+                                icon: const Icon(Icons.save_rounded),
+                                label: const Text('Guardar puerto'),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          SwitchListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: const Text('Iniciar Ollama al arrancar'),
+                            subtitle: const Text(
+                              'Actívalo solo si ya instalaste Ollama para .ia local',
+                            ),
+                            value: ollamaEnabled,
+                            onChanged: (v) async {
+                              await storage.setEnableOllama(v);
+                              if (mounted) setState(() {});
+                            },
+                          ),
+                          const Divider(),
+                          ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: Icon(
+                              ollamaEnabled
+                                  ? Icons.check_circle_rounded
+                                  : Icons.memory_rounded,
+                            ),
+                            title: const Text('Ollama + modelo IA local'),
+                            subtitle: const Text(
+                              'Pesado (~1-4 GB). Necesario solo para .ia local.',
+                            ),
+                            trailing: OutlinedButton(
+                              onPressed: _actionBusy
+                                  ? null
+                                  : () => _installOptionalComponent(
+                                      title: 'Instalar Ollama',
+                                      message: 'Descargará Ollama y el modelo configurado en Termux. Puede tardar varios minutos y consumir bastante almacenamiento.',
+                                      confirmLabel: 'Instalar Ollama',
+                                      action: () => ref
+                                          .read(termuxServiceProvider)
+                                          .installOllama(
+                                            folderName: folderName,
+                                            model:
+                                                _ollamaModeloCtrl.text
+                                                    .trim()
+                                                    .isEmpty
+                                                ? 'llama3.2:1b'
+                                                : _ollamaModeloCtrl.text.trim(),
+                                          ),
+                                      onSuccess: () =>
+                                          storage.setEnableOllama(true),
+                                    ),
+                              child: Text(
+                                ollamaEnabled ? 'Reinstalar' : 'Instalar',
+                              ),
+                            ),
+                          ),
+                          ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: Icon(
+                              hfEnabled
+                                  ? Icons.check_circle_rounded
+                                  : Icons.auto_fix_high_rounded,
+                            ),
+                            title: const Text(
+                              'Hugging Face ONNX (.sclip / .sfondo)',
+                            ),
+                            subtitle: const Text(
+                              'Pesado (~300+ MB). Quita fondos de stickers offline.',
+                            ),
+                            trailing: OutlinedButton(
+                              onPressed: _actionBusy
+                                  ? null
+                                  : () => _installOptionalComponent(
+                                      title: 'Instalar Hugging Face ONNX',
+                                      message: 'Instalará @huggingface/transformers y sharp en la carpeta del bot dentro de Termux. Puede tardar varios minutos.',
+                                      confirmLabel: 'Instalar',
+                                      action: () => ref
+                                          .read(termuxServiceProvider)
+                                          .installHuggingFace(
+                                            folderName: folderName,
+                                          ),
+                                      onSuccess: () =>
+                                          storage.setEnableHuggingFace(true),
+                                    ),
+                              child: Text(
+                                hfEnabled ? 'Reinstalar' : 'Instalar',
+                              ),
+                            ),
+                          ),
+                          ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: Icon(
+                              pwEnabled
+                                  ? Icons.check_circle_rounded
+                                  : Icons.web_rounded,
+                            ),
+                            title: const Text('Playwright + Chromium (.anime)'),
+                            subtitle: const Text(
+                              'Muy pesado (~400+ MB). Solo si usas búsqueda .anime.',
+                            ),
+                            trailing: OutlinedButton(
+                              onPressed: _actionBusy
+                                  ? null
+                                  : () => _installOptionalComponent(
+                                      title: 'Instalar Playwright + Chromium',
+                                      message: 'Instalará playwright y el navegador Chromium dentro de Termux. Puede tardar bastante en descargarse.',
+                                      confirmLabel: 'Instalar',
+                                      action: () => ref
+                                          .read(termuxServiceProvider)
+                                          .installPlaywright(
+                                            folderName: folderName,
+                                          ),
+                                      onSuccess: () =>
+                                          storage.setEnablePlaywright(true),
+                                    ),
+                              child: Text(
+                                pwEnabled ? 'Reinstalar' : 'Instalar',
+                              ),
+                            ),
+                          ),
+                          ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: Icon(
+                              cvEnabled
+                                  ? Icons.check_circle_rounded
+                                  : Icons.record_voice_over_rounded,
+                            ),
+                            title: const Text(
+                              'Cambiador de voz (RVC + Demucs)',
+                            ),
+                            subtitle: const Text(
+                              'Muy pesado (~2-4 GB). Necesario para .cambiarvoz; requiere permiso.',
+                            ),
+                            trailing: OutlinedButton(
+                              onPressed: _actionBusy
+                                  ? null
+                                  : () => _installOptionalComponent(
+                                      title: 'Instalar cambiador de voz',
+                                      message: 'Instalará PyTorch, Demucs y RVC en changevoice/.venv dentro de Termux. Puede consumir varios GB y tardar bastante. Después coloca tus modelos .pth/.index en changevoice/modelos/<voz>/.',
+                                      confirmLabel: 'Instalar',
+                                      action: () => ref
+                                          .read(termuxServiceProvider)
+                                          .installChangeVoice(
+                                            folderName: folderName,
+                                          ),
+                                      onSuccess: () =>
+                                          storage.setEnableChangeVoice(true),
+                                    ),
+                              child: Text(
+                                cvEnabled ? 'Reinstalar' : 'Instalar',
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+              const SizedBox(height: 16),
               // Zona crítica
               Card(
                 color: theme.colorScheme.errorContainer.withValues(alpha: 0.25),

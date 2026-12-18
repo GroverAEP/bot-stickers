@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+
 import 'package:flutter/services.dart';
 
 class TermuxService {
@@ -54,7 +55,8 @@ class TermuxService {
     if (!Platform.isAndroid) {
       throw PlatformException(
         code: 'UNSUPPORTED_PLATFORM',
-        message: 'La automatización con Termux solo está disponible en Android.',
+        message:
+            'La automatización con Termux solo está disponible en Android.',
       );
     }
     await _channel.invokeMethod<bool>('runTermuxCommand', {
@@ -65,27 +67,75 @@ class TermuxService {
     });
   }
 
-  String _gitAuthSnippet(String? githubToken) {
+  String _gitAuthSnippet(String repoUrl, String? githubToken) {
     final token = githubToken?.trim() ?? '';
-    if (token.isEmpty) return 'git';
+    // El repositorio público no necesita credenciales: así no se envía ni se
+    // gasta el token de GitHub en clones/actualizaciones innecesarias.
+    if (token.isEmpty || isPublicDefaultRepo(repoUrl)) return 'git';
     final b64 = base64Encode(utf8.encode('x-access-token:$token'));
     return 'git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $b64"';
   }
 
-  /// Instala dependencias (Node, FFmpeg, Git, yt-dlp, Ollama), realiza
-  /// `git clone`/`git pull` en la carpeta del proyecto y levanta Ollama + Citeva.
+  /// Indica si la URL corresponde al repositorio público por defecto.
+  static bool isPublicDefaultRepo(String repoUrl) {
+    String normalize(String value) {
+      var clean = value.trim().toLowerCase();
+      while (clean.endsWith('/')) {
+        clean = clean.substring(0, clean.length - 1);
+      }
+      if (clean.endsWith('.git')) {
+        clean = clean.substring(0, clean.length - 4);
+      }
+      return clean;
+    }
+
+    if (normalize(repoUrl) == normalize(defaultRepoUrl)) return true;
+    // Acepta también la URL sin .git o con http/https.
+    return normalize(repoUrl).replaceFirst(RegExp(r'^https?://'), '') ==
+        normalize(defaultRepoUrl).replaceFirst(RegExp(r'^https?://'), '');
+  }
+
+  /// Genera una variable `TARGET` con la carpeta elegida. Acepta rutas
+  /// absolutas o rutas relativas a `$HOME` (por ejemplo `storage/shared/bot`).
+  static String targetSetup(String folderName) {
+    final raw = folderName.trim().replaceAll('\\', '/');
+    if (raw.startsWith('/')) {
+      final escaped = raw.replaceAll("'", "'\\''");
+      return "TARGET='$escaped'\n";
+    }
+    final parts = raw
+        .split('/')
+        .where((p) => p.isNotEmpty && p != '.' && p != '..');
+    return 'TARGET="\$HOME/${parts.join('/')}"\n';
+  }
+
+  /// Instala la base completa para medios y stickers (Node.js, FFmpeg,
+  /// poppler, yt-dlp y dependencias npm sin modelos pesados). Los componentes
+  /// pesados (Ollama, Hugging Face ONNX, Playwright y cambiador de voz) solo se
+  /// instalan si el usuario los confirma explícitamente.
   Future<void> installAndStartBot({
     String repoUrl = defaultRepoUrl,
     String folderName = defaultFolder,
+    int port = 3000,
     String? githubToken,
-    bool startOllama = true,
+    bool includeOllama = false,
+    bool includeHuggingFace = false,
+    bool includePlaywright = false,
+    bool includeChangeVoice = false,
   }) async {
-    final safeFolder = folderName.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '');
     final safeRepo = repoUrl.trim();
-    final gitCmd = _gitAuthSnippet(githubToken);
+    final safePort = port.clamp(1024, 65535);
+    final gitCmd = _gitAuthSnippet(safeRepo, githubToken);
+    final target = targetSetup(folderName);
 
-    final ollamaSnippet = startOllama
-        ? '''
+    final optionalInstall = StringBuffer();
+    if (includeHuggingFace) {
+      optionalInstall.writeln(
+        'npm install @huggingface/transformers --ignore-scripts --omit=peer || true',
+      );
+    }
+    if (includeOllama) {
+      optionalInstall.writeln('''
 if ! command -v ollama >/dev/null 2>&1; then
   pkg install -y ollama || true
 fi
@@ -95,70 +145,89 @@ if command -v ollama >/dev/null 2>&1; then
     OLLAMA_NUM_PARALLEL=1 OLLAMA_MAX_LOADED_MODELS=1 nohup ollama serve > data/ollama.log 2>&1 &
     sleep 2
   fi
-fi
-'''
-        : '';
+fi''');
+    }
+    if (includePlaywright) {
+      optionalInstall.writeln(
+        'pip install -r requirements-anime.txt || true\nplaywright install chromium || true',
+      );
+    }
+    if (includeChangeVoice) {
+      optionalInstall.writeln('''
+if [ -f changevoice/setup.sh ] && [ ! -x changevoice/.venv/bin/python ]; then
+  echo "=== Instalando cambiador de voz (RVC + Demucs) ==="
+  TORCH_CPU=1 bash changevoice/setup.sh || echo "⚠️ No se pudo completar changevoice; revisa la terminal."
+fi''');
+    }
 
-    final script = '''
+    final script =
+        '''
 set -e
-echo "=== Citeva: preparando entorno en Termux ==="
-if ! command -v node >/dev/null 2>&1 || ! command -v ffmpeg >/dev/null 2>&1 || ! command -v git >/dev/null 2>&1; then
+$target
+echo "=== Citeva: instalando base para medios y stickers ==="
+if ! command -v node >/dev/null 2>&1 || ! command -v ffmpeg >/dev/null 2>&1 || ! command -v git >/dev/null 2>&1 || ! command -v pdftoppm >/dev/null 2>&1; then
   pkg update -y && pkg upgrade -y
-  pkg install -y git nodejs-lts ffmpeg python ollama || pkg install -y git nodejs-lts ffmpeg python
+  pkg install -y git nodejs-lts ffmpeg python poppler
+fi
+if ! command -v yt-dlp >/dev/null 2>&1; then
   pip install -U yt-dlp || true
 fi
-cd "\$HOME"
-if [ ! -d "$safeFolder/.git" ]; then
-  $gitCmd clone "$safeRepo" "$safeFolder"
-  cd "\$HOME/$safeFolder"
+if [ ! -e "\$HOME/storage/shared" ] && command -v termux-setup-storage >/dev/null 2>&1; then
+  termux-setup-storage || true
+  sleep 1
+fi
+mkdir -p "\$(dirname "\$TARGET")"
+if [ ! -d "\$TARGET/.git" ]; then
+  $gitCmd clone "$safeRepo" "\$TARGET"
+  cd "\$TARGET"
 else
-  cd "\$HOME/$safeFolder"
+  cd "\$TARGET"
   $gitCmd pull --ff-only || true
 fi
 if [ ! -d "node_modules" ]; then
-  npm ci --ignore-scripts --omit=peer
+  npm ci --ignore-scripts --omit=peer --omit=optional
 fi
+$optionalInstall
 command -v termux-wake-lock >/dev/null 2>&1 && termux-wake-lock || true
-$ollamaSnippet
-pkill -f "index.js" >/dev/null 2>&1 || true
-echo "=== Iniciando Citeva Bot + Ollama ==="
-CITEVA_API_HEADLESS=1 node index.js
+pkill -f "^node index\\.js" >/dev/null 2>&1 || true
+if [ -f citeva.pid ]; then kill "\$(cat citeva.pid)" >/dev/null 2>&1 || true; rm -f citeva.pid; fi
+echo "=== Iniciando Citeva Bot en 127.0.0.1:$safePort ==="
+PORT=$safePort CITEVA_API_PORT=$safePort CITEVA_API_HEADLESS=1 node index.js
 ''';
-    await runScript(
-      script: script,
-      background: false,
-      sessionAction: '0',
-    );
+    await runScript(script: script, background: false, sessionAction: '0');
   }
 
-  /// Ejecuta `git pull` en la carpeta del proyecto y levanta ambos servidores
-  /// locales: Ollama (`127.0.0.1:11434`) y Citeva Bot (`127.0.0.1:3000`).
+  /// Ejecuta `git pull` en la carpeta del proyecto (repositorio público o con
+  /// token opcional) y arranca Citeva en el puerto configurado. Ollama solo se
+  /// inicia si está habilitado como componente opcional.
   Future<void> startBot({
     String folderName = defaultFolder,
     String repoUrl = defaultRepoUrl,
+    int port = 3000,
     String? githubToken,
     bool autoGitPull = true,
-    bool startOllama = true,
+    bool startOllama = false,
     bool background = true,
   }) async {
-    final safeFolder = folderName.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '');
     final safeRepo = repoUrl.trim();
-    final gitCmd = _gitAuthSnippet(githubToken);
+    final safePort = port.clamp(1024, 65535);
+    final gitCmd = _gitAuthSnippet(safeRepo, githubToken);
+    final target = targetSetup(folderName);
 
     final pullBlock = autoGitPull
         ? '''
-if [ ! -d "\$HOME/$safeFolder/.git" ]; then
-  cd "\$HOME"
-  $gitCmd clone "$safeRepo" "$safeFolder"
+if [ ! -d "\$TARGET/.git" ]; then
+  mkdir -p "\$(dirname "\$TARGET")"
+  $gitCmd clone "$safeRepo" "\$TARGET"
 fi
-cd "\$HOME/$safeFolder" || exit 1
+cd "\$TARGET" || exit 1
 $gitCmd pull --ff-only || true
 if [ ! -d "node_modules" ]; then
-  npm ci --ignore-scripts --omit=peer
+  npm ci --ignore-scripts --omit=peer --omit=optional
 fi
 '''
         : '''
-cd "\$HOME/$safeFolder" || exit 1
+cd "\$TARGET" || exit 1
 ''';
 
     final ollamaBlock = startOllama
@@ -173,12 +242,19 @@ fi
 '''
         : '';
 
-    final script = '''
+    final script =
+        '''
+$target
+if ! command -v node >/dev/null 2>&1 || ! command -v ffmpeg >/dev/null 2>&1 || ! command -v git >/dev/null 2>&1 || ! command -v pdftoppm >/dev/null 2>&1; then
+  pkg update -y && pkg install -y git nodejs-lts ffmpeg python poppler
+fi
 $pullBlock
 command -v termux-wake-lock >/dev/null 2>&1 && termux-wake-lock || true
 $ollamaBlock
-pkill -f "index.js" >/dev/null 2>&1 || true
-CITEVA_API_HEADLESS=1 nohup node index.js > citeva-termux.log 2>&1 &
+pkill -f "^node index\\.js" >/dev/null 2>&1 || true
+if [ -f citeva.pid ]; then kill "\$(cat citeva.pid)" >/dev/null 2>&1 || true; rm -f citeva.pid; fi
+PORT=$safePort CITEVA_API_PORT=$safePort CITEVA_API_HEADLESS=1 nohup node index.js > citeva-termux.log 2>&1 &
+echo \$! > citeva.pid
 sleep 1
 ''';
     await runScript(
@@ -189,9 +265,11 @@ sleep 1
   }
 
   Future<void> startOllamaOnly({String folderName = defaultFolder}) async {
-    final safeFolder = folderName.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '');
-    final script = '''
-cd "\$HOME/$safeFolder" 2>/dev/null || cd "\$HOME"
+    final target = targetSetup(folderName);
+    final script =
+        '''
+$target
+cd "\$TARGET" 2>/dev/null || cd "\$HOME"
 mkdir -p data
 if command -v ollama >/dev/null 2>&1; then
   if ! pgrep -f "ollama serve" >/dev/null 2>&1; then
@@ -203,10 +281,99 @@ fi
     await runScript(script: script, background: true, sessionAction: '2');
   }
 
+  Future<void> installOllama({
+    String folderName = defaultFolder,
+    String? model,
+  }) async {
+    final target = targetSetup(folderName);
+    final pullModel = (model != null && model.trim().isNotEmpty)
+        ? 'ollama pull "${model.trim()}"'
+        : '';
+    final script =
+        '''
+$target
+echo "=== Instalando componente opcional: Ollama ==="
+pkg install -y ollama
+cd "\$TARGET" 2>/dev/null || cd "\$HOME"
+mkdir -p data
+if ! pgrep -f "ollama serve" >/dev/null 2>&1; then
+  OLLAMA_NUM_PARALLEL=1 OLLAMA_MAX_LOADED_MODELS=1 nohup ollama serve > data/ollama.log 2>&1 &
+  sleep 2
+fi
+$pullModel
+echo "=== Ollama listo ==="
+''';
+    await runScript(script: script, background: false, sessionAction: '0');
+  }
+
+  Future<void> installHuggingFace({String folderName = defaultFolder}) async {
+    final target = targetSetup(folderName);
+    final script =
+        '''
+$target
+echo "=== Instalando componente opcional: Hugging Face (.voz / .decir) ==="
+cd "\$TARGET" || exit 1
+npm install @huggingface/transformers --ignore-scripts --omit=peer
+echo "=== @huggingface/transformers instalado ==="
+''';
+    await runScript(script: script, background: false, sessionAction: '0');
+  }
+
+  Future<void> installPlaywright({String folderName = defaultFolder}) async {
+    final target = targetSetup(folderName);
+    final script =
+        '''
+$target
+echo "=== Instalando componente opcional: Playwright (.anime) ==="
+cd "\$TARGET" || exit 1
+pip install -r requirements-anime.txt
+playwright install chromium
+echo "=== Playwright listo ==="
+''';
+    await runScript(script: script, background: false, sessionAction: '0');
+  }
+
+  Future<void> installChangeVoice({String folderName = defaultFolder}) async {
+    final target = targetSetup(folderName);
+    final script =
+        '''
+$target
+echo "=== Instalando componente opcional: cambiador de voz (RVC + Demucs) ==="
+cd "\$TARGET" || exit 1
+if [ ! -f changevoice/setup.sh ]; then
+  echo "No se encontró changevoice/setup.sh en el repositorio."
+  exit 1
+fi
+TORCH_CPU=1 bash changevoice/setup.sh
+echo "=== Cambiador de voz listo. Coloca tus modelos .pth/.index en changevoice/modelos/<voz>/ ==="
+''';
+    await runScript(script: script, background: false, sessionAction: '0');
+  }
+
+  /// Reinicia el bot borrando la sesión de WhatsApp y vuelve a arrancarlo.
+  Future<void> restartWithReset({
+    String folderName = defaultFolder,
+    int port = 3000,
+  }) async {
+    final target = targetSetup(folderName);
+    final safePort = port.clamp(1024, 65535);
+    final script =
+        '''
+$target
+cd "\$TARGET" || exit 1
+pkill -f "^node index\\.js" >/dev/null 2>&1 || true
+if [ -f .citeva.pid ]; then kill "\$(cat .citeva.pid)" >/dev/null 2>&1 || true; rm -f .citeva.pid; fi
+npm run reset > citeva-reset.log 2>&1 || true
+PORT=$safePort CITEVA_API_PORT=$safePort CITEVA_API_HEADLESS=1 nohup npm run start > citeva-termux.log 2>&1 &
+echo \$! > .citeva.pid
+sleep 1
+''';
+    await runScript(script: script, background: true, sessionAction: '2');
+  }
+
   Future<void> stopBot() async {
     await runScript(
-      script:
-          'pkill -f "index.js" >/dev/null 2>&1 || true; pkill -f "ollama serve" >/dev/null 2>&1 || true',
+      script: 'pkill -f "^node index\\.js" >/dev/null 2>&1 || true; pkill -f "^ollama serve" >/dev/null 2>&1 || true',
       background: true,
       sessionAction: '2',
     );

@@ -157,6 +157,7 @@ let ultimoCodigoNumero = ''
 let ultimoCodigoAt = 0
 let watchdogSesion = null
 let reinicioProgramado = false
+let reconexionSuave = false
 
 const SESION_DIR = path.resolve('sesion')
 const CREDS_PATH = path.join(SESION_DIR, 'creds.json')
@@ -289,6 +290,19 @@ const localApi = crearServidorLocal({
   getSock: () => sockActual,
   onRestart: async () => {
     reconectando = false
+    if (!sockActual?.authState?.creds?.registered) {
+      metodoConexion = { tipo: 'qr' }
+    }
+    await iniciar()
+  },
+  onQrRefresh: async () => {
+    // El usuario pidió un QR nuevo desde la app: se descarta cualquier
+    // sesión parcial/caducada y se fuerza el método QR para mostrar uno fresco.
+    reconectando = false
+    reinicioProgramado = false
+    cancelarWatchdog()
+    limpiarSesion()
+    metodoConexion = { tipo: 'qr' }
     await iniciar()
   },
   onLogout: async () => {
@@ -416,9 +430,10 @@ async function iniciar() {
 
   // Si la carpeta existe pero creds.json falta o está corrupto, se elimina
   // para no reutilizar claves viejas que impiden cargar mensajes.
-  if (fs.existsSync(SESION_DIR) && !sesionValida()) {
+  if (!reconexionSuave && fs.existsSync(SESION_DIR) && !sesionValida()) {
     limpiarSesion('La sesión guardada está incompleta o dañada.')
   }
+  reconexionSuave = false
 
   let auth
   try {
@@ -475,6 +490,18 @@ async function iniciar() {
 
   sock.ev.on('creds.update', saveCreds)
 
+  // Alimenta las cachés de nombres del API local (contactos, LIDs y grupos).
+  sock.ev.on('contacts.upsert', (contacts) => localApi.onContactsUpdated?.(contacts))
+  sock.ev.on('contacts.update', (contacts) => localApi.onContactsUpdated?.(contacts))
+  sock.ev.on('groups.upsert', (groups) => localApi.onGroupsUpdated?.(groups))
+  sock.ev.on('groups.update', (groups) => localApi.onGroupsUpdated?.(groups))
+  sock.ev.on('lid-mapping.update', (mapping) => localApi.onLidMappings?.([mapping]))
+  sock.ev.on('messaging-history.set', ({ contacts, chats, lidPnMappings }) => {
+    localApi.onContactsUpdated?.(contacts)
+    localApi.onChatsUpdated?.(chats)
+    localApi.onLidMappings?.(lidPnMappings)
+  })
+
   // Si la sesión está registrada, vigila que llegue a abrir conexión.
   programarWatchdog(state.creds.registered)
 
@@ -504,6 +531,22 @@ async function iniciar() {
       estadoSocket = 'cerrado'
       const code = lastDisconnect?.error?.output?.statusCode
       const motivo = lastDisconnect?.error?.message || 'sin detalle'
+
+      // 515 = "restart required": WhatsApp pide reconectar justo después de
+      // vincular. No es un error real; se reconecta conservando la sesión.
+      if (code === DisconnectReason.restartRequired) {
+        estadoSocket = 'reiniciando'
+        reconectando = false
+        cancelarWatchdog()
+        reconexionSuave = true
+        // Asegura que creds.json quede guardado antes de reconectar tras vincular.
+        setTimeout(async () => {
+          try { await saveCreds() } catch {}
+          try { await iniciar() } catch (err) { logError('Reconexión 515', err) }
+        }, 1200)
+        return
+      }
+
       localApi.onDisconnected(code, motivo)
 
       // Logout, sesión prohibida, multidispositivo desincronizado o sesión

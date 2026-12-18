@@ -1,15 +1,15 @@
 import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import '../../shared/models/github_user.dart';
 
 class AppStorage {
-  AppStorage({
-    required this._prefs,
-    FlutterSecureStorage? secureStorage,
-  }) : _secureStorage = secureStorage ?? const FlutterSecureStorage();
+  AppStorage({required this._prefs, FlutterSecureStorage? secureStorage})
+    : _secureStorage = secureStorage ?? const FlutterSecureStorage();
 
   final SharedPreferences _prefs;
   final FlutterSecureStorage _secureStorage;
@@ -23,6 +23,13 @@ class AppStorage {
   static const String _keyLocale = 'citeva_locale';
   static const String _keyTermuxFolder = 'citeva_termux_folder';
   static const String _keyTermuxRepo = 'citeva_termux_repo';
+  static const String _keyPendingInitialInstall =
+      'citeva_pending_initial_install';
+  static const String _keyBotPort = 'citeva_bot_port';
+  static const String _keyEnableOllama = 'citeva_enable_ollama';
+  static const String _keyEnableHf = 'citeva_enable_hf';
+  static const String _keyEnablePlaywright = 'citeva_enable_playwright';
+  static const String _keyEnableChangeVoice = 'citeva_enable_changevoice';
   static const String _keyGithubToken = 'citeva_github_token';
   static const String _keyGithubUser = 'citeva_github_user';
 
@@ -163,8 +170,61 @@ class AppStorage {
     return _prefs.getString(_keyTermuxFolder) ?? 'bot-stickers';
   }
 
+  bool hasTermuxFolder() {
+    final folder = _prefs.getString(_keyTermuxFolder)?.trim() ?? '';
+    return folder.isNotEmpty;
+  }
+
+  /// Convierte una ruta elegida con el selector Android a la ruta que Termux
+  /// puede usar. `/storage/emulated/0/...` equivale a `storage/shared/...`.
+  static String termuxPathFromPicker(String picked) {
+    final path = picked.trim().replaceAll('\\', '/');
+    for (final root in ['/storage/emulated/0', '/sdcard']) {
+      if (path == root) return 'storage/shared';
+      if (path.startsWith('$root/')) {
+        return 'storage/shared/${path.substring(root.length + 1)}';
+      }
+    }
+    return path;
+  }
+
+  static String displayTermuxFolder(String folder) {
+    final value = folder.trim();
+    if (value == 'storage/shared') return '~/storage/shared';
+    if (value.startsWith('storage/shared/')) {
+      return '~/storage/shared/${value.substring('storage/shared/'.length)}';
+    }
+    if (value.startsWith('/')) return value;
+    return '\$HOME/$value';
+  }
+
+  /// Acepta un nombre de carpeta dentro de `$HOME` o una ruta de Termux.
+  static String? validateTermuxFolder(String value) {
+    final folder = value.trim().replaceAll('\\', '/');
+    if (folder.isEmpty) return 'Selecciona una carpeta.';
+    if (folder.length > 200) return 'La ruta es demasiado larga.';
+    if (folder.split('/').contains('..')) {
+      return 'La ruta no puede contener "..".';
+    }
+    if (folder.startsWith('/')) {
+      return folder == '/' ? 'Elige una carpeta, no la raíz.' : null;
+    }
+    if (!RegExp(r'^[a-zA-Z0-9._/-]+$').hasMatch(folder)) {
+      return 'Usa solo letras, números, punto, guion, guion bajo o /.';
+    }
+    return null;
+  }
+
   Future<void> setTermuxFolder(String folder) async {
     await _prefs.setString(_keyTermuxFolder, folder.trim());
+  }
+
+  bool getPendingInitialInstall() {
+    return _prefs.getBool(_keyPendingInitialInstall) ?? false;
+  }
+
+  Future<void> setPendingInitialInstall(bool value) async {
+    await _prefs.setBool(_keyPendingInitialInstall, value);
   }
 
   String getTermuxRepo() {
@@ -174,6 +234,44 @@ class AppStorage {
 
   Future<void> setTermuxRepo(String repo) async {
     await _prefs.setString(_keyTermuxRepo, repo.trim());
+  }
+
+  int getBotPort() {
+    return _prefs.getInt(_keyBotPort) ?? 3000;
+  }
+
+  Future<void> setBotPort(int port) async {
+    final safe = port.clamp(1024, 65535);
+    await _prefs.setInt(_keyBotPort, safe);
+    await setBaseUrl('http://127.0.0.1:$safe');
+  }
+
+  String getLocalBotUrl() => 'http://127.0.0.1:${getBotPort()}';
+
+  bool getEnableOllama() => _prefs.getBool(_keyEnableOllama) ?? false;
+
+  Future<void> setEnableOllama(bool value) async {
+    await _prefs.setBool(_keyEnableOllama, value);
+  }
+
+  bool getEnableHuggingFace() => _prefs.getBool(_keyEnableHf) ?? false;
+
+  Future<void> setEnableHuggingFace(bool value) async {
+    await _prefs.setBool(_keyEnableHf, value);
+  }
+
+  bool getEnablePlaywright() => _prefs.getBool(_keyEnablePlaywright) ?? false;
+
+  Future<void> setEnablePlaywright(bool value) async {
+    await _prefs.setBool(_keyEnablePlaywright, value);
+  }
+
+  bool getEnableChangeVoice() {
+    return _prefs.getBool(_keyEnableChangeVoice) ?? false;
+  }
+
+  Future<void> setEnableChangeVoice(bool value) async {
+    await _prefs.setBool(_keyEnableChangeVoice, value);
   }
 
   Future<String> getGitHubToken() async {

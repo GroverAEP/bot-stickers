@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../core/state/app_providers.dart';
 import '../../core/utils/app_error.dart';
 import '../../shared/models/access_entry.dart';
@@ -44,7 +45,7 @@ class _AccessScreenState extends ConsumerState<AccessScreen> {
                           (c) => DropdownMenuItem(
                             value: c.jid,
                             child: Text(
-                              c.name,
+                              c.displayName,
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
@@ -108,14 +109,12 @@ class _AccessScreenState extends ConsumerState<AccessScreen> {
           .read(accessProvider.notifier)
           .addUser(chat: chatJid, jid: userJid);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Acceso otorgado a $userJid.')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Acceso otorgado a $userJid.')));
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(AppErrorMapper.map(e).message)),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(AppErrorMapper.map(e).message)));
     }
   }
 
@@ -132,8 +131,7 @@ class _AccessScreenState extends ConsumerState<AccessScreen> {
     final ok = await showConfirmDialog(
       context,
       title: 'Retirar acceso',
-      message:
-          '¿Quitar el permiso de ${user.name ?? user.jid} en este chat?',
+      message: '¿Quitar el permiso de ${user.displayName} en este chat?',
       confirmLabel: 'Quitar',
       destructive: true,
     );
@@ -145,9 +143,8 @@ class _AccessScreenState extends ConsumerState<AccessScreen> {
           .removeUser(chat: chat, jid: user.jid);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(AppErrorMapper.map(e).message)),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(AppErrorMapper.map(e).message)));
     }
   }
 
@@ -156,7 +153,7 @@ class _AccessScreenState extends ConsumerState<AccessScreen> {
       context,
       title: 'Limpiar accesos del chat',
       message:
-          '¿Quitar todos los usuarios autorizados de "${chat.chatName}"?',
+          '¿Quitar todos los usuarios autorizados de "${chat.displayName}"?',
       confirmLabel: 'Quitar todos',
       destructive: true,
     );
@@ -166,9 +163,8 @@ class _AccessScreenState extends ConsumerState<AccessScreen> {
       await ref.read(accessProvider.notifier).clearChat(chat.chatJid);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(AppErrorMapper.map(e).message)),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(AppErrorMapper.map(e).message)));
     }
   }
 
@@ -233,8 +229,7 @@ class _AccessScreenState extends ConsumerState<AccessScreen> {
                   child: StateEmptyView(
                     icon: Icons.lock_person_outlined,
                     title: 'Sin usuarios autorizados',
-                    subtitle:
-                        'Por defecto solo el propietario ejecuta comandos. Usa "Autorizar" para otorgar acceso permanente.',
+                    subtitle: 'Por defecto solo el propietario ejecuta comandos. Usa "Autorizar" para otorgar acceso permanente.',
                   ),
                 );
               }
@@ -262,19 +257,20 @@ class _AccessScreenState extends ConsumerState<AccessScreen> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      chat.chatName,
+                                      chat.displayName,
                                       style: theme.textTheme.titleMedium
                                           ?.copyWith(
-                                        fontWeight: FontWeight.w700,
-                                      ),
+                                            fontWeight: FontWeight.w700,
+                                          ),
                                     ),
                                     Text(
-                                      chat.chatJid,
+                                      '${chat.users.length} usuario(s) con acceso',
                                       style: theme.textTheme.bodySmall
                                           ?.copyWith(
-                                        color:
-                                            theme.colorScheme.onSurfaceVariant,
-                                      ),
+                                            color: theme
+                                                .colorScheme
+                                                .onSurfaceVariant,
+                                          ),
                                     ),
                                   ],
                                 ),
@@ -301,9 +297,8 @@ class _AccessScreenState extends ConsumerState<AccessScreen> {
                               leading: const CircleAvatar(
                                 child: Icon(Icons.person_outline_rounded),
                               ),
-                              title: Text(u.name ?? u.jid),
-                              subtitle: Text('${u.jid}\nAcceso permanente'),
-                              isThreeLine: true,
+                              title: Text(u.displayName),
+                              subtitle: const Text('Acceso permanente'),
                               trailing: IconButton(
                                 tooltip: 'Eliminar acceso',
                                 onPressed: () => _removeUser(chat.chatJid, u),

@@ -1,4 +1,5 @@
 import 'dart:io';
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,9 +7,11 @@ import 'package:just_audio/just_audio.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:video_player/video_player.dart';
+
 import '../../core/state/app_providers.dart';
 import '../../core/utils/app_error.dart';
 import '../../core/utils/time_parser.dart';
+import '../../shared/models/chat_info.dart';
 import '../../shared/models/command_result.dart';
 import '../../shared/widgets/state_views.dart';
 
@@ -39,14 +42,12 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
     try {
       final path = await _downloadToAppDir(media);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Guardado en: $path')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Guardado en: $path')));
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(AppErrorMapper.map(e).message)),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(AppErrorMapper.map(e).message)));
     } finally {
       if (mounted) setState(() => _downloadingKeys.remove(media.url));
     }
@@ -64,31 +65,40 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(AppErrorMapper.map(e).message)),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(AppErrorMapper.map(e).message)));
     } finally {
       if (mounted) setState(() => _downloadingKeys.remove(media.url));
     }
   }
 
   void _openMediaPreview(ResultMedia media) {
-    final resolvedUrl = ref.read(botRepositoryProvider).resolveMediaUrl(media.url);
+    final resolvedUrl = ref
+        .read(botRepositoryProvider)
+        .resolveMediaUrl(media.url);
     showDialog<void>(
       context: context,
-      builder: (_) => _MediaPreviewDialog(
-        media: media,
-        resolvedUrl: resolvedUrl,
-      ),
+      builder: (_) =>
+          _MediaPreviewDialog(media: media, resolvedUrl: resolvedUrl),
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final resultsAsync = ref.watch(resultsProvider);
+    final chats = ref.watch(chatsProvider).asData?.value ?? const <ChatInfo>[];
     final prefix =
         ref.watch(dashboardStatusProvider).asData?.value.prefix ?? '.';
     final theme = Theme.of(context);
+    String chatLabel(String jid) {
+      final match = chats.where((c) => c.jid == jid);
+      if (match.isNotEmpty) return match.first.displayName;
+      return ChatInfo(
+        jid: jid,
+        name: '',
+        isGroup: jid.endsWith('@g.us'),
+      ).displayName;
+    }
 
     return Scaffold(
       appBar: AppBar(
@@ -113,8 +123,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
             return const StateEmptyView(
               icon: Icons.inbox_outlined,
               title: 'Sin resultados aún',
-              subtitle:
-                  'Ejecuta un comando desde la consola para ver sus respuestas y archivos.',
+              subtitle: 'Ejecuta un comando desde la consola para ver sus respuestas y archivos.',
             );
           }
 
@@ -148,7 +157,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          '${item.chat} • ${_formatTime(item.createdAt)}',
+                          '${chatLabel(item.chat)} • ${_formatTime(item.createdAt)}',
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: theme.colorScheme.onSurfaceVariant,
                           ),
@@ -212,7 +221,8 @@ class _MediaAttachmentTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isVisual = media.type == ResultMediaType.sticker ||
+    final isVisual =
+        media.type == ResultMediaType.sticker ||
         media.type == ResultMediaType.image;
     final isMock = resolvedUrl.startsWith('mock://');
 
@@ -238,7 +248,8 @@ class _MediaAttachmentTile extends StatelessWidget {
                     ? CachedNetworkImage(
                         imageUrl: resolvedUrl,
                         fit: BoxFit.cover,
-                        errorWidget: (_, _, _) => Icon(_iconForType(media.type)),
+                        errorWidget: (_, _, _) =>
+                            Icon(_iconForType(media.type)),
                       )
                     : Icon(_iconForType(media.type), size: 28),
               ),
@@ -309,10 +320,7 @@ class _MediaAttachmentTile extends StatelessWidget {
 }
 
 class _MediaPreviewDialog extends StatefulWidget {
-  const _MediaPreviewDialog({
-    required this.media,
-    required this.resolvedUrl,
-  });
+  const _MediaPreviewDialog({required this.media, required this.resolvedUrl});
 
   final ResultMedia media;
   final String resolvedUrl;
@@ -354,7 +362,8 @@ class _MediaPreviewDialogState extends State<_MediaPreviewDialog> {
       } catch (e) {
         if (!mounted) return;
         setState(() {
-          _mediaError = 'No se pudo reproducir el video en esta plataforma ($e).';
+          _mediaError =
+              'No se pudo reproducir el video en esta plataforma ($e).';
           _loading = false;
         });
       }
@@ -391,7 +400,8 @@ class _MediaPreviewDialogState extends State<_MediaPreviewDialog> {
   @override
   Widget build(BuildContext context) {
     final isMock = widget.resolvedUrl.startsWith('mock://');
-    final isImage = widget.media.type == ResultMediaType.sticker ||
+    final isImage =
+        widget.media.type == ResultMediaType.sticker ||
         widget.media.type == ResultMediaType.image;
 
     return AlertDialog(
@@ -510,10 +520,13 @@ class _MediaPreviewDialogState extends State<_MediaPreviewDialog> {
                       ),
                       const SizedBox(height: 8),
                       FilledButton.icon(
-                        onPressed: () =>
-                            playing ? _audioPlayer!.pause() : _audioPlayer!.play(),
+                        onPressed: () => playing
+                            ? _audioPlayer!.pause()
+                            : _audioPlayer!.play(),
                         icon: Icon(
-                          playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                          playing
+                              ? Icons.pause_rounded
+                              : Icons.play_arrow_rounded,
                         ),
                         label: Text(playing ? 'Pausar' : 'Reproducir'),
                       ),

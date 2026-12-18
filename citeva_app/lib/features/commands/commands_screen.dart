@@ -39,7 +39,6 @@ class _CommandsScreenState extends ConsumerState<CommandsScreen> {
   Widget build(BuildContext context) {
     final commandsAsync = ref.watch(commandsCatalogProvider);
     final favorites = ref.watch(favoriteCommandsProvider);
-    final resultsAsync = ref.watch(resultsProvider);
     final statusAsync = ref.watch(dashboardStatusProvider);
     final prefix = statusAsync.asData?.value.prefix ?? '.';
     final theme = Theme.of(context);
@@ -86,8 +85,6 @@ class _CommandsScreenState extends ConsumerState<CommandsScreen> {
               .where((c) => favorites.contains(c.name))
               .take(8)
               .toList();
-
-          final recentRuns = resultsAsync.asData?.value.take(4).toList() ?? [];
 
           return ListView(
             padding: const EdgeInsets.all(16),
@@ -241,35 +238,6 @@ class _CommandsScreenState extends ConsumerState<CommandsScreen> {
                 ),
               ),
               const SizedBox(height: 14),
-              if (recentRuns.isNotEmpty) ...[
-                Text(
-                  'Ejecuciones recientes',
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                ...recentRuns.map(
-                  (run) => Card(
-                    margin: const EdgeInsets.only(bottom: 8),
-                    child: ListTile(
-                      onTap: () => context.go('/results'),
-                      leading: const Icon(Icons.history_rounded),
-                      title: Text(
-                        '$prefix${run.command} ${run.args.join(' ')}'.trim(),
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                      subtitle: Text(
-                        run.message ?? run.chat,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      trailing: CommandStatusBadge(status: run.status),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-              ],
               Text(
                 'Catálogo (${filtered.length})',
                 style: theme.textTheme.titleSmall?.copyWith(

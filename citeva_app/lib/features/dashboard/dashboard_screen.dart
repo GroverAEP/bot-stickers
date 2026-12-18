@@ -1,17 +1,42 @@
 import 'dart:convert';
+
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+
+import '../../core/platform/desktop_bot_service.dart';
+import '../../core/platform/platform_info.dart';
 import '../../core/state/app_providers.dart';
+import '../../core/ws/ws_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/app_error.dart';
 import '../../core/utils/time_parser.dart';
 import '../../shared/models/access_entry.dart';
 import '../../shared/models/bot_status.dart';
 import '../../shared/widgets/state_views.dart';
+
+const _countries = <({String flag, String dial, String name})>[
+  (flag: '🇵🇪', dial: '+51', name: 'Perú'),
+  (flag: '🇲🇽', dial: '+52', name: 'México'),
+  (flag: '🇦🇷', dial: '+54', name: 'Argentina'),
+  (flag: '🇨🇴', dial: '+57', name: 'Colombia'),
+  (flag: '🇨🇱', dial: '+56', name: 'Chile'),
+  (flag: '🇪🇸', dial: '+34', name: 'España'),
+  (flag: '🇧🇷', dial: '+55', name: 'Brasil'),
+  (flag: '🇺🇸', dial: '+1', name: 'EE. UU.'),
+  (flag: '🇪🇨', dial: '+593', name: 'Ecuador'),
+  (flag: '🇧🇴', dial: '+591', name: 'Bolivia'),
+  (flag: '🇻🇪', dial: '+58', name: 'Venezuela'),
+  (flag: '🇵🇾', dial: '+595', name: 'Paraguay'),
+  (flag: '🇺🇾', dial: '+598', name: 'Uruguay'),
+  (flag: '🇬🇹', dial: '+502', name: 'Guatemala'),
+  (flag: '🇨🇷', dial: '+506', name: 'Costa Rica'),
+  (flag: '🇵🇦', dial: '+507', name: 'Panamá'),
+  (flag: '🇩🇴', dial: '+1', name: 'Rep. Dominicana'),
+];
 
 class DashboardScreen extends ConsumerStatefulWidget {
   const DashboardScreen({super.key});
@@ -22,6 +47,8 @@ class DashboardScreen extends ConsumerStatefulWidget {
 
 class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   bool _refreshingQr = false;
+  bool _recovering = false;
+  DateTime? _lastRecovery;
 
   Future<void> _refreshAll() async {
     await Future.wait([
@@ -30,7 +57,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     ]);
   }
 
-  Future<void> _toggleOllama(BuildContext context, bool currentlyRunning) async {
+  Future<void> _toggleOllama(
+    BuildContext context,
+    bool currentlyRunning,
+  ) async {
     try {
       final repo = ref.read(botRepositoryProvider);
       if (currentlyRunning) {
@@ -41,9 +71,60 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       await ref.read(dashboardStatusProvider.notifier).refresh();
     } catch (e) {
       if (!context.mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(AppErrorMapper.map(e).message)));
+    }
+  }
+
+  Future<void> _autoRecoverBot() async {
+    if (_recovering) return;
+    final now = DateTime.now();
+    if (_lastRecovery != null &&
+        now.difference(_lastRecovery!) < const Duration(seconds: 45)) {
+      return;
+    }
+    _recovering = true;
+    _lastRecovery = now;
+    try {
+      final storage = ref.read(appStorageProvider);
+      final folder = storage.getTermuxFolder();
+      final port = storage.getBotPort();
+      if (PlatformInfo.isAndroid) {
+        await ref
+            .read(termuxServiceProvider)
+            .restartWithReset(folderName: folder, port: port);
+      } else {
+        await DesktopBotService().restartWithReset(
+          folderPath: folder,
+          port: port,
+        );
+      }
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(AppErrorMapper.map(e).message)),
+        const SnackBar(
+          content: Text(
+            'WebSocket desconectado: bot reiniciado. Vincula WhatsApp escaneando el QR.',
+          ),
+        ),
       );
+      // Espera a que el bot reiniciado vuelva a responder; conserva el panel
+      // en vez de mostrar un error de conexión mientras arranca.
+      await Future<void>.delayed(const Duration(seconds: 3));
+      for (var i = 0; i < 20 && mounted; i++) {
+        try {
+          await _refreshAll();
+          break;
+        } catch (_) {
+          await Future<void>.delayed(const Duration(seconds: 1));
+        }
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('No se pudo reiniciar el bot: $e')),
+      );
+    } finally {
+      _recovering = false;
     }
   }
 
@@ -53,9 +134,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       await ref.read(dashboardStatusProvider.notifier).refreshQr();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(AppErrorMapper.map(e).message)),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(AppErrorMapper.map(e).message)));
     } finally {
       if (mounted) setState(() => _refreshingQr = false);
     }
@@ -63,6 +143,19 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(wsConnectionStateProvider, (previous, next) {
+      final prev = previous?.asData?.value;
+      final current = next.asData?.value;
+      if (prev == WsConnectionState.connected &&
+          (current == WsConnectionState.disconnected ||
+              current == WsConnectionState.reconnecting)) {
+        _autoRecoverBot();
+      }
+      if (prev != WsConnectionState.connected &&
+          current == WsConnectionState.connected) {
+        _refreshAll();
+      }
+    });
     final statusAsync = ref.watch(dashboardStatusProvider);
     final accessAsync = ref.watch(accessProvider);
 
@@ -320,6 +413,7 @@ class _QrPairingCardState extends State<_QrPairingCard> {
   final TextEditingController _phoneCtrl = TextEditingController();
   bool _requestingCode = false;
   String? _codeError;
+  String _dialCode = '';
 
   @override
   void dispose() {
@@ -328,9 +422,15 @@ class _QrPairingCardState extends State<_QrPairingCard> {
   }
 
   Future<void> _submitPhone() async {
-    final phone = _phoneCtrl.text.replaceAll(RegExp(r'[^0-9]'), '');
+    var phone = _phoneCtrl.text.replaceAll(RegExp(r'[^0-9]'), '');
+    if (_dialCode.isNotEmpty) {
+      final prefix = _dialCode.replaceAll('+', '');
+      if (!phone.startsWith(prefix)) phone = '$prefix$phone';
+    }
     if (phone.length < 8 || phone.length > 15) {
-      setState(() => _codeError = 'Ingresa entre 8 y 15 dígitos sin "+".');
+      setState(
+        () => _codeError = 'Ingresa entre 8 y 15 dígitos (código + número).',
+      );
       return;
     }
     setState(() {
@@ -440,15 +540,47 @@ class _QrPairingCardState extends State<_QrPairingCard> {
               ),
             ] else ...[
               Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  SizedBox(
+                    width: 118,
+                    child: DropdownButtonFormField<String>(
+                      initialValue: _dialCode,
+                      isExpanded: true,
+                      decoration: const InputDecoration(labelText: 'País'),
+                      items: [
+                        const DropdownMenuItem(
+                          value: '',
+                          child: Text('🏳️  Otro'),
+                        ),
+                        ..._countries.map(
+                          (c) => DropdownMenuItem(
+                            value: c.dial,
+                            child: Text('${c.flag}  ${c.dial}'),
+                          ),
+                        ),
+                      ],
+                      onChanged: (value) {
+                        setState(() {
+                          _dialCode = value ?? '';
+                          _codeError = null;
+                        });
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: TextField(
                       controller: _phoneCtrl,
                       keyboardType: TextInputType.phone,
-                      decoration: const InputDecoration(
-                        labelText: 'Número con código de país',
-                        hintText: '51999999999',
-                        prefixIcon: Icon(Icons.phone_android_rounded),
+                      decoration: InputDecoration(
+                        labelText: _dialCode.isEmpty
+                            ? 'Número completo'
+                            : 'Número',
+                        hintText: _dialCode.isEmpty
+                            ? '+[código][número]'
+                            : '999999999',
+                        prefixIcon: const Icon(Icons.phone_android_rounded),
                       ),
                     ),
                   ),
@@ -480,8 +612,9 @@ class _QrPairingCardState extends State<_QrPairingCard> {
                     vertical: 12,
                   ),
                   decoration: BoxDecoration(
-                    color: theme.colorScheme.primaryContainer
-                        .withValues(alpha: 0.4),
+                    color: theme.colorScheme.primaryContainer.withValues(
+                      alpha: 0.4,
+                    ),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Row(
@@ -747,10 +880,7 @@ class _ActivityChartCard extends StatelessWidget {
 }
 
 class _ServicesCard extends StatelessWidget {
-  const _ServicesCard({
-    required this.services,
-    this.onToggleOllama,
-  });
+  const _ServicesCard({required this.services, this.onToggleOllama});
 
   final List<ExternalServiceInfo> services;
   final ValueChanged<bool>? onToggleOllama;
@@ -908,15 +1038,17 @@ class _AccessSummaryCard extends StatelessWidget {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  chat.chatName,
+                                  chat.displayName,
                                   style: theme.textTheme.bodyMedium?.copyWith(
                                     fontWeight: FontWeight.w600,
                                   ),
                                 ),
                                 Text(
-                                  chat.users.map((u) {
-                                    return u.name ?? u.jid.split('@').first;
-                                  }).join(' • '),
+                                  chat.users
+                                      .map((u) {
+                                        return u.displayName;
+                                      })
+                                      .join(' • '),
                                   style: theme.textTheme.bodySmall?.copyWith(
                                     color: theme.colorScheme.onSurfaceVariant,
                                   ),

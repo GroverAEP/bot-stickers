@@ -30,30 +30,33 @@ class _TestAppStorage extends AppStorage {
 }
 
 void main() {
-  testWidgets('App routes to GitHub Login when no GitHub session is saved', (
+  testWidgets('App routes to Termux start screen when bot is not running', (
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({
       'citeva_demo_mode': false,
       'citeva_configured': false,
+      'citeva_termux_folder': 'bot-stickers',
     });
     final prefs = await SharedPreferences.getInstance();
     final storage = _TestAppStorage(prefs: prefs);
 
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [
-          appStorageProvider.overrideWithValue(storage),
-        ],
+        overrides: [appStorageProvider.overrideWithValue(storage)],
         child: const CitevaApp(),
       ),
     );
 
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 500));
 
-    expect(find.text('Acceso con GitHub'), findsOneWidget);
-    expect(find.text('Inicia sesión con tu cuenta GitHub'), findsOneWidget);
+    expect(find.text('Inicio y Motor Termux'), findsOneWidget);
+    expect(
+      find.text('Primera vez: Instalar base para medios y arrancar'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('App boots into Demo Dashboard when demo mode is enabled', (
@@ -68,9 +71,7 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [
-          appStorageProvider.overrideWithValue(storage),
-        ],
+        overrides: [appStorageProvider.overrideWithValue(storage)],
         child: const CitevaApp(),
       ),
     );

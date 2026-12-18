@@ -1,15 +1,20 @@
 import 'dart:async';
+
 import 'package:dio/dio.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+
 import '../../core/api/dio_client.dart';
 import '../../core/api/remote_bot_repository.dart';
+import '../../core/platform/desktop_bot_service.dart';
+import '../../core/platform/platform_info.dart';
 import '../../core/state/app_providers.dart';
 import '../../core/termux/termux_service.dart';
+import '../../core/storage/app_storage.dart';
 import '../../core/theme/app_theme.dart';
-import '../../shared/models/github_user.dart';
 
 class TermuxControlScreen extends ConsumerStatefulWidget {
   const TermuxControlScreen({super.key});
@@ -25,15 +30,18 @@ class _TermuxControlScreenState extends ConsumerState<TermuxControlScreen> {
   bool _botRunning = false;
   bool _ollamaRunning = false;
   bool _autoPull = true;
-  bool _startOllamaOnBoot = true;
   bool _checking = true;
   bool _busy = false;
   String? _statusMessage;
   String? _errorMessage;
   bool _showAllowExternalTip = false;
+  bool _autoInstallPending = false;
+  final bool _isDesktop = PlatformInfo.isDesktop;
+  String _platformLabel = PlatformInfo.osName;
 
   late final TextEditingController _folderCtrl;
   late final TextEditingController _repoCtrl;
+  late final TextEditingController _portCtrl;
 
   @override
   void initState() {
@@ -41,6 +49,11 @@ class _TermuxControlScreenState extends ConsumerState<TermuxControlScreen> {
     final storage = ref.read(appStorageProvider);
     _folderCtrl = TextEditingController(text: storage.getTermuxFolder());
     _repoCtrl = TextEditingController(text: storage.getTermuxRepo());
+    _portCtrl = TextEditingController(text: '${storage.getBotPort()}');
+    _autoInstallPending = storage.getPendingInitialInstall();
+    PlatformInfo.label().then((label) {
+      if (mounted) setState(() => _platformLabel = label);
+    });
     _checkStatus();
   }
 
@@ -48,13 +61,19 @@ class _TermuxControlScreenState extends ConsumerState<TermuxControlScreen> {
   void dispose() {
     _folderCtrl.dispose();
     _repoCtrl.dispose();
+    _portCtrl.dispose();
     super.dispose();
+  }
+
+  int get _currentPort {
+    final parsed = int.tryParse(_portCtrl.text.trim()) ?? 3000;
+    return parsed.clamp(1024, 65535);
   }
 
   Future<bool> _pingLocalBot() async {
     try {
       final client = DioClient(
-        baseUrl: 'http://127.0.0.1:3000',
+        baseUrl: 'http://127.0.0.1:$_currentPort',
         tokenProvider: () async => '',
       );
       final health = await RemoteBotRepository(client).getHealth();
@@ -83,12 +102,9 @@ class _TermuxControlScreenState extends ConsumerState<TermuxControlScreen> {
   Future<void> _checkStatus() async {
     setState(() => _checking = true);
     final termux = ref.read(termuxServiceProvider);
-    final installed = await termux.isTermuxInstalled();
-    final perm = await termux.hasRunCommandPermission();
-    final results = await Future.wait([
-      _pingLocalBot(),
-      _pingLocalOllama(),
-    ]);
+    final installed = _isDesktop ? true : await termux.isTermuxInstalled();
+    final perm = _isDesktop ? true : await termux.hasRunCommandPermission();
+    final results = await Future.wait([_pingLocalBot(), _pingLocalOllama()]);
 
     if (!mounted) return;
     setState(() {
@@ -98,11 +114,22 @@ class _TermuxControlScreenState extends ConsumerState<TermuxControlScreen> {
       _ollamaRunning = results[1];
       _checking = false;
     });
+    await _maybeAutoInstall();
+  }
+
+  /// Tras elegir la carpeta en el primer inicio, descarga el repo y arranca la
+  /// instalación base automáticamente si Termux ya está listo.
+  Future<void> _maybeAutoInstall() async {
+    if (!_autoInstallPending || _busy || _botRunning) return;
+    if (!_termuxInstalled || !_permissionGranted) return;
+    _autoInstallPending = false;
+    await _startInTermux(installFirst: true);
   }
 
   Future<void> _requestPermission() async {
-    final granted =
-        await ref.read(termuxServiceProvider).requestRunCommandPermission();
+    final granted = await ref
+        .read(termuxServiceProvider)
+        .requestRunCommandPermission();
     if (!mounted) return;
     setState(() => _permissionGranted = granted);
     if (!granted) {
@@ -116,21 +143,130 @@ class _TermuxControlScreenState extends ConsumerState<TermuxControlScreen> {
     }
   }
 
+  Future<void> _saveInitialConfig() async {
+    await _saveTermuxPaths();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Configuración guardada.')));
+  }
+
+  Future<void> _pickFolder() async {
+    // ignore: deprecated_member_use
+    final picked = await FilePicker.getDirectoryPath(
+      dialogTitle: 'Selecciona la carpeta del bot',
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _folderCtrl.text = AppStorage.termuxPathFromPicker(picked);
+    });
+  }
+
   Future<void> _saveTermuxPaths() async {
     final storage = ref.read(appStorageProvider);
     await storage.setTermuxFolder(_folderCtrl.text);
     await storage.setTermuxRepo(_repoCtrl.text);
+    await storage.setBotPort(_currentPort);
+  }
+
+  /// Pregunta al usuario antes de instalar librerías pesadas opcionales.
+  Future<({bool ollama, bool hf, bool playwright, bool changeVoice})?>
+  _askOptionalHeavyDeps() {
+    bool ollama = false;
+    bool hf = false;
+    bool playwright = false;
+    bool changeVoice = false;
+
+    return showDialog<
+      ({bool ollama, bool hf, bool playwright, bool changeVoice})
+    >(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: const Text('Instalación inicial'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Se instalará por defecto la base para medios y stickers: Node.js, FFmpeg, poppler, yt-dlp, Python y dependencias npm sin modelos pesados.',
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  'Componentes pesados opcionales (demoran bastante y consumen almacenamiento; puedes instalarlos luego en Ajustes):',
+                  style: Theme.of(ctx).textTheme.labelMedium
+                      ?.copyWith(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 6),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  value: ollama,
+                  onChanged: (v) => setLocal(() => ollama = v ?? false),
+                  title: const Text('Ollama (IA local)'),
+                  subtitle: const Text('~300 MB - 1.3 GB con modelo'),
+                ),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  value: hf,
+                  onChanged: (v) => setLocal(() => hf = v ?? false),
+                  title: const Text('Hugging Face ONNX (.voz / .decir)'),
+                  subtitle: const Text('Transcripción y TTS local pesado'),
+                ),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  value: playwright,
+                  onChanged: (v) => setLocal(() => playwright = v ?? false),
+                  title: const Text('Playwright + Chromium (.anime)'),
+                  subtitle: const Text('Navegador completo para scraping'),
+                ),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  value: changeVoice,
+                  onChanged: (v) => setLocal(() => changeVoice = v ?? false),
+                  title: const Text('Cambiador de voz (RVC + Demucs)'),
+                  subtitle: const Text(
+                    'Muy pesado (~2-4 GB). Necesario para .cambiarvoz',
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop((
+                ollama: ollama,
+                hf: hf,
+                playwright: playwright,
+                changeVoice: changeVoice,
+              )),
+              child: const Text('Instalar y arrancar'),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _startInTermux({required bool installFirst}) async {
     await _saveTermuxPaths();
     final termux = ref.read(termuxServiceProvider);
-    final ghToken = await ref.read(appStorageProvider).getGitHubToken();
+    final storage = ref.read(appStorageProvider);
+    final repo = _repoCtrl.text.trim();
+    final esRepoPublico = TermuxService.isPublicDefaultRepo(repo);
+    // Solo se lee el token de GitHub si el repo no es el público por defecto.
+    final ghToken = esRepoPublico ? null : await storage.getGitHubToken();
 
     if (!_termuxInstalled) {
       setState(() {
-        _errorMessage =
-            'Termux no está instalado en este dispositivo. Instálalo desde F-Droid o GitHub.';
+        _errorMessage = 'Termux no está instalado en este dispositivo. Instálalo desde F-Droid o GitHub.';
       });
       return;
     }
@@ -141,45 +277,85 @@ class _TermuxControlScreenState extends ConsumerState<TermuxControlScreen> {
       setState(() => _permissionGranted = ok);
       if (!ok) {
         setState(() {
-          _errorMessage =
-              'Debes conceder el permiso de Termux (RUN_COMMAND) para iniciarlo automáticamente.';
+          _errorMessage = 'Debes conceder el permiso de Termux (RUN_COMMAND) para iniciarlo automáticamente.';
         });
         return;
       }
     }
+
+    ({bool ollama, bool hf, bool playwright, bool changeVoice})? heavySelection;
+    if (installFirst && !_isDesktop) {
+      heavySelection = await _askOptionalHeavyDeps();
+      if (heavySelection == null || !mounted) return;
+      await storage.setEnableOllama(heavySelection.ollama);
+      await storage.setEnableHuggingFace(heavySelection.hf);
+      await storage.setEnablePlaywright(heavySelection.playwright);
+      await storage.setEnableChangeVoice(heavySelection.changeVoice);
+      await storage.setPendingInitialInstall(false);
+    }
+
+    final startOllama = installFirst
+        ? (heavySelection?.ollama ?? false)
+        : storage.getEnableOllama();
+    final port = _currentPort;
 
     setState(() {
       _busy = true;
       _errorMessage = null;
       _showAllowExternalTip = false;
       _statusMessage = installFirst
-          ? 'Instalando dependencias, haciendo git pull e iniciando Ollama + Citeva...'
-          : 'Ejecutando git pull e iniciando servidores (Ollama + Citeva)...';
+          ? 'Instalando base para medios y stickers en Termux (puerto $port)...'
+          : 'Actualizando repo público e iniciando Citeva en puerto $port...';
     });
 
     try {
-      if (installFirst) {
+      if (_isDesktop) {
+        final desktop = DesktopBotService();
+        if (installFirst) {
+          await desktop.installAndStartBot(
+            folderPath: _folderCtrl.text.trim(),
+            repoUrl: repo,
+            port: port,
+            includeHuggingFace: heavySelection?.hf ?? false,
+            includeOllama: heavySelection?.ollama ?? false,
+            includePlaywright: heavySelection?.playwright ?? false,
+            includeChangeVoice: heavySelection?.changeVoice ?? false,
+          );
+        } else {
+          await desktop.startBot(
+            folderPath: _folderCtrl.text.trim(),
+            port: port,
+            autoGitPull: _autoPull,
+          );
+        }
+      } else if (installFirst) {
         await termux.installAndStartBot(
-          repoUrl: _repoCtrl.text.trim(),
+          repoUrl: repo,
           folderName: _folderCtrl.text.trim(),
-          githubToken: ghToken,
-          startOllama: _startOllamaOnBoot,
+          port: port,
+          // En el repo público no se envía el token: no hace falta y así no
+          // se expone ni se consume innecesariamente.
+          githubToken: esRepoPublico ? null : ghToken,
+          includeOllama: heavySelection?.ollama ?? false,
+          includeHuggingFace: heavySelection?.hf ?? false,
+          includePlaywright: heavySelection?.playwright ?? false,
+          includeChangeVoice: heavySelection?.changeVoice ?? false,
         );
       } else {
         await termux.startBot(
           folderName: _folderCtrl.text.trim(),
-          repoUrl: _repoCtrl.text.trim(),
-          githubToken: ghToken,
+          repoUrl: repo,
+          port: port,
+          githubToken: esRepoPublico ? null : ghToken,
           autoGitPull: _autoPull,
-          startOllama: _startOllamaOnBoot,
+          startOllama: startOllama,
           background: true,
         );
       }
 
       if (!mounted) return;
       setState(() {
-        _statusMessage =
-            'Esperando respuesta de Ollama (11434) y Citeva (3000)...';
+        _statusMessage = 'Esperando respuesta de Citeva en 127.0.0.1:$port...';
       });
 
       final maxWaitSeconds = installFirst ? 45 : 18;
@@ -187,11 +363,11 @@ class _TermuxControlScreenState extends ConsumerState<TermuxControlScreen> {
         await Future<void>.delayed(const Duration(seconds: 1));
         if (!mounted) return;
         final botUp = await _pingLocalBot();
-        final ollamaUp = await _pingLocalOllama();
-        if (mounted) setState(() => _ollamaRunning = ollamaUp);
         if (botUp) {
-          await ref.read(authConfigProvider.notifier).saveConnection(
-                baseUrl: 'http://127.0.0.1:3000',
+          await ref
+              .read(authConfigProvider.notifier)
+              .saveConnection(
+                baseUrl: 'http://127.0.0.1:$port',
                 token: '',
                 demoMode: false,
               );
@@ -207,7 +383,7 @@ class _TermuxControlScreenState extends ConsumerState<TermuxControlScreen> {
         _statusMessage = null;
         _errorMessage = installFirst
             ? 'Termux sigue instalando dependencias. Cuando termine, presiona "Entrar al panel".'
-            : 'No respondió a tiempo. Si es la primera vez, usa "Instalar y arrancar" o habilita allow-external-apps en Termux.';
+            : 'No respondió en el puerto $port. Si es la primera vez, usa "Instalar base para medios" o habilita allow-external-apps en Termux.';
         _showAllowExternalTip = true;
       });
     } on PlatformException catch (e) {
@@ -216,7 +392,8 @@ class _TermuxControlScreenState extends ConsumerState<TermuxControlScreen> {
         _busy = false;
         _statusMessage = null;
         _errorMessage = e.message ?? e.code;
-        _showAllowExternalTip = e.code == 'TERMUX_EXTERNAL_DISABLED' ||
+        _showAllowExternalTip =
+            e.code == 'TERMUX_EXTERNAL_DISABLED' ||
             (e.message?.contains('allow-external-apps') ?? false);
       });
     } catch (e) {
@@ -230,18 +407,20 @@ class _TermuxControlScreenState extends ConsumerState<TermuxControlScreen> {
   }
 
   Future<void> _enterPanelIfReady() async {
+    await _saveTermuxPaths();
+    final port = _currentPort;
     final up = await _pingLocalBot();
     if (!mounted) return;
     if (!up) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('El bot aún no responde en 127.0.0.1:3000.'),
-        ),
+        SnackBar(content: Text('El bot aún no responde en 127.0.0.1:$port.')),
       );
       return;
     }
-    await ref.read(authConfigProvider.notifier).saveConnection(
-          baseUrl: 'http://127.0.0.1:3000',
+    await ref
+        .read(authConfigProvider.notifier)
+        .saveConnection(
+          baseUrl: 'http://127.0.0.1:$port',
           token: '',
           demoMode: false,
         );
@@ -261,20 +440,15 @@ class _TermuxControlScreenState extends ConsumerState<TermuxControlScreen> {
     );
   }
 
-  Future<void> _signOutGitHub() async {
-    await ref.read(githubSessionProvider.notifier).signOut();
-    if (!mounted) return;
-    context.go('/github-login');
-  }
-
   @override
   Widget build(BuildContext context) {
-    final ghUser = ref.watch(githubSessionProvider);
+    final enableOllama = ref.watch(appStorageProvider).getEnableOllama();
+    final folderName = ref.watch(appStorageProvider).getTermuxFolder();
     final theme = Theme.of(context);
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Inicio y Servidores Locales'),
+        title: const Text('Inicio y Motor Termux'),
         actions: [
           IconButton(
             tooltip: 'Verificar estado',
@@ -287,12 +461,6 @@ class _TermuxControlScreenState extends ConsumerState<TermuxControlScreen> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            _GitHubAccountBanner(
-              user: ghUser,
-              onSignOut: _signOutGitHub,
-              onSignIn: () => context.go('/github-login'),
-            ),
-            const SizedBox(height: 14),
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(16),
@@ -319,15 +487,23 @@ class _TermuxControlScreenState extends ConsumerState<TermuxControlScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'Carpeta git pull + Servidores',
+                                'Citeva Local (${_isDesktop ? _platformLabel : 'Termux'})',
                                 style: theme.textTheme.titleMedium?.copyWith(
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
                               Text(
-                                'Actualiza ~/ ${_folderCtrl.text} desde GitHub y levanta Citeva y Ollama.',
+                                'Sistema detectado: $_platformLabel. Base para medios y stickers: Node.js, FFmpeg, poppler, yt-dlp y dependencias npm.',
                                 style: theme.textTheme.bodySmall?.copyWith(
                                   color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'Carpeta: ${AppStorage.displayTermuxFolder(folderName)}',
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.colorScheme.primary,
+                                  fontWeight: FontWeight.w600,
                                 ),
                               ),
                             ],
@@ -336,64 +512,50 @@ class _TermuxControlScreenState extends ConsumerState<TermuxControlScreen> {
                       ],
                     ),
                     const SizedBox(height: 16),
+                    if (_isDesktop)
+                      _StatusRow(
+                        label: 'Sistema: $_platformLabel',
+                        ok: true,
+                        checking: _checking,
+                      )
+                    else ...[
+                      _StatusRow(
+                        label: 'Termux instalado (F-Droid / GitHub)',
+                        ok: _termuxInstalled,
+                        checking: _checking,
+                      ),
+                      _StatusRow(
+                        label: 'Permiso RUN_COMMAND',
+                        ok: _permissionGranted,
+                        checking: _checking,
+                        trailing: !_permissionGranted && _termuxInstalled
+                            ? TextButton(
+                                onPressed: _requestPermission,
+                                child: const Text('Conceder'),
+                              )
+                            : null,
+                      ),
+                    ],
                     _StatusRow(
-                      label: 'Termux instalado (F-Droid / GitHub)',
-                      ok: _termuxInstalled,
-                      checking: _checking,
-                    ),
-                    _StatusRow(
-                      label: 'Permiso RUN_COMMAND',
-                      ok: _permissionGranted,
-                      checking: _checking,
-                      trailing: !_permissionGranted && _termuxInstalled
-                          ? TextButton(
-                              onPressed: _requestPermission,
-                              child: const Text('Conceder'),
-                            )
-                          : null,
-                    ),
-                    _StatusRow(
-                      label: 'Servidor Ollama (127.0.0.1:11434)',
-                      ok: _ollamaRunning,
-                      checking: _checking,
-                      trailing: !_ollamaRunning && _termuxInstalled
-                          ? TextButton(
-                              onPressed: _busy
-                                  ? null
-                                  : () async {
-                                      await ref
-                                          .read(termuxServiceProvider)
-                                          .startOllamaOnly(
-                                            folderName: _folderCtrl.text,
-                                          );
-                                      await Future<void>.delayed(
-                                        const Duration(seconds: 2),
-                                      );
-                                      await _checkStatus();
-                                    },
-                              child: const Text('Levantar'),
-                            )
-                          : null,
-                    ),
-                    _StatusRow(
-                      label: 'Servidor Citeva Bot (127.0.0.1:3000)',
+                      label: 'Citeva Bot (127.0.0.1:$_currentPort)',
                       ok: _botRunning,
                       checking: _checking,
                     ),
+                    if (enableOllama || _ollamaRunning)
+                      _StatusRow(
+                        label: 'Ollama opcional (127.0.0.1:11434)',
+                        ok: _ollamaRunning,
+                        checking: _checking,
+                      ),
                     const Divider(height: 20),
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
                       dense: true,
-                      title: const Text('Ejecutar git pull al iniciar'),
+                      title: const Text(
+                        'Actualizar repo (git pull) al iniciar',
+                      ),
                       value: _autoPull,
                       onChanged: (v) => setState(() => _autoPull = v),
-                    ),
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      dense: true,
-                      title: const Text('Levantar servidor Ollama al iniciar'),
-                      value: _startOllamaOnBoot,
-                      onChanged: (v) => setState(() => _startOllamaOnBoot = v),
                     ),
                   ],
                 ),
@@ -402,7 +564,9 @@ class _TermuxControlScreenState extends ConsumerState<TermuxControlScreen> {
             const SizedBox(height: 14),
             if (_statusMessage != null) ...[
               Card(
-                color: theme.colorScheme.primaryContainer.withValues(alpha: 0.35),
+                color: theme.colorScheme.primaryContainer.withValues(
+                  alpha: 0.35,
+                ),
                 child: Padding(
                   padding: const EdgeInsets.all(14),
                   child: Row(
@@ -438,18 +602,20 @@ class _TermuxControlScreenState extends ConsumerState<TermuxControlScreen> {
               )
             else ...[
               FilledButton.icon(
-                onPressed:
-                    _busy ? null : () => _startInTermux(installFirst: false),
+                onPressed: _busy
+                    ? null
+                    : () => _startInTermux(installFirst: false),
                 icon: const Icon(Icons.play_arrow_rounded),
-                label: const Text('Git pull e Iniciar Servidores'),
+                label: Text('Iniciar Citeva (puerto $_currentPort)'),
               ),
               const SizedBox(height: 10),
               FilledButton.tonalIcon(
-                onPressed:
-                    _busy ? null : () => _startInTermux(installFirst: true),
+                onPressed: _busy
+                    ? null
+                    : () => _startInTermux(installFirst: true),
                 icon: const Icon(Icons.download_for_offline_outlined),
                 label: const Text(
-                  'Primera vez: Instalar todo (Node, FFmpeg, Ollama)',
+                  'Primera vez: Instalar base para medios y arrancar',
                 ),
               ),
             ],
@@ -459,10 +625,18 @@ class _TermuxControlScreenState extends ConsumerState<TermuxControlScreen> {
                 Expanded(
                   child: OutlinedButton.icon(
                     onPressed: _termuxInstalled
-                        ? () => ref.read(termuxServiceProvider).openTermux()
+                        ? () {
+                            if (_isDesktop) {
+                              DesktopBotService().openFolder(
+                                _folderCtrl.text.trim(),
+                              );
+                            } else {
+                              ref.read(termuxServiceProvider).openTermux();
+                            }
+                          }
                         : null,
                     icon: const Icon(Icons.open_in_new_rounded),
-                    label: const Text('Abrir Termux'),
+                    label: Text(_isDesktop ? 'Abrir carpeta' : 'Abrir Termux'),
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -470,7 +644,13 @@ class _TermuxControlScreenState extends ConsumerState<TermuxControlScreen> {
                   child: OutlinedButton.icon(
                     onPressed: (_botRunning || _ollamaRunning)
                         ? () async {
-                            await ref.read(termuxServiceProvider).stopBot();
+                            if (_isDesktop) {
+                              await DesktopBotService().stopBot(
+                                _folderCtrl.text.trim(),
+                              );
+                            } else {
+                              await ref.read(termuxServiceProvider).stopBot();
+                            }
                             await Future<void>.delayed(
                               const Duration(seconds: 1),
                             );
@@ -483,92 +663,115 @@ class _TermuxControlScreenState extends ConsumerState<TermuxControlScreen> {
                 ),
               ],
             ),
-            const SizedBox(height: 16),
-            Card(
-              color: _showAllowExternalTip
-                  ? theme.colorScheme.secondaryContainer.withValues(alpha: 0.5)
-                  : null,
-              child: ExpansionTile(
-                initiallyExpanded: _showAllowExternalTip,
-                leading: const Icon(Icons.security_rounded),
-                title: const Text('Requisito único en Termux'),
-                subtitle: const Text(
-                  'Habilitar allow-external-apps = true una sola vez',
-                ),
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(
-                          'Por seguridad de Android/Termux, la primera vez ejecuta esto en Termux:',
-                          style: theme.textTheme.bodySmall,
-                        ),
-                        const SizedBox(height: 8),
-                        Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: theme.colorScheme.surfaceContainerHighest,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: const SelectableText(
-                            TermuxService.termuxAllowExternalCmd,
-                            style: TextStyle(
-                              fontFamily: 'monospace',
-                              fontSize: 12,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: OutlinedButton.icon(
-                                onPressed: _copyAllowExternalCmd,
-                                icon: const Icon(Icons.copy_rounded, size: 18),
-                                label: const Text('Copiar comando'),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: FilledButton.tonal(
-                                onPressed: () => ref
-                                    .read(termuxServiceProvider)
-                                    .openTermux(),
-                                child: const Text('Abrir Termux'),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
+            if (!_isDesktop) ...[
+              const SizedBox(height: 16),
+              Card(
+                color: _showAllowExternalTip
+                    ? theme.colorScheme.secondaryContainer.withValues(
+                        alpha: 0.5,
+                      )
+                    : null,
+                child: ExpansionTile(
+                  initiallyExpanded: _showAllowExternalTip,
+                  leading: const Icon(Icons.security_rounded),
+                  title: const Text('Requisito único en Termux'),
+                  subtitle: const Text(
+                    'Habilitar allow-external-apps = true una sola vez',
                   ),
-                ],
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            'Por seguridad de Android/Termux, la primera vez ejecuta esto en Termux:',
+                            style: theme.textTheme.bodySmall,
+                          ),
+                          const SizedBox(height: 8),
+                          Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: theme.colorScheme.surfaceContainerHighest,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: const SelectableText(
+                              TermuxService.termuxAllowExternalCmd,
+                              style: TextStyle(
+                                fontFamily: 'monospace',
+                                fontSize: 12,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: OutlinedButton.icon(
+                                  onPressed: _copyAllowExternalCmd,
+                                  icon: const Icon(
+                                    Icons.copy_rounded,
+                                    size: 18,
+                                  ),
+                                  label: const Text('Copiar comando'),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: FilledButton.tonal(
+                                  onPressed: () => ref
+                                      .read(termuxServiceProvider)
+                                      .openTermux(),
+                                  child: const Text('Abrir Termux'),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
+            ],
             const SizedBox(height: 12),
             Card(
               child: ExpansionTile(
-                leading: const Icon(Icons.folder_outlined),
-                title: const Text('Carpeta del git pull en Termux'),
+                leading: const Icon(Icons.tune_rounded),
+                title: const Text('Configuración inicial'),
                 children: [
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                     child: Column(
                       children: [
                         TextField(
-                          controller: _folderCtrl,
+                          controller: _portCtrl,
+                          keyboardType: TextInputType.number,
+                          onChanged: (_) => setState(() {}),
                           decoration: const InputDecoration(
-                            labelText: 'Carpeta dentro de \$HOME',
-                            hintText: 'bot-stickers',
+                            labelText: 'Puerto del bot (1024-65535)',
+                            hintText: '3000',
                           ),
                         ),
                         const SizedBox(height: 10),
                         TextField(
-                          controller: _repoCtrl,
+                          controller: _folderCtrl,
+                          readOnly: true,
+                          onTap: _pickFolder,
                           decoration: const InputDecoration(
-                            labelText: 'Repositorio GitHub',
+                            labelText: 'Carpeta del bot',
+                            hintText: 'Toca para buscar una carpeta',
+                            suffixIcon: Icon(Icons.folder_open_rounded),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        const SizedBox(height: 10),
+                        SizedBox(
+                          width: double.infinity,
+                          child: FilledButton.icon(
+                            onPressed: _busy ? null : _saveInitialConfig,
+                            icon: const Icon(Icons.save_rounded),
+                            label: const Text('Guardar configuración'),
                           ),
                         ),
                       ],
@@ -588,67 +791,6 @@ class _TermuxControlScreenState extends ConsumerState<TermuxControlScreen> {
               label: const Text('Explorar interfaz en Modo Demo'),
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _GitHubAccountBanner extends StatelessWidget {
-  const _GitHubAccountBanner({
-    required this.user,
-    required this.onSignOut,
-    required this.onSignIn,
-  });
-
-  final GitHubUser? user;
-  final VoidCallback onSignOut;
-  final VoidCallback onSignIn;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    if (user == null) {
-      return Card(
-        color: theme.colorScheme.errorContainer.withValues(alpha: 0.35),
-        child: ListTile(
-          leading: const Icon(Icons.lock_outline_rounded),
-          title: const Text('Sin sesión de GitHub'),
-          subtitle: const Text(
-            'Inicia sesión para validar tu acceso al repositorio.',
-          ),
-          trailing: FilledButton(
-            onPressed: onSignIn,
-            child: const Text('Entrar'),
-          ),
-        ),
-      );
-    }
-
-    return Card(
-      child: ListTile(
-        leading: CircleAvatar(
-          backgroundColor: theme.colorScheme.primaryContainer,
-          backgroundImage: user!.avatarUrl.isNotEmpty
-              ? NetworkImage(user!.avatarUrl)
-              : null,
-          child: user!.avatarUrl.isEmpty
-              ? Icon(Icons.person_rounded, color: theme.colorScheme.primary)
-              : null,
-        ),
-        title: Text(
-          '${user!.name} (@${user!.login})',
-          style: const TextStyle(fontWeight: FontWeight.w700),
-        ),
-        subtitle: Text(
-          'Acceso verificado a ${user!.repoFullName}',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-        trailing: TextButton.icon(
-          onPressed: onSignOut,
-          icon: const Icon(Icons.logout_rounded, size: 18),
-          label: const Text('Salir'),
         ),
       ),
     );

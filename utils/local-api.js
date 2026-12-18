@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { execSync } from 'node:child_process'
+import { downloadMediaMessage, prepareWAMessageMedia } from '@whiskeysockets/baileys'
 import config from '../config.js'
 import {
   agregarUsuarioPermitido,
@@ -280,6 +281,7 @@ export function crearServidorLocal({
   onRestart,
   onLogout,
   onRequestQr,
+  onQrRefresh,
   onRequestPairCode
 }) {
   const startedAt = Date.now()
@@ -294,6 +296,230 @@ export function crearServidorLocal({
   const logs = []
   const knownChats = new Map() // jid -> { jid, name, isGroup }
   const hourlyBuckets = new Map() // '19h' -> { hour, messages, commands }
+
+  // ── Resolución de nombres (contactos, LIDs y grupos) ──────────────────
+  // Baileys puede entregar JIDs @lid y @g.us; aquí se mantienen cachés de
+  // contactos, grupos y nombres push para mostrar siempre nombres reales.
+  const contactCache = new Map() // jid normalizado -> Contact
+  const groupCache = new Map() // jid de grupo -> GroupMetadata parcial
+  const pushNames = new Map() // jid normalizado -> nombre visible
+  const lidToPn = new Map()
+  const pnToLid = new Map()
+
+  function normalizarId(jid = '') {
+    const texto = String(jid || '').trim()
+    if (!texto) return ''
+    const [usuario, servidor] = texto.split('@')
+    if (!servidor) {
+      return /^\d{5,}$/.test(usuario) ? `${usuario}@s.whatsapp.net` : ''
+    }
+    return `${usuario.split(':')[0]}@${servidor}`
+  }
+
+  function limpiarNombre(raw) {
+    const texto = String(raw || '').trim()
+    if (!texto) return ''
+    const lower = texto.toLowerCase()
+    if (
+      lower.includes('@g.us') ||
+      lower.includes('@lid') ||
+      lower.endsWith('@s.whatsapp.net') ||
+      lower.endsWith('@c.us')
+    ) {
+      return ''
+    }
+    return texto
+  }
+
+  function registrarPar(a, b) {
+    const idA = normalizarId(a)
+    const idB = normalizarId(b)
+    if (!idA || !idB) return
+    if (idA.endsWith('@lid') && idB.endsWith('@s.whatsapp.net')) {
+      lidToPn.set(idA, idB)
+      pnToLid.set(idB, idA)
+    } else if (idB.endsWith('@lid') && idA.endsWith('@s.whatsapp.net')) {
+      lidToPn.set(idB, idA)
+      pnToLid.set(idA, idB)
+    }
+  }
+
+  function nombreDeContacto(c) {
+    if (!c) return ''
+    return limpiarNombre(c.name || c.notify || c.verifiedName || c.username)
+  }
+
+  function indexarContacto(contacto) {
+    if (!contacto || typeof contacto !== 'object') return
+    const ids = [contacto.id, contacto.lid, contacto.phoneNumber]
+      .map(normalizarId)
+      .filter(Boolean)
+    if (!ids.length) return
+
+    const previo = contactCache.get(ids[0]) || {}
+    const fusionado = { ...previo }
+    for (const campo of ['id', 'lid', 'phoneNumber', 'name', 'notify', 'verifiedName', 'username']) {
+      const valor = contacto[campo]
+      if (valor !== undefined && valor !== null && String(valor).trim() !== '') {
+        fusionado[campo] = valor
+      }
+    }
+    for (const id of ids) contactCache.set(id, fusionado)
+
+    const lid = normalizarId(
+      contacto.lid || (String(contacto.id || '').endsWith('@lid') ? contacto.id : '')
+    )
+    const pn = normalizarId(
+      contacto.phoneNumber ||
+        (String(contacto.id || '').endsWith('@s.whatsapp.net') ? contacto.id : '')
+    )
+    if (lid && pn) registrarPar(lid, pn)
+
+    const nombre = nombreDeContacto(fusionado)
+    if (nombre) {
+      for (const id of ids) pushNames.set(id, nombre)
+    }
+  }
+
+  function indexarContactosDeSock(sock) {
+    const contactos = sock?.store?.contacts
+    if (contactos) {
+      const valores = contactos instanceof Map ? [...contactos.values()] : Object.values(contactos)
+      for (const c of valores) indexarContacto(c)
+    }
+    const chats = sock?.store?.chats
+    if (chats) {
+      const valores = chats instanceof Map ? [...chats.values()] : Object.values(chats)
+      for (const c of valores) {
+        if (!c || typeof c !== 'object') continue
+        const id = normalizarId(c.id || c.jid)
+        if (!id) continue
+        if (id.endsWith('@g.us')) cacheGroup({ id, subject: c.subject || c.name })
+        else {
+          const nombre = limpiarNombre(c.name || c.subject)
+          if (nombre) pushNames.set(id, nombre)
+        }
+      }
+    }
+  }
+
+  function cacheGroup(grupo) {
+    if (!grupo || typeof grupo !== 'object') return
+    const id = normalizarId(grupo.id)
+    if (!id) return
+    const previo = groupCache.get(id) || {}
+    const subject = limpiarNombre(grupo.subject || grupo.name) || previo.subject || ''
+    const participantsCount =
+      grupo.participants?.length ?? grupo.size ?? previo.participantsCount ?? 0
+    groupCache.set(id, { ...previo, id, subject, participantsCount })
+    const existente = knownChats.get(id)
+    if (existente && subject) existente.name = subject
+    for (const participante of grupo.participants || []) indexarContacto(participante)
+  }
+
+  function resolverNombreUsuarioSync(jid) {
+    const id = normalizarId(jid)
+    if (!id) return ''
+    let nombre = nombreDeContacto(contactCache.get(id)) || pushNames.get(id) || ''
+    if (!nombre) {
+      const alterno = id.endsWith('@lid') ? lidToPn.get(id) : pnToLid.get(id)
+      if (alterno) {
+        nombre =
+          nombreDeContacto(contactCache.get(alterno)) ||
+          pushNames.get(alterno) ||
+          ''
+      }
+    }
+    return limpiarNombre(nombre)
+  }
+
+  async function resolverNombreUsuario(sock, jid) {
+    const id = normalizarId(jid)
+    if (!id) return ''
+    indexarContactosDeSock(sock)
+    let nombre = resolverNombreUsuarioSync(id)
+    if (nombre) return nombre
+    const lidMapping = sock?.signalRepository?.lidMapping
+    try {
+      if (id.endsWith('@lid') && lidMapping?.getPNForLID) {
+        const pn = await lidMapping.getPNForLID(id)
+        if (pn) {
+          registrarPar(id, pn)
+          nombre = resolverNombreUsuarioSync(id)
+          if (nombre) return nombre
+        }
+      } else if (id.endsWith('@s.whatsapp.net') && lidMapping?.getLIDForPN) {
+        const lid = await lidMapping.getLIDForPN(id)
+        if (lid) {
+          registrarPar(lid, id)
+          nombre = resolverNombreUsuarioSync(id)
+          if (nombre) return nombre
+        }
+      }
+    } catch {}
+    return ''
+  }
+
+  async function obtenerGruposParticipando(sock) {
+    const mapa = new Map()
+    if (sock && state.connected) {
+      try {
+        const grupos = await sock.groupFetchAllParticipating()
+        for (const g of Object.values(grupos || {})) {
+          cacheGroup(g)
+          mapa.set(normalizarId(g.id), g)
+        }
+      } catch {}
+    }
+    for (const [id, g] of groupCache.entries()) {
+      if (!mapa.has(id)) mapa.set(id, g)
+    }
+    return mapa
+  }
+
+  async function resolverNombreGrupo(sock, jid, gruposMap) {
+    const id = normalizarId(jid)
+    if (!id) return ''
+    let grupo = gruposMap?.get(id) || groupCache.get(id)
+    if (!grupo && sock && state.connected && sock.groupMetadata) {
+      try {
+        grupo = await sock.groupMetadata(id)
+        cacheGroup(grupo)
+      } catch {}
+    }
+    return limpiarNombre(
+      grupo?.subject || grupo?.name || knownChats.get(id)?.name || ''
+    )
+  }
+
+  async function enriquecerAccesos(sock, accesos) {
+    const gruposMap = await obtenerGruposParticipando(sock)
+    return Promise.all(
+      (accesos || []).map(async (entrada) => {
+        const chatJid = entrada.chat
+        const esGrupo = chatJid.endsWith('@g.us')
+        const chatName = esGrupo
+          ? await resolverNombreGrupo(sock, chatJid, gruposMap)
+          : await resolverNombreUsuario(sock, chatJid)
+        const users = await Promise.all(
+          (entrada.users || []).map(async (u) => {
+            const nombre = await resolverNombreUsuario(sock, u.jid)
+            return {
+              ...u,
+              name: nombre || undefined
+            }
+          })
+        )
+        return {
+          ...entrada,
+          chatName: chatName || undefined,
+          name: chatName || undefined,
+          isGroup: esGrupo,
+          users
+        }
+      })
+    )
+  }
 
   const state = {
     connectionState: 'disconnected', // connected | disconnected | awaiting_qr | error
@@ -400,6 +626,129 @@ export function crearServidorLocal({
     }
   }
 
+  function textosDeContenido(content) {
+    if (!content || typeof content !== 'object') return []
+    if (typeof content.text === 'string' || typeof content.caption === 'string') {
+      return [content.text, content.caption]
+        .filter((t) => typeof t === 'string' && t.trim())
+        .map((t) => t.trim())
+    }
+    const msg = content.viewOnceMessage?.message
+      || content.viewOnceMessageV2?.message
+      || content.ephemeralMessage?.message
+      || content
+    const candidatos = [
+      msg.conversation,
+      msg.extendedTextMessage?.text,
+      msg.interactiveMessage?.body?.text,
+      msg.interactiveMessage?.header?.title,
+      msg.listMessage?.description,
+      msg.buttonsMessage?.contentText,
+      msg.templateMessage?.hydratedTemplate?.hydratedContentText
+    ]
+    return [...new Set(
+      candidatos
+        .filter((t) => typeof t === 'string' && t.trim())
+        .map((t) => t.trim())
+    )]
+  }
+
+  function capturarBufferMedia(content, capturedMedia) {
+    if (!content || typeof content !== 'object') return
+    if (Buffer.isBuffer(content.sticker)) {
+      capturedMedia.push(saveResultMedia(content.sticker, 'webp', 'image/webp'))
+    } else if (Buffer.isBuffer(content.image)) {
+      capturedMedia.push(saveResultMedia(content.image, 'png', content.mimetype || 'image/png'))
+    } else if (Buffer.isBuffer(content.video)) {
+      capturedMedia.push(saveResultMedia(content.video, 'mp4', content.mimetype || 'video/mp4'))
+    } else if (Buffer.isBuffer(content.audio)) {
+      capturedMedia.push(saveResultMedia(content.audio, 'mp3', content.mimetype || 'audio/mpeg'))
+    } else if (Buffer.isBuffer(content.document)) {
+      const mime = content.mimetype || 'application/octet-stream'
+      const ext = /pdf/i.test(mime) ? 'pdf' : 'bin'
+      capturedMedia.push(saveResultMedia(content.document, ext, mime))
+    }
+  }
+
+  function crearEnvioSimulado(jid, content) {
+    const id = `app_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`
+    const [texto] = textosDeContenido(content)
+    let message = {}
+    if (texto) {
+      message = { conversation: texto }
+    } else if (Buffer.isBuffer(content?.image)) {
+      message = { imageMessage: { caption: content.caption || '' } }
+    } else if (Buffer.isBuffer(content?.video)) {
+      message = { videoMessage: { caption: content.caption || '' } }
+    } else if (Buffer.isBuffer(content?.sticker)) {
+      message = { stickerMessage: {} }
+    } else if (Buffer.isBuffer(content?.audio)) {
+      message = { audioMessage: {} }
+    } else if (Buffer.isBuffer(content?.document)) {
+      message = { documentMessage: { caption: content.caption || '' } }
+    } else if (content && typeof content === 'object') {
+      message = content
+    }
+    return {
+      key: { remoteJid: jid, fromMe: true, id },
+      message
+    }
+  }
+
+  async function capturarMediaRelay(message, jid, runId, capturedMedia) {
+    if (!message || typeof message !== 'object') return
+    const contenido = message.viewOnceMessage?.message
+      || message.viewOnceMessageV2?.message
+      || message.ephemeralMessage?.message
+      || message
+    let tipo = ''
+    if (contenido.stickerMessage) tipo = 'sticker'
+    else if (contenido.imageMessage) tipo = 'image'
+    else if (contenido.videoMessage || contenido.ptvMessage) tipo = 'video'
+    else if (contenido.audioMessage) tipo = 'audio'
+    else if (contenido.documentMessage) tipo = 'document'
+    if (!tipo) return
+
+    try {
+      const buffer = await downloadMediaMessage(
+        {
+          key: { remoteJid: jid, fromMe: true, id: runId },
+          message: contenido
+        },
+        'buffer',
+        {}
+      )
+      if (!buffer?.length) return
+      const media = contenido.stickerMessage
+        || contenido.imageMessage
+        || contenido.videoMessage
+        || contenido.ptvMessage
+        || contenido.audioMessage
+        || contenido.documentMessage
+      const mime = media?.mimetype || ''
+      if (tipo === 'sticker' || tipo === 'image') {
+        const ext = tipo === 'sticker' || /webp/i.test(mime)
+          ? 'webp'
+          : (/png/i.test(mime) ? 'png' : 'jpg')
+        capturedMedia.push(
+          saveResultMedia(buffer, ext, mime || (ext === 'webp' ? 'image/webp' : 'image/jpeg'))
+        )
+      } else if (tipo === 'video') {
+        capturedMedia.push(saveResultMedia(buffer, 'mp4', mime || 'video/mp4'))
+      } else if (tipo === 'audio') {
+        const ext = /ogg|opus/i.test(mime) ? 'ogg' : 'mp3'
+        capturedMedia.push(
+          saveResultMedia(buffer, ext, mime || (ext === 'ogg' ? 'audio/ogg' : 'audio/mpeg'))
+        )
+      } else if (tipo === 'document') {
+        const ext = /pdf/i.test(mime) ? 'pdf' : 'bin'
+        capturedMedia.push(saveResultMedia(buffer, ext, mime || 'application/octet-stream'))
+      }
+    } catch {
+      // Si el medio no se puede descargar, el comando igual conserva su texto.
+    }
+  }
+
   async function executeLocalCommand({ chat, command, args = [], mediaIds = [] }) {
     const sock = getSock()
     if (!sock || !state.connected) {
@@ -428,7 +777,9 @@ export function crearServidorLocal({
     results.unshift(entry)
     if (results.length > 100) results.length = 100
 
-    // Ejecuta en segundo plano y emite el resultado final por WS
+    // Ejecuta en segundo plano y emite el resultado final por WS.
+    // Nada de esto se envía al chat de WhatsApp: las respuestas y medios del
+    // comando se capturan únicamente para la bandeja de la app.
     ;(async () => {
       const capturedTexts = []
       const capturedMedia = []
@@ -436,20 +787,21 @@ export function crearServidorLocal({
       const wrappedSock = new Proxy(sock, {
         get(target, prop) {
           if (prop === 'sendMessage') {
-            return async (jid, content, opts) => {
-              if (content?.text) capturedTexts.push(content.text)
-              if (content?.caption) capturedTexts.push(content.caption)
-              if (Buffer.isBuffer(content?.sticker)) {
-                capturedMedia.push(saveResultMedia(content.sticker, 'webp', 'image/webp'))
-              } else if (Buffer.isBuffer(content?.image)) {
-                capturedMedia.push(saveResultMedia(content.image, 'png', content.mimetype || 'image/png'))
-              } else if (Buffer.isBuffer(content?.video)) {
-                capturedMedia.push(saveResultMedia(content.video, 'mp4', content.mimetype || 'video/mp4'))
-              } else if (Buffer.isBuffer(content?.audio)) {
-                capturedMedia.push(saveResultMedia(content.audio, 'mp3', content.mimetype || 'audio/mpeg'))
-              }
-              return target.sendMessage(jid, content, opts)
+            return async (jid, content) => {
+              capturedTexts.push(...textosDeContenido(content))
+              capturarBufferMedia(content, capturedMedia)
+              return crearEnvioSimulado(jid, content)
             }
+          }
+          if (prop === 'relayMessage') {
+            return async (jid, message) => {
+              capturedTexts.push(...textosDeContenido(message))
+              await capturarMediaRelay(message, jid, runId, capturedMedia)
+              return undefined
+            }
+          }
+          if (prop === 'sendPresenceUpdate') {
+            return async () => undefined
           }
           const val = target[prop]
           return typeof val === 'function' ? val.bind(target) : val
@@ -465,49 +817,60 @@ export function crearServidorLocal({
         if (mediaIds.length > 0 && uploadedMedia.has(mediaIds[0])) {
           const item = uploadedMedia.get(mediaIds[0])
           const buf = fs.readFileSync(item.path)
+          const mime = item.mimeType || ''
+          const filename = item.filename || ''
+          const esVideo = mime.startsWith('video/') || /\.(mp4|mov|mkv|webm)$/i.test(filename)
+          const esAudio = mime.startsWith('audio/') || /\.(mp3|ogg|opus|wav|m4a)$/i.test(filename)
+          const esSticker = /\.webp$/i.test(filename) || mime === 'image/webp'
+          const esPdf = /pdf/i.test(mime) || /\.pdf$/i.test(filename)
           let sendPayload
-          if (item.mimeType.startsWith('video/') || /\.(mp4|mov|mkv|webm)$/i.test(item.filename)) {
-            // Se envía SIN caption: el texto del comando se agrega después al
-            // contenido enviado para que la ejecución interna lo detecte.
-            sendPayload = { video: buf, mimetype: item.mimeType || 'video/mp4' }
-          } else if (item.mimeType.startsWith('audio/') || /\.(mp3|ogg|opus|wav|m4a)$/i.test(item.filename)) {
-            sendPayload = { audio: buf, mimetype: item.mimeType || 'audio/mpeg' }
-          } else if (/\.webp$/i.test(item.filename)) {
+          if (esVideo) {
+            sendPayload = { video: buf, mimetype: mime || 'video/mp4' }
+          } else if (esAudio) {
+            sendPayload = { audio: buf, mimetype: mime || 'audio/mpeg' }
+          } else if (esSticker) {
             sendPayload = { sticker: buf }
-          } else if (/pdf/i.test(item.mimeType || '') || /\.pdf$/i.test(item.filename || '')) {
+          } else if (esPdf) {
             sendPayload = {
               document: buf,
               mimetype: 'application/pdf',
-              fileName: item.filename || 'archivo.pdf'
+              fileName: filename || 'archivo.pdf'
             }
           } else {
-            sendPayload = { image: buf, mimetype: item.mimeType || 'image/jpeg' }
+            sendPayload = { image: buf, mimetype: mime || 'image/jpeg' }
           }
 
-          const sent = await sock.sendMessage(chat, sendPayload)
-          if (sent?.message) {
-            // El caption (texto del comando) se agrega DESPUÉS de enviar el
-            // media, así el comando solo lo ejecuta la ruta interna y el eco
-            // del propio envío no vuelve a dispararlo.
-            const contenidoMedia = sent.message?.videoMessage
-              || sent.message?.imageMessage
-              || sent.message?.documentMessage
-            if (fullText && contenidoMedia) contenidoMedia.caption = fullText
-            triggerMsg = sendPayload.audio || sendPayload.sticker
-              ? {
-                  key: { remoteJid: chat, fromMe: true, id: runId },
-                  message: {
-                    extendedTextMessage: {
-                      text: fullText,
-                      contextInfo: {
-                        stanzaId: sent.key.id,
-                        participant: sent.key.participant || sock.user?.id,
-                        quotedMessage: sent.message
-                      }
-                    }
+          // Se prepara el medio localmente (sin enviarlo al chat) para que los
+          // comandos puedan descargarlo desde el mensaje de activación.
+          const userJid = sock.authState?.creds?.me?.id || sock.user?.id
+          const preparado = await prepareWAMessageMedia(sendPayload, {
+            upload: sock.waUploadToServer,
+            ...(userJid ? { userJid } : {})
+          })
+          const contenidoMedia = preparado?.videoMessage
+            || preparado?.imageMessage
+            || preparado?.documentMessage
+          const esSoloAdjunto = esAudio || esSticker
+          if (esSoloAdjunto) {
+            triggerMsg = {
+              key: { remoteJid: chat, fromMe: true, id: runId },
+              message: {
+                extendedTextMessage: {
+                  text: fullText,
+                  contextInfo: {
+                    stanzaId: runId,
+                    participant: userJid,
+                    quotedMessage: preparado
                   }
                 }
-              : sent
+              }
+            }
+          } else {
+            if (fullText && contenidoMedia) contenidoMedia.caption = fullText
+            triggerMsg = {
+              key: { remoteJid: chat, fromMe: true, id: runId },
+              message: preparado
+            }
           }
         }
 
@@ -516,7 +879,8 @@ export function crearServidorLocal({
         touchHourly('command')
 
         entry.status = 'success'
-        entry.message = capturedTexts.join('\n').trim() || `Comando ${config.prefijo}${cleanCmd} completado.`
+        entry.message = [...new Set(capturedTexts)].join('\n').trim()
+          || `Comando ${config.prefijo}${cleanCmd} completado.`
         entry.media = capturedMedia
         pushLog('info', `App ejecutó ${fullText} en ${chat}`, 'local-api')
       } catch (err) {
@@ -643,8 +1007,18 @@ export function crearServidorLocal({
       }
 
       if (req.method === 'GET' && pathname === '/api/qr') {
-        // Si ya hay un QR vigente, se devuelve tal cual. Pedir uno nuevo
-        // invalidaría el que el usuario está escaneando.
+        // `?refresh=1` reinicia la conexión de vinculación y espera un QR
+        // nuevo. Sirve cuando el QR mostrado ya caducó o no se escanea.
+        if (url.searchParams.get('refresh') === '1' && !state.connected) {
+          state.qr = null
+          state.errorMessage = null
+          if (onQrRefresh) await onQrRefresh()
+          else await onRestart?.()
+          for (let i = 0; i < 40 && !state.qr; i++) {
+            await new Promise(r => setTimeout(r, 250))
+          }
+        }
+        // Sin refresco: si ya hay un QR vigente, se devuelve tal cual.
         if (!state.qr) await onRequestQr?.()
         return sendJson(res, 200, { qr: state.qr })
       }
@@ -674,28 +1048,92 @@ export function crearServidorLocal({
 
       if (req.method === 'GET' && pathname === '/api/chats') {
         const sock = getSock()
+        indexarContactosDeSock(sock)
         const list = []
+        const agregados = new Set()
         if (sock?.user?.id) {
           const myJid = `${sock.user.id.split(':')[0]}@s.whatsapp.net`
-          list.push({ jid: myJid, name: 'Tú (Chat personal)', isGroup: false })
+          list.push({
+            jid: myJid,
+            name: 'Tú (Chat personal)',
+            isGroup: false,
+            isSelf: true
+          })
+          agregados.add(myJid)
         }
-        if (sock && state.connected) {
-          try {
-            const groups = await sock.groupFetchAllParticipating()
-            for (const g of Object.values(groups || {})) {
-              list.push({
-                jid: g.id,
-                name: g.subject || g.id,
-                isGroup: true,
-                participantsCount: g.participants?.length || 0
-              })
-            }
-          } catch {}
+        const gruposMap = await obtenerGruposParticipando(sock)
+        for (const [id, g] of gruposMap.entries()) {
+          if (!id || agregados.has(id)) continue
+          agregados.add(id)
+          list.push({
+            jid: id,
+            name: limpiarNombre(g.subject || g.name) || '',
+            isGroup: true,
+            participantsCount: g.participants?.length || g.participantsCount || 0
+          })
         }
         for (const c of knownChats.values()) {
-          if (!list.some((x) => x.jid === c.jid)) list.push(c)
+          const jid = normalizarId(c.jid)
+          if (!jid || agregados.has(jid)) continue
+          agregados.add(jid)
+          const esGrupo = jid.endsWith('@g.us')
+          let nombre = ''
+          if (esGrupo) {
+            nombre = await resolverNombreGrupo(sock, jid, gruposMap)
+          } else {
+            nombre =
+              (await resolverNombreUsuario(sock, jid)) ||
+              limpiarNombre(c.name)
+          }
+          list.push({
+            jid,
+            name: nombre || '',
+            isGroup: esGrupo,
+            participantsCount: c.participantsCount
+          })
         }
-        return sendJson(res, 200, list)
+        // Chats con acceso configurado (públicos/privados) para que también
+        // aparezcan como destino aunque no hayan escrito recientemente.
+        for (const acceso of listarTodosLosAccesos()) {
+          const jid = normalizarId(acceso.chat)
+          if (!jid || agregados.has(jid)) continue
+          agregados.add(jid)
+          const esGrupo = jid.endsWith('@g.us')
+          const nombre = esGrupo
+            ? await resolverNombreGrupo(sock, jid, gruposMap)
+            : await resolverNombreUsuario(sock, jid)
+          list.push({
+            jid,
+            name: nombre || '',
+            isGroup: esGrupo,
+            participantsCount: esGrupo
+              ? gruposMap.get(jid)?.participants?.length || 0
+              : undefined
+          })
+        }
+        // Contactos privados conocidos con nombre visible, para que el selector
+        // de chat destino incluya tanto grupos como privados.
+        for (const [jid, contacto] of contactCache.entries()) {
+          if (agregados.has(jid)) continue
+          if (!jid.endsWith('@s.whatsapp.net') && !jid.endsWith('@lid')) continue
+          if (jid.endsWith('@lid') && lidToPn.has(jid)) continue
+          const nombre =
+            (await resolverNombreUsuario(sock, jid)) ||
+            nombreDeContacto(contacto) ||
+            pushNames.get(jid) ||
+            ''
+          if (!nombre) continue
+          agregados.add(jid)
+          list.push({ jid, name: nombre, isGroup: false })
+        }
+        // Grupos y luego privados, conservando el chat propio al inicio.
+        const propio = list.slice(0, sock?.user?.id ? 1 : 0)
+        const resto = list.slice(propio.length)
+        resto.sort((a, b) => {
+          if (a.isGroup !== b.isGroup) return a.isGroup ? -1 : 1
+          return String(a.name || '').localeCompare(String(b.name || ''), 'es')
+        })
+        return sendJson(res, 200, [...propio, ...resto])
       }
 
       if (req.method === 'POST' && pathname === '/api/media') {
@@ -750,7 +1188,10 @@ export function crearServidorLocal({
       }
 
       if (req.method === 'GET' && pathname === '/api/access') {
-        return sendJson(res, 200, listarTodosLosAccesos())
+        const sock = getSock()
+        indexarContactosDeSock(sock)
+        const accesos = await enriquecerAccesos(sock, listarTodosLosAccesos())
+        return sendJson(res, 200, accesos)
       }
 
       if (req.method === 'POST' && pathname === '/api/access') {
@@ -981,6 +1422,21 @@ export function crearServidorLocal({
       pushLog('info', `Sesión WhatsApp conectada (${state.number})`, 'baileys')
     },
     onDisconnected(code, motivo) {
+      // 515 es una reconexión pedida por WhatsApp tras vincular; no debe
+      // mostrarse como error en el panel.
+      if (code === 515) {
+        state.connectionState = 'connecting'
+        state.errorMessage = null
+        state.qr = null
+        state.pairingCode = null
+        broadcast('status', {
+          connected: false,
+          state: 'connecting',
+          number: state.number,
+          uptime: Math.floor((Date.now() - startedAt) / 1000)
+        })
+        return
+      }
       state.connected = false
       state.connectionState = 'disconnected'
       state.qr = null
@@ -994,16 +1450,77 @@ export function crearServidorLocal({
       })
       pushLog('warn', `Desconexión (${code ?? '?'}): ${motivo || 'sin detalle'}`, 'baileys')
     },
+    onContactsUpdated(contacts) {
+      const lista = Array.isArray(contacts) ? contacts : [contacts]
+      for (const c of lista) indexarContacto(c)
+    },
+    onGroupsUpdated(groups) {
+      const lista = Array.isArray(groups) ? groups : [groups]
+      for (const g of lista) cacheGroup(g)
+    },
+    onChatsUpdated(chats) {
+      const lista = Array.isArray(chats) ? chats : [chats]
+      for (const c of lista) {
+        if (!c || typeof c !== 'object') continue
+        const id = normalizarId(c.id || c.jid)
+        if (!id) continue
+        if (id.endsWith('@g.us')) cacheGroup({ id, subject: c.subject || c.name })
+        else {
+          const nombre = limpiarNombre(c.name || c.subject)
+          if (nombre) pushNames.set(id, nombre)
+        }
+      }
+    },
+    onLidMappings(mappings) {
+      const lista = Array.isArray(mappings) ? mappings : [mappings]
+      for (const m of lista) {
+        if (m) registrarPar(m.lid, m.pn)
+      }
+    },
     onMessageSeen(msg) {
       state.messagesProcessed += 1
       touchHourly('message')
-      const jid = msg?.key?.remoteJid
-      if (jid && !knownChats.has(jid)) {
-        knownChats.set(jid, {
-          jid,
-          name: msg.pushName ? `${msg.pushName} (${jid.split('@')[0]})` : jid,
-          isGroup: jid.endsWith('@g.us')
-        })
+      const jid = normalizarId(msg?.key?.remoteJid)
+      const jidAlt = normalizarId(msg?.key?.remoteJidAlt)
+      const participant = normalizarId(msg?.key?.participant)
+      const participantAlt = normalizarId(msg?.key?.participantAlt)
+      const esGrupo = jid.endsWith('@g.us')
+
+      registrarPar(jid, jidAlt)
+      registrarPar(participant, participantAlt)
+      const pushName = limpiarNombre(msg?.pushName)
+      if (pushName) {
+        const remitente = esGrupo
+          ? participant || participantAlt || jidAlt
+          : jid || jidAlt
+        const remitenteAlt = esGrupo
+          ? participantAlt || participant
+          : jidAlt || jid
+        if (remitente) pushNames.set(remitente, pushName)
+        if (remitenteAlt) pushNames.set(remitenteAlt, pushName)
+        const alterno =
+          lidToPn.get(remitente) || pnToLid.get(remitente) ||
+          lidToPn.get(remitenteAlt) || pnToLid.get(remitenteAlt)
+        if (alterno) pushNames.set(alterno, pushName)
+      }
+
+      if (jid) {
+        const existente = knownChats.get(jid)
+        if (!existente) {
+          const nombre = esGrupo
+            ? groupCache.get(jid)?.subject || ''
+            : resolverNombreUsuarioSync(jid)
+          knownChats.set(jid, {
+            jid,
+            name: nombre || '',
+            isGroup: esGrupo
+          })
+        } else if (!existente.name) {
+          const nombre = esGrupo
+            ? groupCache.get(jid)?.subject || ''
+            : resolverNombreUsuarioSync(jid)
+          if (nombre) existente.name = nombre
+        }
       }
     },
     onCommandExecuted({ cmd, duracion, error }) {

@@ -1,6 +1,8 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../shared/models/access_entry.dart';
 import '../../shared/models/bot_settings.dart';
 import '../../shared/models/bot_status.dart';
@@ -22,7 +24,9 @@ import '../termux/termux_service.dart';
 import '../ws/ws_service.dart';
 
 final appStorageProvider = Provider<AppStorage>((ref) {
-  throw UnimplementedError('appStorageProvider debe inicializarse en main.dart');
+  throw UnimplementedError(
+    'appStorageProvider debe inicializarse en main.dart',
+  );
 });
 
 final termuxServiceProvider = Provider<TermuxService>((ref) {
@@ -41,7 +45,9 @@ class GitHubSessionNotifier extends Notifier<GitHubUser?> {
     required String token,
     required String repoUrl,
   }) async {
-    final user = await ref.read(githubAuthServiceProvider).authenticateWithToken(
+    final user = await ref
+        .read(githubAuthServiceProvider)
+        .authenticateWithToken(
           token: token,
           repoUrlOrSlug: repoUrl,
           allowedUsers: AppStorage.envGitHubAllowedUsers,
@@ -62,8 +68,8 @@ class GitHubSessionNotifier extends Notifier<GitHubUser?> {
 
 final githubSessionProvider =
     NotifierProvider<GitHubSessionNotifier, GitHubUser?>(
-  GitHubSessionNotifier.new,
-);
+      GitHubSessionNotifier.new,
+    );
 
 class ThemeModeNotifier extends Notifier<ThemeMode> {
   @override
@@ -185,16 +191,13 @@ class AuthConfigNotifier extends Notifier<AuthConfigState> {
 
 final authConfigProvider =
     NotifierProvider<AuthConfigNotifier, AuthConfigState>(
-  AuthConfigNotifier.new,
-);
+      AuthConfigNotifier.new,
+    );
 
 final dioClientProvider = Provider<DioClient>((ref) {
   final auth = ref.watch(authConfigProvider);
   final storage = ref.watch(appStorageProvider);
-  return DioClient(
-    baseUrl: auth.baseUrl,
-    tokenProvider: storage.getToken,
-  );
+  return DioClient(baseUrl: auth.baseUrl, tokenProvider: storage.getToken);
 });
 
 final _mockRepoSingletonProvider = Provider<MockBotRepository>(
@@ -223,7 +226,9 @@ final wsServiceProvider = Provider<WebSocketService>((ref) {
   return service;
 });
 
-final wsConnectionStateProvider = StreamProvider<WsConnectionState>((ref) async* {
+final wsConnectionStateProvider = StreamProvider<WsConnectionState>((
+  ref,
+) async* {
   final auth = ref.watch(authConfigProvider);
   if (auth.demoMode) {
     yield WsConnectionState.connected;
@@ -270,6 +275,7 @@ class DashboardStatusNotifier extends AsyncNotifier<BotStatus> {
             number: asString(event.data['number'], current.number),
             uptimeSeconds: asInt(event.data['uptime'], current.uptimeSeconds),
             clearQr: connected,
+            clearError: connected,
           ),
         );
       case 'qr':
@@ -285,22 +291,34 @@ class DashboardStatusNotifier extends AsyncNotifier<BotStatus> {
           current.copyWith(
             cpuPercent: asDouble(event.data['cpu'], current.cpuPercent),
             ramMb: asDouble(event.data['ram'], current.ramMb),
-            commandsExecuted:
-                asInt(event.data['commands'], current.commandsExecuted),
-            stickersGenerated:
-                asInt(event.data['stickers'], current.stickersGenerated),
-            messagesProcessed:
-                asInt(event.data['messages'], current.messagesProcessed),
+            commandsExecuted: asInt(
+              event.data['commands'],
+              current.commandsExecuted,
+            ),
+            stickersGenerated: asInt(
+              event.data['stickers'],
+              current.stickersGenerated,
+            ),
+            messagesProcessed: asInt(
+              event.data['messages'],
+              current.messagesProcessed,
+            ),
           ),
         );
     }
   }
 
   Future<void> refresh() async {
-    state = const AsyncLoading();
-    state = await AsyncValue.guard(
-      () => ref.read(botRepositoryProvider).getStatus(),
-    );
+    final previous = state.asData?.value;
+    try {
+      state = AsyncData(await ref.read(botRepositoryProvider).getStatus());
+    } catch (error, stackTrace) {
+      if (previous != null) {
+        state = AsyncData(previous);
+        rethrow;
+      }
+      state = AsyncError(error, stackTrace);
+    }
   }
 
   Future<void> refreshQr() async {
@@ -321,7 +339,9 @@ class DashboardStatusNotifier extends AsyncNotifier<BotStatus> {
   }
 
   Future<String> requestPairingCode(String phone) async {
-    final code = await ref.read(botRepositoryProvider).requestPairingCode(phone);
+    final code = await ref
+        .read(botRepositoryProvider)
+        .requestPairingCode(phone);
     final current = state.asData?.value;
     if (current != null) {
       state = AsyncData(
@@ -337,8 +357,8 @@ class DashboardStatusNotifier extends AsyncNotifier<BotStatus> {
 
 final dashboardStatusProvider =
     AsyncNotifierProvider<DashboardStatusNotifier, BotStatus>(
-  DashboardStatusNotifier.new,
-);
+      DashboardStatusNotifier.new,
+    );
 
 final healthProvider = FutureProvider<HealthInfo>((ref) async {
   return ref.watch(botRepositoryProvider).getHealth();
@@ -363,8 +383,8 @@ class FavoriteCommandsNotifier extends Notifier<Set<String>> {
 
 final favoriteCommandsProvider =
     NotifierProvider<FavoriteCommandsNotifier, Set<String>>(
-  FavoriteCommandsNotifier.new,
-);
+      FavoriteCommandsNotifier.new,
+    );
 
 final commandsCatalogProvider = FutureProvider<List<CommandDef>>((ref) async {
   return ref.watch(botRepositoryProvider).getCommands();
@@ -376,6 +396,7 @@ final chatsProvider = FutureProvider<List<ChatInfo>>((ref) async {
 
 class ResultsNotifier extends AsyncNotifier<List<CommandResult>> {
   StreamSubscription<WsEvent>? _wsSub;
+  final Map<String, Completer<CommandResult>> _waiters = {};
 
   @override
   Future<List<CommandResult>> build() async {
@@ -394,6 +415,14 @@ class ResultsNotifier extends AsyncNotifier<List<CommandResult>> {
     return repo.getResults();
   }
 
+  void _notifyWaiters(CommandResult result) {
+    if (!result.status.isTerminal) return;
+    final waiter = _waiters.remove(result.id);
+    if (waiter != null && !waiter.isCompleted) {
+      waiter.complete(result);
+    }
+  }
+
   void _onWsEvent(WsEvent event) {
     if (event.type != 'command.result') return;
     final incoming = CommandResult.fromJson(event.data);
@@ -406,12 +435,60 @@ class ResultsNotifier extends AsyncNotifier<List<CommandResult>> {
     } else {
       state = AsyncData([incoming, ...current]);
     }
+    _notifyWaiters(incoming);
   }
 
   void prependLocal(CommandResult result) {
     final current = state.asData?.value ?? const <CommandResult>[];
-    if (current.any((r) => r.id == result.id)) return;
-    state = AsyncData([result, ...current]);
+    if (!current.any((r) => r.id == result.id)) {
+      state = AsyncData([result, ...current]);
+    }
+    _notifyWaiters(result);
+  }
+
+  Future<CommandResult> waitForResult(
+    String id, {
+    Duration timeout = const Duration(minutes: 15),
+  }) async {
+    final initial = state.asData?.value ?? const <CommandResult>[];
+    for (final existing in initial) {
+      if (existing.id == id && existing.status.isTerminal) return existing;
+    }
+
+    final completer = Completer<CommandResult>();
+    _waiters[id] = completer;
+    final repo = ref.read(botRepositoryProvider);
+    var polling = false;
+    final timer = Timer.periodic(const Duration(seconds: 1), (_) async {
+      if (completer.isCompleted || polling) return;
+      polling = true;
+      try {
+        final results = await repo.getResults();
+        for (final item in results) {
+          if (item.id == id && item.status.isTerminal) {
+            if (!completer.isCompleted) completer.complete(item);
+            break;
+          }
+        }
+      } catch (_) {
+        // El WebSocket o el siguiente sondeo resolverán el resultado.
+      } finally {
+        polling = false;
+      }
+    });
+
+    try {
+      return await completer.future.timeout(timeout);
+    } on TimeoutException {
+      final latest = state.asData?.value ?? const <CommandResult>[];
+      for (final item in latest) {
+        if (item.id == id) return item;
+      }
+      rethrow;
+    } finally {
+      timer.cancel();
+      if (identical(_waiters[id], completer)) _waiters.remove(id);
+    }
   }
 
   Future<void> refresh() async {
@@ -424,8 +501,8 @@ class ResultsNotifier extends AsyncNotifier<List<CommandResult>> {
 
 final resultsProvider =
     AsyncNotifierProvider<ResultsNotifier, List<CommandResult>>(
-  ResultsNotifier.new,
-);
+      ResultsNotifier.new,
+    );
 
 class AccessNotifier extends AsyncNotifier<List<ChatAccess>> {
   StreamSubscription<WsEvent>? _wsSub;
@@ -474,8 +551,7 @@ class AccessNotifier extends AsyncNotifier<List<ChatAccess>> {
   }
 }
 
-final accessProvider =
-    AsyncNotifierProvider<AccessNotifier, List<ChatAccess>>(
+final accessProvider = AsyncNotifierProvider<AccessNotifier, List<ChatAccess>>(
   AccessNotifier.new,
 );
 
@@ -521,7 +597,9 @@ final logsProvider = AsyncNotifierProvider<LogsNotifier, List<LogEntry>>(
   LogsNotifier.new,
 );
 
-final settingsProvider =
-    FutureProvider.family<BotSettings, String?>((ref, chatId) async {
+final settingsProvider = FutureProvider.family<BotSettings, String?>((
+  ref,
+  chatId,
+) async {
   return ref.watch(botRepositoryProvider).getSettings(chat: chatId);
 });

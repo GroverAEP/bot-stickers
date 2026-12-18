@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+
 import '../../shared/models/access_entry.dart';
 import '../../shared/models/bot_settings.dart';
 import '../../shared/models/bot_status.dart';
@@ -48,7 +49,10 @@ class RemoteBotRepository implements BotRepository {
   @override
   Future<String?> getQr() async {
     try {
-      final res = await _dio.get<dynamic>(ApiEndpoints.qr);
+      final res = await _dio.get<dynamic>(
+        ApiEndpoints.qr,
+        queryParameters: {'refresh': '1'},
+      );
       final map = asJsonMap(res.data);
       final qr = map['qr']?.toString();
       if (qr == null || qr.trim().isEmpty) return null;
@@ -241,7 +245,9 @@ class RemoteBotRepository implements BotRepository {
     try {
       final res = await _dio.get<dynamic>(
         ApiEndpoints.settings,
-        queryParameters: chat != null && chat.isNotEmpty ? {'chat': chat} : null,
+        queryParameters: chat != null && chat.isNotEmpty
+            ? {'chat': chat}
+            : null,
       );
       return BotSettings.fromJson(asJsonMap(res.data), chatId: chat);
     } catch (e) {
@@ -259,10 +265,7 @@ class RemoteBotRepository implements BotRepository {
             : null,
         data: settings.toJson(),
       );
-      return BotSettings.fromJson(
-        asJsonMap(res.data),
-        chatId: settings.chatId,
-      );
+      return BotSettings.fromJson(asJsonMap(res.data), chatId: settings.chatId);
     } catch (e) {
       throw AppErrorMapper.map(e);
     }

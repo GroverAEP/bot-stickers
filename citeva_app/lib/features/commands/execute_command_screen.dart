@@ -3,6 +3,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+
 import '../../core/api/default_commands_catalog.dart';
 import '../../core/state/app_providers.dart';
 import '../../core/utils/app_error.dart';
@@ -28,12 +29,16 @@ class ExecuteCommandScreen extends ConsumerStatefulWidget {
       _ExecuteCommandScreenState();
 }
 
+enum _ChatTargetType { privado, grupo }
+
 class _ExecuteCommandScreenState extends ConsumerState<ExecuteCommandScreen> {
   late CommandDef _selectedCommand;
   String? _selectedChatJid;
+  _ChatTargetType _chatTarget = _ChatTargetType.privado;
 
   final TextEditingController _argsCtrl = TextEditingController();
   final TextEditingController _packLinkCtrl = TextEditingController();
+  final TextEditingController _chatSearchCtrl = TextEditingController();
   final List<String> _packLinks = [];
 
   PlatformFile? _pickedFile;
@@ -68,7 +73,55 @@ class _ExecuteCommandScreenState extends ConsumerState<ExecuteCommandScreen> {
     _uploadCancelToken?.cancel('Pantalla cerrada');
     _argsCtrl.dispose();
     _packLinkCtrl.dispose();
+    _chatSearchCtrl.dispose();
     super.dispose();
+  }
+
+  ChatInfo? _chatPorDefecto(List<ChatInfo> chats) {
+    for (final chat in chats) {
+      if (chat.isSelf && !chat.isGroup) return chat;
+    }
+    for (final chat in chats) {
+      if (!chat.isGroup) return chat;
+    }
+    return chats.isEmpty ? null : chats.first;
+  }
+
+  List<ChatInfo> _chatsDelTipo(List<ChatInfo> chats) {
+    final esGrupo = _chatTarget == _ChatTargetType.grupo;
+    final query = _chatSearchCtrl.text.trim().toLowerCase();
+    return chats.where((chat) {
+      if (chat.isGroup != esGrupo) return false;
+      if (query.isEmpty) return true;
+      return chat.displayName.toLowerCase().contains(query);
+    }).toList();
+  }
+
+  String? _chatActivo(List<ChatInfo> chats, List<ChatInfo> filtrados) {
+    if (filtrados.isEmpty) return null;
+    final seleccionado = filtrados.where((c) => c.jid == _selectedChatJid);
+    if (seleccionado.isNotEmpty) return seleccionado.first.jid;
+    if (_chatTarget == _ChatTargetType.privado) {
+      final propio = _chatPorDefecto(chats);
+      if (propio != null && filtrados.any((c) => c.jid == propio.jid)) {
+        return propio.jid;
+      }
+    }
+    return filtrados.first.jid;
+  }
+
+  void _cambiarTipoChat(_ChatTargetType tipo, List<ChatInfo> chats) {
+    final delTipo = chats
+        .where((c) => c.isGroup == (tipo == _ChatTargetType.grupo))
+        .toList();
+    setState(() {
+      _chatTarget = tipo;
+      if (!delTipo.any((c) => c.jid == _selectedChatJid)) {
+        _selectedChatJid = tipo == _ChatTargetType.privado
+            ? _chatPorDefecto(chats)?.jid
+            : (delTipo.isEmpty ? null : delTipo.first.jid);
+      }
+    });
   }
 
   List<String> _buildArgsList() {
@@ -88,9 +141,7 @@ class _ExecuteCommandScreenState extends ConsumerState<ExecuteCommandScreen> {
       _ => FileType.any,
     };
 
-    final files = await FilePicker.pickFiles(
-      type: fileType,
-    );
+    final files = await FilePicker.pickFiles(type: fileType);
     if (files.isEmpty) return;
 
     final file = files.first;
@@ -115,7 +166,9 @@ class _ExecuteCommandScreenState extends ConsumerState<ExecuteCommandScreen> {
     });
 
     try {
-      final uploaded = await ref.read(botRepositoryProvider).uploadMedia(
+      final uploaded = await ref
+          .read(botRepositoryProvider)
+          .uploadMedia(
             filePath: file.path!,
             filename: file.name,
             cancelToken: cancelToken,
@@ -139,9 +192,8 @@ class _ExecuteCommandScreenState extends ConsumerState<ExecuteCommandScreen> {
           _pickedFile = null;
         }
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(mapped.message)),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(mapped.message)));
     }
   }
 
@@ -155,9 +207,8 @@ class _ExecuteCommandScreenState extends ConsumerState<ExecuteCommandScreen> {
     final candidates = CommandValidators.splitPackLinks(raw);
     for (final link in candidates) {
       if (!CommandValidators.isValidHttpUrl(link)) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('URL inválida: $link')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('URL inválida: $link')));
         return;
       }
     }
@@ -174,9 +225,12 @@ class _ExecuteCommandScreenState extends ConsumerState<ExecuteCommandScreen> {
     });
   }
 
-  Future<void> _submit(List<ChatInfo> chats, String prefix) async {
-    final chatJid = _selectedChatJid ?? (chats.isNotEmpty ? chats.first.jid : '');
-    if (chatJid.isEmpty) {
+  Future<void> _submit(
+    List<ChatInfo> chats,
+    String prefix,
+    String? chatJid,
+  ) async {
+    if (chatJid == null || chatJid.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Selecciona un chat destino.')),
       );
@@ -206,49 +260,133 @@ class _ExecuteCommandScreenState extends ConsumerState<ExecuteCommandScreen> {
     }
     setState(() => _validationError = null);
 
-    final previewText = '$prefix${_selectedCommand.name} ${args.join(' ')}'.trim();
+    final previewText = '$prefix${_selectedCommand.name} ${args.join(' ')}'
+        .trim();
     final chatName = chats
         .firstWhere(
           (c) => c.jid == chatJid,
-          orElse: () => ChatInfo(jid: chatJid, name: chatJid, isGroup: false),
+          orElse: () => ChatInfo(
+            jid: chatJid,
+            name: '',
+            isGroup: chatJid.endsWith('@g.us'),
+          ),
         )
-        .name;
+        .displayName;
 
     final confirmed = await showConfirmDialog(
       context,
       title: 'Confirmar ejecución',
-      message: 'Se enviará "$previewText" al chat "$chatName".',
+      message: 'Se ejecutará "$previewText" para el chat "$chatName".',
       confirmLabel: 'Ejecutar',
     );
     if (!confirmed || !mounted) return;
 
+    final messenger = ScaffoldMessenger.of(context);
+    final router = GoRouter.of(context);
+    final notifier = ref.read(resultsProvider.notifier);
+    final errorColor = Theme.of(context).colorScheme.error;
+
     setState(() => _submitting = true);
     try {
-      final result = await ref.read(botRepositoryProvider).runCommand(
+      final result = await ref
+          .read(botRepositoryProvider)
+          .runCommand(
             chat: chatJid,
             command: _selectedCommand.name,
             args: args,
-            mediaIds: _uploadedMedia != null ? [_uploadedMedia!.mediaId] : const [],
+            mediaIds: _uploadedMedia != null
+                ? [_uploadedMedia!.mediaId]
+                : const [],
           );
-      ref.read(resultsProvider.notifier).prependLocal(result);
+      notifier.prependLocal(result);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            result.message ?? 'Comando .$result enviado (${result.status.labelEs}).',
-          ),
-          action: SnackBarAction(
-            label: 'Ver resultados',
-            onPressed: () => context.go('/results'),
+
+      messenger.hideCurrentSnackBar();
+      messenger.showSnackBar(
+        const SnackBar(
+          duration: Duration(minutes: 15),
+          content: Row(
+            children: [
+              SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+              SizedBox(width: 12),
+              Expanded(child: Text('Ejecutando comando')),
+            ],
           ),
         ),
       );
+
+      setState(() => _submitting = false);
       context.pop();
+
+      CommandResult completed;
+      try {
+        if (result.status.isTerminal) {
+          await Future<void>.delayed(const Duration(milliseconds: 450));
+          completed = result;
+        } else {
+          completed = await notifier.waitForResult(result.id);
+        }
+      } catch (_) {
+        messenger.hideCurrentSnackBar();
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text('No se pudo confirmar la ejecución del comando.'),
+          ),
+        );
+        return;
+      }
+
+      messenger.hideCurrentSnackBar();
+      if (completed.status == CommandRunStatus.error) {
+        final detalle = completed.message?.trim() ?? '';
+        messenger.showSnackBar(
+          SnackBar(
+            backgroundColor: errorColor,
+            content: Row(
+              children: [
+                const Icon(Icons.error_outline_rounded, color: Colors.white),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    detalle.isNotEmpty
+                        ? 'Error: $detalle'
+                        : 'Error al ejecutar el comando',
+                  ),
+                ),
+              ],
+            ),
+            action: SnackBarAction(
+              label: 'Ver resultados',
+              textColor: Colors.white,
+              onPressed: () => router.go('/results'),
+            ),
+          ),
+        );
+      } else {
+        messenger.showSnackBar(
+          SnackBar(
+            content: const Row(
+              children: [
+                Icon(Icons.check_circle_rounded, color: Colors.white),
+                SizedBox(width: 10),
+                Expanded(child: Text('Comando ejecutado')),
+              ],
+            ),
+            action: SnackBarAction(
+              label: 'Ver resultados',
+              onPressed: () => router.go('/results'),
+            ),
+          ),
+        );
+      }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(AppErrorMapper.map(e).message)),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(AppErrorMapper.map(e).message)));
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
@@ -258,19 +396,17 @@ class _ExecuteCommandScreenState extends ConsumerState<ExecuteCommandScreen> {
   Widget build(BuildContext context) {
     final chatsAsync = ref.watch(chatsProvider);
     final commandsAsync = ref.watch(commandsCatalogProvider);
-    final prefix = ref.watch(dashboardStatusProvider).asData?.value.prefix ?? '.';
+    final prefix =
+        ref.watch(dashboardStatusProvider).asData?.value.prefix ?? '.';
     final theme = Theme.of(context);
 
-    final allCommands =
-        commandsAsync.asData?.value ?? kDefaultCitevaCommands;
+    final allCommands = commandsAsync.asData?.value ?? kDefaultCitevaCommands;
     final argsPreview = _buildArgsList().join(' ');
     final commandPreview =
         '$prefix${_selectedCommand.name}${argsPreview.isNotEmpty ? ' $argsPreview' : ''}';
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text('Ejecutar $prefix${_selectedCommand.name}'),
-      ),
+      appBar: AppBar(title: Text('Ejecutar $prefix${_selectedCommand.name}')),
       body: chatsAsync.when(
         loading: () =>
             const StateLoadingView(message: 'Cargando chats disponibles...'),
@@ -279,8 +415,8 @@ class _ExecuteCommandScreenState extends ConsumerState<ExecuteCommandScreen> {
           onRetry: () => ref.invalidate(chatsProvider),
         ),
         data: (chats) {
-          final activeChat = _selectedChatJid ??
-              (chats.isNotEmpty ? chats.first.jid : null);
+          final chatsFiltrados = _chatsDelTipo(chats);
+          final activeChat = _chatActivo(chats, chatsFiltrados);
 
           return ListView(
             padding: const EdgeInsets.all(16),
@@ -341,38 +477,119 @@ class _ExecuteCommandScreenState extends ConsumerState<ExecuteCommandScreen> {
               ),
               const SizedBox(height: 16),
               // Chat destino
-              DropdownButtonFormField<String>(
-                initialValue: activeChat,
-                decoration: const InputDecoration(
-                  labelText: 'Chat destino',
-                  prefixIcon: Icon(Icons.chat_bubble_outline_rounded),
-                ),
-                items: chats
-                    .map(
-                      (c) => DropdownMenuItem(
-                        value: c.jid,
-                        child: Row(
+              if (chats.isEmpty)
+                const Card(
+                  child: Padding(
+                    padding: EdgeInsets.all(14),
+                    child: Text(
+                      'No hay chats disponibles todavía. Vincula WhatsApp o espera a que el bot reciba mensajes.',
+                    ),
+                  ),
+                )
+              else
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
                           children: [
                             Icon(
-                              c.isGroup
-                                  ? Icons.groups_outlined
-                                  : Icons.person_outline,
-                              size: 18,
+                              Icons.chat_bubble_outline_rounded,
+                              color: theme.colorScheme.primary,
                             ),
                             const SizedBox(width: 8),
-                            Flexible(
-                              child: Text(
-                                c.name,
-                                overflow: TextOverflow.ellipsis,
+                            Text(
+                              'Chat destino',
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
                           ],
                         ),
-                      ),
-                    )
-                    .toList(),
-                onChanged: (val) => setState(() => _selectedChatJid = val),
-              ),
+                        const SizedBox(height: 10),
+                        SegmentedButton<_ChatTargetType>(
+                          segments: const [
+                            ButtonSegment(
+                              value: _ChatTargetType.privado,
+                              icon: Icon(Icons.person_rounded),
+                              label: Text('Privado'),
+                            ),
+                            ButtonSegment(
+                              value: _ChatTargetType.grupo,
+                              icon: Icon(Icons.groups_rounded),
+                              label: Text('Grupo'),
+                            ),
+                          ],
+                          selected: {_chatTarget},
+                          onSelectionChanged: (seleccion) {
+                            if (seleccion.isNotEmpty) {
+                              _cambiarTipoChat(seleccion.first, chats);
+                            }
+                          },
+                        ),
+                        const SizedBox(height: 10),
+                        TextField(
+                          controller: _chatSearchCtrl,
+                          onChanged: (_) => setState(() {}),
+                          decoration: InputDecoration(
+                            labelText: _chatTarget == _ChatTargetType.privado
+                                ? 'Buscar chat privado'
+                                : 'Buscar grupo',
+                            hintText: 'Escribe el nombre...',
+                            prefixIcon: const Icon(Icons.search_rounded),
+                            suffixIcon: _chatSearchCtrl.text.isEmpty
+                                ? null
+                                : IconButton(
+                                    tooltip: 'Limpiar búsqueda',
+                                    onPressed: () {
+                                      _chatSearchCtrl.clear();
+                                      setState(() {});
+                                    },
+                                    icon: const Icon(Icons.clear_rounded),
+                                  ),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        if (chatsFiltrados.isEmpty)
+                          Text(
+                            _chatSearchCtrl.text.trim().isEmpty
+                                ? 'No hay chats ${_chatTarget == _ChatTargetType.privado ? 'privados' : 'grupales'} disponibles.'
+                                : 'No se encontraron chats con ese nombre.',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          )
+                        else
+                          DropdownButtonFormField<String>(
+                            key: ValueKey(activeChat),
+                            initialValue: activeChat,
+                            isExpanded: true,
+                            decoration: const InputDecoration(
+                              labelText: 'Seleccionar chat',
+                              prefixIcon: Icon(Icons.forum_rounded),
+                            ),
+                            items: chatsFiltrados
+                                .map(
+                                  (c) => DropdownMenuItem(
+                                    value: c.jid,
+                                    child: Text(
+                                      c.isSelf
+                                          ? '⭐ ${c.displayName}'
+                                          : '${c.isGroup ? '👥' : '👤'} ${c.displayName}',
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                )
+                                .toList(),
+                            onChanged: (val) =>
+                                setState(() => _selectedChatJid = val),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
               const SizedBox(height: 16),
               // Constructor de enlaces para .packn / .packa o campo de argumentos
               if (_selectedCommand.isPackBuilder)
@@ -385,8 +602,9 @@ class _ExecuteCommandScreenState extends ConsumerState<ExecuteCommandScreen> {
               if (_validationError != null && !_validationError!.isValid) ...[
                 const SizedBox(height: 14),
                 Card(
-                  color:
-                      theme.colorScheme.errorContainer.withValues(alpha: 0.4),
+                  color: theme.colorScheme.errorContainer.withValues(
+                    alpha: 0.4,
+                  ),
                   child: Padding(
                     padding: const EdgeInsets.all(14),
                     child: Column(
@@ -451,8 +669,9 @@ class _ExecuteCommandScreenState extends ConsumerState<ExecuteCommandScreen> {
               ),
               const SizedBox(height: 20),
               FilledButton.icon(
-                onPressed:
-                    _submitting ? null : () => _submit(chats, prefix),
+                onPressed: _submitting
+                    ? null
+                    : () => _submit(chats, prefix, activeChat),
                 icon: _submitting
                     ? const SizedBox(
                         width: 18,
@@ -584,7 +803,10 @@ class _ExecuteCommandScreenState extends ConsumerState<ExecuteCommandScreen> {
                   contentPadding: EdgeInsets.zero,
                   leading: CircleAvatar(
                     radius: 12,
-                    child: Text('${i + 1}', style: const TextStyle(fontSize: 11)),
+                    child: Text(
+                      '${i + 1}',
+                      style: const TextStyle(fontSize: 11),
+                    ),
                   ),
                   title: Text(
                     _packLinks[i],

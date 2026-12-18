@@ -27,6 +27,9 @@ enum CommandRunStatus {
     }
   }
 
+  bool get isTerminal =>
+      this == CommandRunStatus.success || this == CommandRunStatus.error;
+
   String get labelEs {
     switch (this) {
       case CommandRunStatus.queued:

@@ -1,0 +1,24 @@
+# Dependencias instaladas dentro de .venv (Python 3.12)
+# torch/torchaudio se instalan aparte desde el índice CPU:
+#   pip install torch torchaudio --index-url https://download.pytorch.org/whl/cpu
+torch
+torchaudio
+numpy<2
+scipy
+librosa
+soundfile
+av
+faiss-cpu
+pyworld
+praat-parselmouth
+torchcrepe
+omegaconf
+loguru
+requests
+tqdm
+transformers==4.46.3
+tokenizers<0.21
+huggingface_hub
+demucs
+# rvc-python se instala aparte con --no-deps (ver setup.sh): su fairseq no
+# compila en Python 3.12 y fija faiss-cpu==1.7.3, que no tiene wheel para 3.12.

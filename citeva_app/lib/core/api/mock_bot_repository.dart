@@ -35,6 +35,7 @@ class MockBotRepository implements BotRepository {
       jid: '51928250746@s.whatsapp.net',
       name: 'Tú (Chat personal)',
       isGroup: false,
+      isSelf: true,
     ),
     ChatInfo(
       jid: '1234567890-123456@g.us',
