@@ -9,6 +9,7 @@ import '../../shared/models/bot_status.dart';
 import '../../shared/models/chat_info.dart';
 import '../../shared/models/command_def.dart';
 import '../../shared/models/command_result.dart';
+import '../../shared/models/fish_config.dart';
 import '../../shared/models/health_info.dart';
 import '../../shared/models/log_entry.dart';
 import 'bot_repository.dart';
@@ -23,6 +24,9 @@ class MockBotRepository implements BotRepository {
   final Map<String, BotSettings> _chatOverrides = {};
   final List<CommandResult> _results = [];
   final List<LogEntry> _logs = [];
+  final List<String> _fishKeys = [];
+  String _fishModelo = 's2.1-pro';
+  final Map<String, String> _fishVoices = {};
   late List<ChatAccess> _accessList;
   WhatsAppConnectionState _connectionState = WhatsAppConnectionState.connected;
   int _runCounter = 100;
@@ -465,6 +469,75 @@ class MockBotRepository implements BotRepository {
     }
     _chatOverrides[settings.chatId!] = settings;
     return settings;
+  }
+
+  FishConfig _fishConfig({String? chat}) {
+    final keys = _fishKeys
+        .map((k) => k.length <= 8
+            ? '***'
+            : '${k.substring(0, 4)}…${k.substring(k.length - 4)}')
+        .toList();
+    return FishConfig(
+      chat: chat,
+      keys: keys,
+      keysCount: _fishKeys.length,
+      modelo: _fishModelo,
+      vozChat: chat != null && chat.isNotEmpty ? (_fishVoices[chat] ?? '') : '',
+    );
+  }
+
+  @override
+  Future<FishConfig> getFishConfig({String? chat}) async {
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    return _fishConfig(chat: chat);
+  }
+
+  @override
+  Future<FishConfig> addFishKey(String key, {String? chat}) async {
+    final clean = key.trim();
+    if (clean.isEmpty) throw Exception('La API key está vacía.');
+    if (_fishKeys.length >= 4) {
+      throw Exception('Ya hay 4 API keys guardadas.');
+    }
+    _fishKeys.add(clean);
+    return _fishConfig(chat: chat);
+  }
+
+  @override
+  Future<FishConfig> clearFishKeys({String? chat}) async {
+    _fishKeys.clear();
+    return _fishConfig(chat: chat);
+  }
+
+  @override
+  Future<FishConfig> setFishModel(String? modelo, {String? chat}) async {
+    _fishModelo = (modelo == null || modelo.isEmpty || modelo == 'reset')
+        ? 's2.1-pro'
+        : modelo;
+    return _fishConfig(chat: chat);
+  }
+
+  @override
+  Future<void> setFishVoice({required String chat, String? voz}) async {
+    final clean = (voz ?? '').trim();
+    if (clean.isEmpty) {
+      _fishVoices.remove(chat);
+    } else {
+      _fishVoices[chat] = clean;
+    }
+  }
+
+  @override
+  Future<List<FishVoice>> searchFishVoices(String query) async {
+    const voces = [
+      FishVoice(id: 'voz-demo-1', titulo: 'Voz Demo Femenina', idiomas: ['es']),
+      FishVoice(id: 'voz-demo-2', titulo: 'Voz Demo Masculina', idiomas: ['es']),
+    ];
+    final q = query.trim().toLowerCase();
+    if (q.isEmpty) return voces;
+    return voces
+        .where((v) => v.titulo.toLowerCase().contains(q) || v.id.contains(q))
+        .toList();
   }
 
   @override

@@ -33,7 +33,7 @@ class AppStorage {
   static const String _keyEnableChangeVoice = 'citeva_enable_changevoice';
   static const String _keyGithubToken = 'citeva_github_token';
   static const String _keyGithubUser = 'citeva_github_user';
-  static const String _keyCachedChats = 'citeva_cached_chats';
+  static const String _keyCachedChats = 'citeva_cached_chats_v2';
 
   String? _memoryTokenFallback;
   String? _memoryGithubTokenFallback;

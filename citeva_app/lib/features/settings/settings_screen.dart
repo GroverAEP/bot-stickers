@@ -5,6 +5,7 @@ import '../../core/state/app_providers.dart';
 import '../../core/utils/app_error.dart';
 import '../../shared/models/bot_settings.dart';
 import '../../shared/models/chat_info.dart';
+import '../../shared/models/fish_config.dart';
 import '../../shared/widgets/confirm_dialogs.dart';
 import '../../shared/widgets/state_views.dart';
 
@@ -37,6 +38,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   late final TextEditingController _iaHilosCtrl;
   late final TextEditingController _iaKeepAliveCtrl;
   late final TextEditingController _portCtrl;
+  final TextEditingController _fishKeyCtrl = TextEditingController();
+  final TextEditingController _fishVoiceCtrl = TextEditingController();
+  final TextEditingController _fishSearchCtrl = TextEditingController();
+  bool _fishBusy = false;
+  bool _fishSearchBusy = false;
+  List<FishVoice> _fishVoices = const [];
+  String? _fishSyncedKey;
 
   @override
   void initState() {
@@ -79,6 +87,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     _iaHilosCtrl.dispose();
     _iaKeepAliveCtrl.dispose();
     _portCtrl.dispose();
+    _fishKeyCtrl.dispose();
+    _fishVoiceCtrl.dispose();
+    _fishSearchCtrl.dispose();
     super.dispose();
   }
 
@@ -99,6 +110,257 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     _iaCtxCtrl.text = '${s.iaNumCtx}';
     _iaHilosCtrl.text = '${s.iaNumThread}';
     _iaKeepAliveCtrl.text = s.iaKeepAlive;
+  }
+
+  Future<void> _fishAction(
+    Future<void> Function() action,
+    String okMessage,
+  ) async {
+    setState(() => _fishBusy = true);
+    try {
+      await action();
+      ref.invalidate(fishConfigProvider(_selectedChatId));
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(okMessage)));
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(AppErrorMapper.map(e).message)));
+    } finally {
+      if (mounted) setState(() => _fishBusy = false);
+    }
+  }
+
+  Widget _buildFishCard(ThemeData theme, FishConfig cfg) {
+    final repo = ref.read(botRepositoryProvider);
+    final chatId = _selectedChatId;
+    final syncKey = '${chatId ?? ''}|${cfg.vozChat}';
+    if (_fishSyncedKey != syncKey) {
+      _fishSyncedKey = syncKey;
+      _fishVoiceCtrl.text = cfg.vozChat;
+    }
+    final modelos = cfg.modelos.contains(cfg.modelo)
+        ? cfg.modelos
+        : [cfg.modelo, ...cfg.modelos];
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Fish Audio (voz / TTS)',
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'API keys guardadas: ${cfg.keysCount}/${cfg.maxKeys}',
+              style: theme.textTheme.bodySmall,
+            ),
+            if (cfg.keys.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              ...cfg.keys.map(
+                (k) => Text('• $k', style: theme.textTheme.bodySmall),
+              ),
+            ],
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _fishKeyCtrl,
+                    obscureText: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Nueva API key de Fish',
+                      hintText: 'sk-fish-...',
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                FilledButton.tonal(
+                  onPressed: _fishBusy
+                      ? null
+                      : () {
+                          final key = _fishKeyCtrl.text.trim();
+                          if (key.isEmpty) return;
+                          _fishAction(() async {
+                            await repo.addFishKey(key, chat: chatId);
+                            _fishKeyCtrl.clear();
+                          }, 'API key agregada a Fish Audio.');
+                        },
+                  child: const Text('Agregar'),
+                ),
+              ],
+            ),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                onPressed: _fishBusy || cfg.keysCount == 0
+                    ? null
+                    : () => _fishAction(
+                        () => repo.clearFishKeys(chat: chatId),
+                        'API keys de Fish eliminadas.',
+                      ),
+                icon: const Icon(Icons.delete_sweep_outlined),
+                label: const Text('Borrar todas las keys'),
+              ),
+            ),
+            const SizedBox(height: 4),
+            DropdownButtonFormField<String>(
+              key: ValueKey('fish-modelo-${cfg.modelo}'),
+              initialValue: cfg.modelo,
+              decoration: const InputDecoration(
+                labelText: 'Modelo de Fish Audio',
+              ),
+              items: modelos
+                  .map(
+                    (m) => DropdownMenuItem(
+                      value: m,
+                      child: Text(m),
+                    ),
+                  )
+                  .toList(),
+              onChanged: _fishBusy
+                  ? null
+                  : (val) {
+                      if (val == null) return;
+                      _fishAction(
+                        () => repo.setFishModel(val, chat: chatId),
+                        'Modelo de Fish guardado ($val).',
+                      );
+                    },
+            ),
+            const Divider(height: 24),
+            if (chatId == null)
+              Text(
+                'Selecciona un grupo arriba en "Configurar para" para elegir su voz de Fish.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              )
+            else ...[
+              Text(
+                'Voz para este grupo',
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _fishVoiceCtrl,
+                decoration: InputDecoration(
+                  labelText: 'ID de voz (reference_id)',
+                  hintText: cfg.vozDefault.isNotEmpty
+                      ? 'Por defecto: ${cfg.vozDefault}'
+                      : 'Vacío = voz por defecto',
+                ),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  FilledButton.tonal(
+                    onPressed: _fishBusy
+                        ? null
+                        : () {
+                            final voz = _fishVoiceCtrl.text.trim();
+                            _fishAction(
+                              () => repo.setFishVoice(chat: chatId, voz: voz),
+                              'Voz guardada para este grupo.',
+                            );
+                          },
+                    child: const Text('Guardar voz'),
+                  ),
+                  const SizedBox(width: 8),
+                  OutlinedButton(
+                    onPressed: _fishBusy
+                        ? null
+                        : () => _fishAction(
+                            () => repo.setFishVoice(chat: chatId, voz: null),
+                            'Voz del grupo restablecida.',
+                          ),
+                    child: const Text('Restablecer'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _fishSearchCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Buscar voces en Fish',
+                        hintText: 'Ej: Miku, hombre, narrador...',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  OutlinedButton(
+                    onPressed: _fishSearchBusy
+                        ? null
+                        : () async {
+                            setState(() => _fishSearchBusy = true);
+                            try {
+                              final list = await repo.searchFishVoices(
+                                _fishSearchCtrl.text.trim(),
+                              );
+                              if (!mounted) return;
+                              setState(() => _fishVoices = list);
+                            } catch (e) {
+                              if (!mounted) return;
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content:
+                                      Text(AppErrorMapper.map(e).message),
+                                ),
+                              );
+                            } finally {
+                              if (mounted) {
+                                setState(() => _fishSearchBusy = false);
+                              }
+                            }
+                          },
+                    child: Text(_fishSearchBusy ? 'Buscando...' : 'Buscar'),
+                  ),
+                ],
+              ),
+              if (_fishVoices.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                ..._fishVoices.map(
+                  (v) => ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(v.titulo),
+                    subtitle: Text(
+                      '${v.id}${v.idiomas.isNotEmpty ? ' · ${v.idiomas.join(', ')}' : ''}',
+                    ),
+                    trailing: TextButton(
+                      onPressed: _fishBusy
+                          ? null
+                          : () {
+                              _fishVoiceCtrl.text = v.id;
+                              _fishAction(
+                                () => repo.setFishVoice(
+                                  chat: chatId,
+                                  voz: v.id,
+                                ),
+                                'Voz "${v.titulo}" guardada para este grupo.',
+                              );
+                            },
+                      child: const Text('Usar'),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _saveSettings() async {
@@ -317,6 +579,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Widget build(BuildContext context) {
     final settingsAsync = ref.watch(settingsProvider(_selectedChatId));
     final chatsAsync = ref.watch(chatsProvider);
+    final fishAsync = ref.watch(fishConfigProvider(_selectedChatId));
     final themeMode = ref.watch(themeModeProvider);
     final locale = ref.watch(localeProvider);
     final theme = Theme.of(context);
@@ -688,6 +951,37 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ),
                 const SizedBox(height: 16),
               ],
+              fishAsync.when(
+                loading: () => const Card(
+                  child: Padding(
+                    padding: EdgeInsets.all(14),
+                    child: Text('Cargando configuración de Fish...'),
+                  ),
+                ),
+                error: (err, _) => Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('Fish Audio (voz / TTS)'),
+                        const SizedBox(height: 6),
+                        Text(AppErrorMapper.map(err).message),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: TextButton(
+                            onPressed: () =>
+                                ref.invalidate(fishConfigProvider(_selectedChatId)),
+                            child: const Text('Reintentar'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                data: (cfg) => _buildFishCard(theme, cfg),
+              ),
+              const SizedBox(height: 16),
               // Ajustes de .kick / encuestas (global o por grupo)
               Card(
                 child: Padding(

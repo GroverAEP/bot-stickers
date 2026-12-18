@@ -6,6 +6,7 @@ import '../../shared/models/bot_status.dart';
 import '../../shared/models/chat_info.dart';
 import '../../shared/models/command_def.dart';
 import '../../shared/models/command_result.dart';
+import '../../shared/models/fish_config.dart';
 import '../../shared/models/health_info.dart';
 import '../../shared/models/json_parsers.dart';
 import '../../shared/models/log_entry.dart';
@@ -278,6 +279,86 @@ class RemoteBotRepository implements BotRepository {
         data: settings.toJson(),
       );
       return BotSettings.fromJson(asJsonMap(res.data), chatId: settings.chatId);
+    } catch (e) {
+      throw AppErrorMapper.map(e);
+    }
+  }
+
+  @override
+  Future<FishConfig> getFishConfig({String? chat}) async {
+    try {
+      final res = await _dio.get<dynamic>(
+        ApiEndpoints.fish,
+        queryParameters: chat != null && chat.isNotEmpty ? {'chat': chat} : null,
+      );
+      return FishConfig.fromJson(asJsonMap(res.data), chat: chat);
+    } catch (e) {
+      throw AppErrorMapper.map(e);
+    }
+  }
+
+  @override
+  Future<FishConfig> addFishKey(String key, {String? chat}) async {
+    try {
+      final res = await _dio.post<dynamic>(
+        ApiEndpoints.fishKeys,
+        queryParameters: chat != null && chat.isNotEmpty ? {'chat': chat} : null,
+        data: {'key': key},
+      );
+      return FishConfig.fromJson(asJsonMap(res.data), chat: chat);
+    } catch (e) {
+      throw AppErrorMapper.map(e);
+    }
+  }
+
+  @override
+  Future<FishConfig> clearFishKeys({String? chat}) async {
+    try {
+      final res = await _dio.delete<dynamic>(
+        ApiEndpoints.fishKeys,
+        queryParameters: chat != null && chat.isNotEmpty ? {'chat': chat} : null,
+      );
+      return FishConfig.fromJson(asJsonMap(res.data), chat: chat);
+    } catch (e) {
+      throw AppErrorMapper.map(e);
+    }
+  }
+
+  @override
+  Future<FishConfig> setFishModel(String? modelo, {String? chat}) async {
+    try {
+      final res = await _dio.put<dynamic>(
+        ApiEndpoints.fishModel,
+        queryParameters: chat != null && chat.isNotEmpty ? {'chat': chat} : null,
+        data: {'modelo': modelo ?? ''},
+      );
+      return FishConfig.fromJson(asJsonMap(res.data), chat: chat);
+    } catch (e) {
+      throw AppErrorMapper.map(e);
+    }
+  }
+
+  @override
+  Future<void> setFishVoice({required String chat, String? voz}) async {
+    try {
+      await _dio.put<dynamic>(
+        ApiEndpoints.fishVoice,
+        data: {'chat': chat, 'voz': voz ?? ''},
+      );
+    } catch (e) {
+      throw AppErrorMapper.map(e);
+    }
+  }
+
+  @override
+  Future<List<FishVoice>> searchFishVoices(String query) async {
+    try {
+      final res = await _dio.get<dynamic>(
+        ApiEndpoints.fishVoices,
+        queryParameters: {'q': query},
+      );
+      final data = asJsonMap(res.data);
+      return asJsonMapList(data['voices']).map(FishVoice.fromJson).toList();
     } catch (e) {
       throw AppErrorMapper.map(e);
     }

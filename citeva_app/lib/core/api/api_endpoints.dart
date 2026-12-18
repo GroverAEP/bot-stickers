@@ -19,6 +19,11 @@ class ApiEndpoints {
       '/api/access/${Uri.encodeComponent(chat)}';
   static const String settings = '/api/settings';
   static const String logs = '/api/logs';
+  static const String fish = '/api/fish';
+  static const String fishKeys = '/api/fish/keys';
+  static const String fishModel = '/api/fish/model';
+  static const String fishVoice = '/api/fish/voice';
+  static const String fishVoices = '/api/fish/voices';
   static const String media = '/api/media';
   static const String ollamaStart = '/api/ollama/start';
   static const String ollamaStop = '/api/ollama/stop';

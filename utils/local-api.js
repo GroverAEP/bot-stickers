@@ -14,6 +14,25 @@ import {
 } from './acceso.js'
 import { guardarAjustes, obtenerAjustes } from './ajustes.js'
 import {
+  MAXIMO_KEYS as MAXIMO_KEYS_FISH,
+  agregarKey as agregarKeyFish,
+  eliminarKeys as eliminarKeysFish,
+  enmascarar as enmascararKeyFish,
+  obtenerKeys as obtenerKeysFish
+} from './fish-keys.js'
+import {
+  MODELOS_VALIDOS as MODELOS_FISH,
+  guardarModeloFish,
+  restablecerModeloFish
+} from './fish-modelo.js'
+import {
+  buscarVoces as buscarVocesFish,
+  cargarConfig as cargarFishConfig,
+  guardarVozDelChat,
+  limpiarCache as limpiarCacheFish,
+  vozDelChat
+} from './fishaudio.js'
+import {
   MODELOS_RECOMENDADOS,
   detenerServidor,
   estadoServidor,
@@ -296,8 +315,10 @@ export function crearServidorLocal({
   const results = []
   const logs = []
   const knownChats = new Map() // jid -> { jid, name, isGroup }
-  // Chats privados donde el propietario ya envió algún mensaje propio.
-  const ownerPrivateChats = new Set()
+  // Chats privados donde el propietario ya envió algún mensaje propio,
+  // con la marca de tiempo del último mensaje para ordenarlos y limitarlos.
+  const ownerPrivateChats = new Map()
+  const MAX_PRIVADOS = 25
 
   function idAlterno(jid) {
     const id = normalizarId(jid)
@@ -1139,8 +1160,11 @@ export function crearServidorLocal({
             participantsCount: g.participants?.length || g.participantsCount || 0
           })
         }
+        const alt = (jid) => idAlterno(jid)
         const esPrivadoDelPropietario = (jid) =>
-          ownerPrivateChats.has(jid) || ownerPrivateChats.has(idAlterno(jid))
+          ownerPrivateChats.has(jid) || ownerPrivateChats.has(alt(jid))
+        const marcaPropietario = (jid) =>
+          ownerPrivateChats.get(jid) ?? ownerPrivateChats.get(alt(jid)) ?? 0
         for (const c of knownChats.values()) {
           const jid = normalizarId(c.jid)
           if (!jid || agregados.has(jid)) continue
@@ -1160,7 +1184,8 @@ export function crearServidorLocal({
             jid,
             name: nombre || '',
             isGroup: esGrupo,
-            participantsCount: c.participantsCount
+            participantsCount: c.participantsCount,
+            _ownerAt: esGrupo ? 0 : marcaPropietario(jid)
           })
         }
         // Chats con acceso configurado: los grupos siempre; los privados solo
@@ -1180,17 +1205,26 @@ export function crearServidorLocal({
             isGroup: esGrupo,
             participantsCount: esGrupo
               ? gruposMap.get(jid)?.participants?.length || 0
-              : undefined
+              : undefined,
+            _ownerAt: esGrupo ? 0 : marcaPropietario(jid)
           })
         }
         // Grupos y luego privados, conservando el chat propio al inicio.
         const propio = list.slice(0, sock?.user?.id ? 1 : 0)
         const resto = list.slice(propio.length)
-        resto.sort((a, b) => {
-          if (a.isGroup !== b.isGroup) return a.isGroup ? -1 : 1
-          return String(a.name || '').localeCompare(String(b.name || ''), 'es')
-        })
-        return sendJson(res, 200, [...propio, ...resto])
+        const grupos = resto
+          .filter((c) => c.isGroup)
+          .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'es'))
+        const privados = resto
+          .filter((c) => !c.isGroup)
+          .sort((a, b) => (b._ownerAt || 0) - (a._ownerAt || 0))
+          .slice(0, Math.max(0, MAX_PRIVADOS - propio.length))
+        const limpiar = ({ _ownerAt, ...c }) => c
+        return sendJson(res, 200, [
+          ...propio.map(limpiar),
+          ...grupos.map(limpiar),
+          ...privados.map(limpiar)
+        ])
       }
 
       if (req.method === 'POST' && pathname === '/api/media') {
@@ -1278,6 +1312,88 @@ export function crearServidorLocal({
           broadcast('access.updated', { chat: parts[0], users: [] })
           return sendJson(res, 200, { ok: true })
         }
+      }
+
+      if (pathname === '/api/fish' || pathname.startsWith('/api/fish/')) {
+        const chat = url.searchParams.get('chat') || ''
+
+        const resumenFish = async () => {
+          const cfg = await cargarFishConfig()
+          const keys = obtenerKeysFish()
+          return {
+            keys: keys.map(enmascararKeyFish),
+            keysCount: keys.length,
+            maxKeys: MAXIMO_KEYS_FISH,
+            modelo: cfg.modelo,
+            modelos: MODELOS_FISH,
+            vozDefault: cfg.voz || '',
+            vozChat: chat ? (await vozDelChat(chat)) || '' : '',
+            chat: chat || null
+          }
+        }
+
+        if (req.method === 'GET' && pathname === '/api/fish') {
+          return sendJson(res, 200, await resumenFish())
+        }
+
+        if (req.method === 'GET' && pathname === '/api/fish/voices') {
+          try {
+            const q = url.searchParams.get('q') || ''
+            const cfg = await cargarFishConfig()
+            const voces = await buscarVocesFish(q, { cfg, limite: 12 })
+            return sendJson(res, 200, {
+              voices: voces.map((v) => ({
+                id: v.id,
+                titulo: v.titulo,
+                idiomas: v.idiomas || []
+              }))
+            })
+          } catch (err) {
+            return sendJson(res, 400, { error: err?.message || 'No se pudieron buscar voces.' })
+          }
+        }
+
+        if (req.method === 'POST' && pathname === '/api/fish/keys') {
+          const body = await readJsonBody(req)
+          const resultado = agregarKeyFish(body.key || '')
+          if (!resultado.ok) {
+            const error = resultado.motivo === 'lleno'
+              ? `Ya hay ${MAXIMO_KEYS_FISH} API keys guardadas. Borra alguna primero.`
+              : 'La API key está vacía.'
+            return sendJson(res, 400, { error })
+          }
+          limpiarCacheFish()
+          return sendJson(res, 200, await resumenFish())
+        }
+
+        if (req.method === 'DELETE' && pathname === '/api/fish/keys') {
+          eliminarKeysFish()
+          limpiarCacheFish()
+          return sendJson(res, 200, await resumenFish())
+        }
+
+        if (req.method === 'PUT' && pathname === '/api/fish/model') {
+          const body = await readJsonBody(req)
+          const modelo = String(body.modelo || '').trim()
+          if (!modelo || modelo === 'reset') {
+            restablecerModeloFish()
+          } else if (!guardarModeloFish(modelo)) {
+            return sendJson(res, 400, { error: 'Modelo de Fish no válido.' })
+          }
+          limpiarCacheFish()
+          return sendJson(res, 200, await resumenFish())
+        }
+
+        if (req.method === 'PUT' && pathname === '/api/fish/voice') {
+          const body = await readJsonBody(req)
+          const chatId = String(body.chat || '').trim()
+          if (!chatId) return sendJson(res, 400, { error: 'Falta el chat.' })
+          const voz = String(body.voz || '').trim()
+          await guardarVozDelChat(chatId, voz || null)
+          return sendJson(res, 200, { ok: true, chat: chatId, voz })
+        }
+
+        return sendJson(res, 404, { error: 'Ruta Fish no encontrada' })
       }
 
       if (req.method === 'GET' && pathname === '/api/settings') {
@@ -1570,8 +1686,9 @@ export function crearServidorLocal({
 
       if (jid) {
         if (!esGrupo && msg?.key?.fromMe) {
-          ownerPrivateChats.add(jid)
-          if (jidAlt) ownerPrivateChats.add(jidAlt)
+          const marca = Date.now()
+          ownerPrivateChats.set(jid, marca)
+          if (jidAlt) ownerPrivateChats.set(jidAlt, marca)
         }
         const existente = knownChats.get(jid)
         if (!existente) {

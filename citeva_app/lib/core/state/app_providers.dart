@@ -9,6 +9,7 @@ import '../../shared/models/bot_status.dart';
 import '../../shared/models/chat_info.dart';
 import '../../shared/models/command_def.dart';
 import '../../shared/models/command_result.dart';
+import '../../shared/models/fish_config.dart';
 import '../../shared/models/github_user.dart';
 import '../../shared/models/health_info.dart';
 import '../../shared/models/json_parsers.dart';
@@ -643,4 +644,11 @@ final settingsProvider = FutureProvider.family<BotSettings, String?>((
   chatId,
 ) async {
   return ref.watch(botRepositoryProvider).getSettings(chat: chatId);
+});
+
+final fishConfigProvider = FutureProvider.family<FishConfig, String?>((
+  ref,
+  chatId,
+) async {
+  return ref.watch(botRepositoryProvider).getFishConfig(chat: chatId);
 });

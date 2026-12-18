@@ -1,0 +1,76 @@
+import 'package:equatable/equatable.dart';
+
+import 'json_parsers.dart';
+
+class FishConfig extends Equatable {
+  const FishConfig({
+    this.chat,
+    this.keys = const [],
+    this.keysCount = 0,
+    this.maxKeys = 4,
+    this.modelo = 's2.1-pro',
+    this.modelos = const ['s2.1-pro', 's2.1-pro-free', 's2-pro', 'drama-3'],
+    this.vozDefault = '',
+    this.vozChat = '',
+  });
+
+  final String? chat;
+  final List<String> keys;
+  final int keysCount;
+  final int maxKeys;
+  final String modelo;
+  final List<String> modelos;
+  final String vozDefault;
+  final String vozChat;
+
+  factory FishConfig.fromJson(Map<String, dynamic> json, {String? chat}) {
+    final modelosRaw = json['modelos'];
+    final models = modelosRaw is List
+        ? modelosRaw.map((e) => e.toString()).where((e) => e.isNotEmpty).toList()
+        : const <String>[];
+    final keysRaw = json['keys'];
+    return FishConfig(
+      chat: chat ?? json['chat']?.toString(),
+      keys: keysRaw is List
+          ? keysRaw.map((e) => e.toString()).toList()
+          : const [],
+      keysCount: asInt(json['keysCount'], keysRaw is List ? keysRaw.length : 0),
+      maxKeys: asInt(json['maxKeys'], 4),
+      modelo: asString(json['modelo'], 's2.1-pro'),
+      modelos: models.isEmpty
+          ? const ['s2.1-pro', 's2.1-pro-free', 's2-pro', 'drama-3']
+          : models,
+      vozDefault: asString(json['vozDefault'], ''),
+      vozChat: asString(json['vozChat'], ''),
+    );
+  }
+
+  @override
+  List<Object?> get props => [
+        chat,
+        keys,
+        keysCount,
+        maxKeys,
+        modelo,
+        modelos,
+        vozDefault,
+        vozChat,
+      ];
+}
+
+class FishVoice extends Equatable {
+  const FishVoice({required this.id, required this.titulo, this.idiomas = const []});
+
+  final String id;
+  final String titulo;
+  final List<String> idiomas;
+
+  factory FishVoice.fromJson(Map<String, dynamic> json) => FishVoice(
+        id: asString(json['id']),
+        titulo: asString(json['titulo'] ?? json['title'], 'Voz sin nombre'),
+        idiomas: asStringList(json['idiomas']),
+      );
+
+  @override
+  List<Object?> get props => [id, titulo, idiomas];
+}

@@ -5,6 +5,7 @@ import '../../shared/models/bot_status.dart';
 import '../../shared/models/chat_info.dart';
 import '../../shared/models/command_def.dart';
 import '../../shared/models/command_result.dart';
+import '../../shared/models/fish_config.dart';
 import '../../shared/models/health_info.dart';
 import '../../shared/models/log_entry.dart';
 
@@ -37,6 +38,13 @@ abstract class BotRepository {
 
   Future<BotSettings> getSettings({String? chat});
   Future<BotSettings> updateSettings(BotSettings settings);
+
+  Future<FishConfig> getFishConfig({String? chat});
+  Future<FishConfig> addFishKey(String key, {String? chat});
+  Future<FishConfig> clearFishKeys({String? chat});
+  Future<FishConfig> setFishModel(String? modelo, {String? chat});
+  Future<void> setFishVoice({required String chat, String? voz});
+  Future<List<FishVoice>> searchFishVoices(String query);
 
   Future<List<LogEntry>> getLogs({LogLevel? level, int? since});
 
