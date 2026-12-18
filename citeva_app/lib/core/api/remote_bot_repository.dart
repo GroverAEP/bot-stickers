@@ -10,6 +10,7 @@ import '../../shared/models/fish_config.dart';
 import '../../shared/models/health_info.dart';
 import '../../shared/models/json_parsers.dart';
 import '../../shared/models/log_entry.dart';
+import '../../shared/models/rvc_model.dart';
 import '../utils/app_error.dart';
 import 'api_endpoints.dart';
 import 'bot_repository.dart';
@@ -446,6 +447,56 @@ class RemoteBotRepository implements BotRepository {
           ? data
           : asJsonMap(data)['logs'] ?? asJsonMap(data)['data'];
       return asJsonMapList(list).map(LogEntry.fromJson).toList();
+    } catch (e) {
+      throw AppErrorMapper.map(e);
+    }
+  }
+
+  @override
+  Future<List<RvcModel>> getRvcModels() async {
+    try {
+      final res = await _dio.get<dynamic>(ApiEndpoints.rvc);
+      return asJsonMapList(asJsonMap(res.data)['models'])
+          .map(RvcModel.fromJson)
+          .toList();
+    } catch (e) {
+      throw AppErrorMapper.map(e);
+    }
+  }
+
+  @override
+  Future<RvcModel?> uploadRvcModel({
+    required String filePath,
+    required String filename,
+    required String nombre,
+    bool sobrescribir = false,
+    ProgressCallback? onSendProgress,
+  }) async {
+    try {
+      final formData = FormData.fromMap({
+        'file': await MultipartFile.fromFile(filePath, filename: filename),
+      });
+      final res = await _dio.post<dynamic>(
+        ApiEndpoints.rvc,
+        queryParameters: {
+          'nombre': nombre,
+          if (sobrescribir) 'sobrescribir': '1',
+        },
+        data: formData,
+        onSendProgress: onSendProgress,
+      );
+      final data = asJsonMap(res.data);
+      final model = data['model'];
+      return model is Map ? RvcModel.fromJson(asJsonMap(model)) : null;
+    } catch (e) {
+      throw AppErrorMapper.map(e);
+    }
+  }
+
+  @override
+  Future<void> deleteRvcModel(String nombre) async {
+    try {
+      await _dio.delete<dynamic>(ApiEndpoints.rvcModel(nombre));
     } catch (e) {
       throw AppErrorMapper.map(e);
     }

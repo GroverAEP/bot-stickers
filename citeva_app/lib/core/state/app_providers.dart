@@ -14,6 +14,7 @@ import '../../shared/models/github_user.dart';
 import '../../shared/models/health_info.dart';
 import '../../shared/models/json_parsers.dart';
 import '../../shared/models/log_entry.dart';
+import '../../shared/models/rvc_model.dart';
 import '../api/bot_repository.dart';
 import '../api/dio_client.dart';
 import '../api/mock_bot_repository.dart';
@@ -616,6 +617,60 @@ class AccessNotifier extends AsyncNotifier<List<ChatAccess>> {
 
 final accessProvider = AsyncNotifierProvider<AccessNotifier, List<ChatAccess>>(
   AccessNotifier.new,
+);
+
+class RvcModelsNotifier extends AsyncNotifier<List<RvcModel>> {
+  StreamSubscription<WsEvent>? _wsSub;
+
+  @override
+  Future<List<RvcModel>> build() async {
+    final repo = ref.watch(botRepositoryProvider);
+    final auth = ref.watch(authConfigProvider);
+    await _wsSub?.cancel();
+    if (!auth.demoMode) {
+      final ws = ref.watch(wsServiceProvider);
+      _wsSub = ws.eventStream.listen((event) {
+        if (event.type == 'rvc.updated') unawaited(refresh());
+      });
+      ref.onDispose(() => unawaited(_wsSub?.cancel()));
+    }
+    return repo.getRvcModels();
+  }
+
+  Future<void> refresh() async {
+    state = const AsyncLoading();
+    state = await AsyncValue.guard(
+      () => ref.read(botRepositoryProvider).getRvcModels(),
+    );
+  }
+
+  Future<RvcModel?> upload({
+    required String filePath,
+    required String filename,
+    required String nombre,
+    bool sobrescribir = false,
+    void Function(int, int)? onProgress,
+  }) async {
+    final model = await ref.read(botRepositoryProvider).uploadRvcModel(
+          filePath: filePath,
+          filename: filename,
+          nombre: nombre,
+          sobrescribir: sobrescribir,
+          onSendProgress: onProgress,
+        );
+    await refresh();
+    return model;
+  }
+
+  Future<void> delete(String nombre) async {
+    await ref.read(botRepositoryProvider).deleteRvcModel(nombre);
+    await refresh();
+  }
+}
+
+final rvcModelsProvider =
+    AsyncNotifierProvider<RvcModelsNotifier, List<RvcModel>>(
+  RvcModelsNotifier.new,
 );
 
 class LogsNotifier extends AsyncNotifier<List<LogEntry>> {

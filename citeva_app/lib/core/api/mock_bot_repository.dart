@@ -12,6 +12,8 @@ import '../../shared/models/command_result.dart';
 import '../../shared/models/fish_config.dart';
 import '../../shared/models/health_info.dart';
 import '../../shared/models/log_entry.dart';
+import '../../shared/models/rvc_model.dart';
+import '../utils/app_error.dart';
 import 'bot_repository.dart';
 import 'default_commands_catalog.dart';
 
@@ -28,6 +30,23 @@ class MockBotRepository implements BotRepository {
   String _fishModelo = 's2.1-pro';
   final Map<String, String> _fishVoices = {};
   final List<FishVoice> _fishFavorites = [];
+  final List<RvcModel> _rvcModels = [
+    const RvcModel(
+      nombre: 'miku',
+      etiqueta: 'miku',
+      archivo: 'miku.pth',
+      indice: 'miku.index',
+      sizeBytes: 57587165,
+      predeterminado: true,
+    ),
+    const RvcModel(
+      nombre: 'kasane_teto',
+      etiqueta: 'kasane_teto',
+      archivo: 'Kasane Teto.pth',
+      indice: 'kasane_teto.index',
+      sizeBytes: 55225556,
+    ),
+  ];
   late List<ChatAccess> _accessList;
   WhatsAppConnectionState _connectionState = WhatsAppConnectionState.connected;
   int _runCounter = 100;
@@ -579,6 +598,70 @@ class MockBotRepository implements BotRepository {
       }
       return true;
     }).toList();
+  }
+
+  @override
+  Future<List<RvcModel>> getRvcModels() async {
+    await Future<void>.delayed(const Duration(milliseconds: 120));
+    return List<RvcModel>.unmodifiable(_rvcModels);
+  }
+
+  @override
+  Future<RvcModel?> uploadRvcModel({
+    required String filePath,
+    required String filename,
+    required String nombre,
+    bool sobrescribir = false,
+    ProgressCallback? onSendProgress,
+  }) async {
+    final limpio = nombre
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9_-]+'), '_')
+        .replaceAll(RegExp(r'^_+|_+$'), '');
+    if (limpio.isEmpty) {
+      throw const AppException(message: 'Nombre de modelo inválido.');
+    }
+    if (limpio == 'miku') {
+      throw const AppException(message: 'El modelo "miku" está protegido.');
+    }
+    final existe = _rvcModels.any((m) => m.nombre == limpio);
+    if (existe && !sobrescribir) {
+      throw AppException(
+        message: 'El modelo "$limpio" ya existe.',
+        statusCode: 409,
+      );
+    }
+    for (var sent = 25; sent <= 100; sent += 25) {
+      await Future<void>.delayed(const Duration(milliseconds: 70));
+      onSendProgress?.call(sent, 100);
+    }
+    final model = RvcModel(
+      nombre: limpio,
+      etiqueta: limpio,
+      archivo: '$limpio.pth',
+      sizeBytes: 31457280,
+    );
+    _rvcModels.removeWhere((m) => m.nombre == limpio);
+    _rvcModels.add(model);
+    return model;
+  }
+
+  @override
+  Future<void> deleteRvcModel(String nombre) async {
+    final limpio = nombre.trim().toLowerCase();
+    if (limpio == 'miku') {
+      throw const AppException(
+        message: 'El modelo "miku" es el predeterminado y está protegido.',
+      );
+    }
+    final antes = _rvcModels.length;
+    _rvcModels.removeWhere((m) => m.nombre == limpio);
+    if (_rvcModels.length == antes) {
+      throw AppException(
+        message: 'El modelo "$limpio" no está instalado.',
+        statusCode: 404,
+      );
+    }
   }
 
   @override

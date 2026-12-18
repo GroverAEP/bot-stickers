@@ -24,6 +24,9 @@ class ApiEndpoints {
   static const String fishModel = '/api/fish/model';
   static const String fishVoice = '/api/fish/voice';
   static const String fishVoices = '/api/fish/voices';
+  static const String rvc = '/api/rvc';
+  static String rvcModel(String nombre) =>
+      '/api/rvc/${Uri.encodeComponent(nombre)}';
   static const String media = '/api/media';
   static const String ollamaStart = '/api/ollama/start';
   static const String ollamaStop = '/api/ollama/stop';

@@ -20,7 +20,7 @@ import {
 } from './cola.js'
 
 export const DIR_CHANGEVOICE = path.resolve('changevoice')
-const DIR_MODELOS = path.join(DIR_CHANGEVOICE, 'modelos')
+export const DIR_MODELOS = path.join(DIR_CHANGEVOICE, 'modelos')
 const ARCHIVO_SELECCION = path.resolve('data', 'voz-seleccionada.json')
 
 function pythonDelEntorno() {

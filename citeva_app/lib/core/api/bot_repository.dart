@@ -8,6 +8,7 @@ import '../../shared/models/command_result.dart';
 import '../../shared/models/fish_config.dart';
 import '../../shared/models/health_info.dart';
 import '../../shared/models/log_entry.dart';
+import '../../shared/models/rvc_model.dart';
 
 abstract class BotRepository {
   Future<HealthInfo> getHealth();
@@ -47,6 +48,16 @@ abstract class BotRepository {
   Future<FishConfig> saveFishFavorite(FishVoice voice, {String? chat});
   Future<FishConfig> removeFishFavorite(String voiceId, {String? chat});
   Future<List<FishVoice>> searchFishVoices(String query);
+
+  Future<List<RvcModel>> getRvcModels();
+  Future<RvcModel?> uploadRvcModel({
+    required String filePath,
+    required String filename,
+    required String nombre,
+    bool sobrescribir = false,
+    ProgressCallback? onSendProgress,
+  });
+  Future<void> deleteRvcModel(String nombre);
 
   Future<List<LogEntry>> getLogs({LogLevel? level, int? since});
 

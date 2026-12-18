@@ -1,3 +1,4 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -6,6 +7,7 @@ import '../../core/utils/app_error.dart';
 import '../../shared/models/bot_settings.dart';
 import '../../shared/models/chat_info.dart';
 import '../../shared/models/fish_config.dart';
+import '../../shared/models/rvc_model.dart';
 import '../../shared/widgets/confirm_dialogs.dart';
 import '../../shared/widgets/state_views.dart';
 
@@ -39,7 +41,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   late final TextEditingController _iaKeepAliveCtrl;
   late final TextEditingController _portCtrl;
   final TextEditingController _fishKeyCtrl = TextEditingController();
+  final TextEditingController _rvcNameCtrl = TextEditingController();
   bool _fishBusy = false;
+  bool _rvcBusy = false;
+  double? _rvcProgress;
+  String? _rvcZipPath;
+  String? _rvcZipName;
 
   @override
   void initState() {
@@ -83,6 +90,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     _iaKeepAliveCtrl.dispose();
     _portCtrl.dispose();
     _fishKeyCtrl.dispose();
+    _rvcNameCtrl.dispose();
     super.dispose();
   }
 
@@ -228,6 +236,341 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _pickRvcZip() async {
+    try {
+      final result = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: const ['zip'],
+      );
+      final file = result.isNotEmpty ? result.first : null;
+      if (file == null) return;
+      if (file.path == null || file.path!.isEmpty) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('No se pudo leer la ruta del ZIP seleccionado.'),
+          ),
+        );
+        return;
+      }
+      setState(() {
+        _rvcZipPath = file.path;
+        _rvcZipName = file.name;
+        final actual = _rvcNameCtrl.text.trim();
+        if (actual.isEmpty) {
+          _rvcNameCtrl.text = file.name
+              .replaceAll(RegExp(r'\.zip$', caseSensitive: false), '')
+              .replaceAll(RegExp(r'[^A-Za-z0-9_-]+'), '_');
+        }
+      });
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(AppErrorMapper.map(e).message)),
+      );
+    }
+  }
+
+  Future<void> _installRvcModel(List<RvcModel> instalados) async {
+    final nombre = _rvcNameCtrl.text.trim();
+    final zipPath = _rvcZipPath;
+    if (nombre.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Escribe un nombre para el modelo.')),
+      );
+      return;
+    }
+    if (zipPath == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Selecciona un archivo ZIP con el modelo.')),
+      );
+      return;
+    }
+
+    final normalizado = nombre
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9_-]+'), '_')
+        .replaceAll(RegExp(r'^_+|_+$'), '');
+    if (normalizado == 'miku') {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('El modelo "miku" está protegido.')),
+      );
+      return;
+    }
+    final existe = instalados.any((m) => m.nombre == normalizado);
+    if (existe) {
+      final ok = await showConfirmDialog(
+        context,
+        title: 'Reemplazar modelo',
+        message:
+            'Ya existe un modelo llamado "$normalizado". ¿Deseas reemplazarlo con este ZIP?',
+        confirmLabel: 'Reemplazar',
+        destructive: true,
+      );
+      if (!ok || !mounted) return;
+    }
+
+    setState(() {
+      _rvcBusy = true;
+      _rvcProgress = 0;
+    });
+    try {
+      await ref.read(rvcModelsProvider.notifier).upload(
+            filePath: zipPath,
+            filename: _rvcZipName ?? 'modelo.zip',
+            nombre: normalizado,
+            sobrescribir: existe,
+            onProgress: (sent, total) {
+              if (!mounted || total <= 0) return;
+              setState(() => _rvcProgress = sent / total);
+            },
+          );
+      if (!mounted) return;
+      setState(() {
+        _rvcNameCtrl.clear();
+        _rvcZipPath = null;
+        _rvcZipName = null;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Modelo "$normalizado" instalado. Úsalo con .voces $normalizado o .cambiarvoz $normalizado.',
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(AppErrorMapper.map(e).message)),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _rvcBusy = false;
+          _rvcProgress = null;
+        });
+      }
+    }
+  }
+
+  Future<void> _deleteRvcModel(RvcModel model) async {
+    final ok = await showConfirmDialog(
+      context,
+      title: 'Eliminar modelo RVC',
+      message:
+          'Se eliminará "${model.etiqueta}" de changevoice/modelos. Esta acción no se puede deshacer.',
+      confirmLabel: 'Eliminar',
+      destructive: true,
+    );
+    if (!ok || !mounted) return;
+    setState(() => _rvcBusy = true);
+    try {
+      await ref.read(rvcModelsProvider.notifier).delete(model.nombre);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Modelo "${model.etiqueta}" eliminado.')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(AppErrorMapper.map(e).message)),
+      );
+    } finally {
+      if (mounted) setState(() => _rvcBusy = false);
+    }
+  }
+
+  Widget _buildRvcCard(ThemeData theme, List<RvcModel> models) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  Icons.graphic_eq_rounded,
+                  color: theme.colorScheme.primary,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Modelos RVC para .cambiarvoz',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Agrega un modelo con nombre y un ZIP. El ZIP debe incluir un archivo .pth (obligatorio) y opcionalmente un .index. Puede estar dentro de una carpeta.',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _rvcNameCtrl,
+              enabled: !_rvcBusy,
+              decoration: const InputDecoration(
+                labelText: 'Nombre del modelo',
+                hintText: 'Ej: miku_personalizada',
+                helperText: 'Se usará como .voces <nombre>',
+              ),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _rvcBusy ? null : _pickRvcZip,
+                    icon: const Icon(Icons.folder_zip_outlined),
+                    label: Text(
+                      _rvcZipName ?? 'Seleccionar ZIP',
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                FilledButton.icon(
+                  onPressed:
+                      _rvcBusy ? null : () => _installRvcModel(models),
+                  icon: _rvcBusy
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.install_desktop_rounded),
+                  label: Text(_rvcBusy ? 'Instalando...' : 'Instalar'),
+                ),
+              ],
+            ),
+            if (_rvcBusy && _rvcProgress != null) ...[
+              const SizedBox(height: 8),
+              LinearProgressIndicator(value: _rvcProgress),
+            ],
+            const Divider(height: 24),
+            Text(
+              'Modelos instalados (${models.length})',
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 4),
+            if (models.isEmpty)
+              Text(
+                'No hay modelos instalados en changevoice/modelos.',
+                style: theme.textTheme.bodySmall,
+              )
+            else
+              ...models.map(
+                (m) => ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: CircleAvatar(
+                    backgroundColor:
+                        theme.colorScheme.primaryContainer.withValues(alpha: 0.5),
+                    child: Icon(
+                      Icons.record_voice_over_rounded,
+                      color: theme.colorScheme.primary,
+                    ),
+                  ),
+                  title: Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          m.etiqueta,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      if (m.predeterminado) ...[
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.primaryContainer,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            'predeterminado',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: theme.colorScheme.onPrimaryContainer,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                  subtitle: Text(
+                    [
+                      'nombre: ${m.nombre}',
+                      if (m.archivo.isNotEmpty) m.archivo,
+                      if (m.tieneIndice) m.indice else 'sin .index',
+                      if (m.tamanoLegible.isNotEmpty) m.tamanoLegible,
+                    ].join(' · '),
+                    style: theme.textTheme.bodySmall,
+                  ),
+                  trailing: m.predeterminado
+                      ? null
+                      : IconButton(
+                          tooltip: 'Eliminar modelo',
+                          onPressed:
+                              _rvcBusy ? null : () => _deleteRvcModel(m),
+                          icon: Icon(
+                            Icons.delete_outline_rounded,
+                            color: theme.colorScheme.error,
+                          ),
+                        ),
+                ),
+              ),
+            const SizedBox(height: 4),
+            Text(
+              'Úsalo en un chat con .voces <nombre> (por chat) o .cambiarvoz <nombre> (directo). Cambia la voz de este bot con Fish en Accesos.',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              childrenPadding: EdgeInsets.zero,
+              title: Text(
+                'Ejemplo de estructura del ZIP',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              children: [
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.surfaceContainerHighest
+                        .withValues(alpha: 0.5),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: const SelectableText(
+                    'mi_voz.zip\n'
+                    '└─ mi_voz/\n'
+                    '   ├─ mi_voz.pth     (obligatorio)\n'
+                    '   └─ mi_voz.index   (opcional)\n\n'
+                    'También se acepta el .pth suelto en la raíz del ZIP.',
+                    style: TextStyle(fontFamily: 'monospace', fontSize: 12),
+                  ),
+                ),
+              ],
             ),
           ],
         ),
@@ -452,6 +795,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final settingsAsync = ref.watch(settingsProvider(_selectedChatId));
     final chatsAsync = ref.watch(chatsProvider);
     final fishAsync = ref.watch(fishConfigProvider(_selectedChatId));
+    final rvcAsync = ref.watch(rvcModelsProvider);
     final themeMode = ref.watch(themeModeProvider);
     final locale = ref.watch(localeProvider);
     final theme = Theme.of(context);
@@ -852,6 +1196,36 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                 ),
                 data: (cfg) => _buildFishCard(theme, cfg),
+              ),
+              const SizedBox(height: 16),
+              rvcAsync.when(
+                loading: () => const Card(
+                  child: Padding(
+                    padding: EdgeInsets.all(14),
+                    child: Text('Cargando modelos RVC...'),
+                  ),
+                ),
+                error: (err, _) => Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('Modelos RVC para .cambiarvoz'),
+                        const SizedBox(height: 6),
+                        Text(AppErrorMapper.map(err).message),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: TextButton(
+                            onPressed: () => ref.invalidate(rvcModelsProvider),
+                            child: const Text('Reintentar'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                data: (models) => _buildRvcCard(theme, models),
               ),
               const SizedBox(height: 16),
               // Ajustes de .kick / encuestas (global o por grupo)

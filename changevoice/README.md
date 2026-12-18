@@ -118,7 +118,20 @@ Archivos que necesitas:
 - **`.index`** (a veces `added_*.index`) → opcional, mejora el parecido. Sin
   índice funciona igual, solo un poco menos fiel.
 
-Guárdalos, por ejemplo, en `modelos/mi_voz/` y usa:
+También puedes instalarlos desde la app en **Ajustes → Modelos RVC para
+.cambiarvoz**, indicando un nombre y subiendo un ZIP con esta estructura:
+
+```text
+mi_voz.zip
+└─ mi_voz/
+   ├─ mi_voz.pth     (obligatorio)
+   └─ mi_voz.index   (opcional)
+```
+
+El bot extrae el `.pth` y el `.index` en `modelos/<nombre>/` aunque estén dentro
+de una carpeta. Luego se usa con `.voces <nombre>` o `.cambiarvoz <nombre>`.
+
+Guárdalos manualmente, por ejemplo, en `modelos/mi_voz/` y usa:
 
 ```bash
 # --modelo apuntando a la carpeta detecta .pth y .index automáticamente

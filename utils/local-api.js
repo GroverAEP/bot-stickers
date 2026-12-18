@@ -3,7 +3,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { execSync } from 'node:child_process'
+import { execFileSync, execSync } from 'node:child_process'
 import { downloadMediaMessage, prepareWAMessageMedia } from '@whiskeysockets/baileys'
 import config from '../config.js'
 import {
@@ -38,6 +38,7 @@ import {
   listarVocesFavoritas as listarVocesFavoritasFish,
   quitarVozFavorita as quitarVozFavoritaFish
 } from './fish-voces.js'
+import { DIR_MODELOS, PYTHON as PYTHON_CHANGEVOICE, listarVoces } from './changevoice.js'
 import {
   MODELOS_RECOMENDADOS,
   detenerServidor,
@@ -226,6 +227,73 @@ function readRawBody(req, maxBytes = 100 * 1024 * 1024) {
     req.on('end', () => resolve(Buffer.concat(chunks)))
     req.on('error', reject)
   })
+}
+
+// ── Modelos RVC para .cambiarvoz ───────────────────────────────────────
+const PYTHON_EXTRAER_ZIP = `
+import sys, zipfile, os
+zip_path, destino = sys.argv[1], sys.argv[2]
+with zipfile.ZipFile(zip_path) as z:
+    for info in z.infolist():
+        nombre = info.filename.replace('\\\\', '/')
+        partes = [p for p in nombre.split('/') if p not in ('', '.')]
+        if nombre.startswith('/') or '..' in partes:
+            raise SystemExit('Entrada insegura dentro del ZIP: ' + info.filename)
+    z.extractall(destino)
+`
+
+function normalizarNombreRvc(valor) {
+  return String(valor || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 42)
+}
+
+function buscarArchivosRecursivo(directorio, extension) {
+  const encontrados = []
+  const pendientes = [directorio]
+  while (pendientes.length) {
+    const actual = pendientes.pop()
+    let entradas = []
+    try {
+      entradas = fs.readdirSync(actual, { withFileTypes: true })
+    } catch {
+      continue
+    }
+    for (const entrada of entradas) {
+      const ruta = path.join(actual, entrada.name)
+      if (entrada.isDirectory()) pendientes.push(ruta)
+      else if (new RegExp(`\\.${extension}$`, 'i').test(entrada.name)) encontrados.push(ruta)
+    }
+  }
+  encontrados.sort()
+  return encontrados
+}
+
+function resumenModeloRvc(voz) {
+  let sizeBytes = 0
+  try {
+    sizeBytes = fs.statSync(voz.modelo).size
+  } catch {}
+  return {
+    nombre: voz.nombre,
+    etiqueta: voz.etiqueta,
+    archivo: path.basename(voz.modelo),
+    indice: voz.indice ? path.basename(voz.indice) : '',
+    indexDisponible: Boolean(voz.indice),
+    sizeBytes,
+    predeterminado: voz.nombre === 'miku'
+  }
+}
+
+function respuestaModelosRvc() {
+  return {
+    models: listarVoces().map(resumenModeloRvc),
+    total: listarVoces().length
+  }
 }
 
 // Catálogo descriptivo para el panel móvil
@@ -1441,6 +1509,137 @@ export function crearServidorLocal({
         }
 
         return sendJson(res, 404, { error: 'Ruta Fish no encontrada' })
+      }
+
+      if (pathname === '/api/rvc' || pathname.startsWith('/api/rvc/')) {
+        if (req.method === 'GET' && pathname === '/api/rvc') {
+          return sendJson(res, 200, respuestaModelosRvc())
+        }
+
+        if (req.method === 'POST' && pathname === '/api/rvc') {
+          const nombre = normalizarNombreRvc(url.searchParams.get('nombre') || '')
+          if (!nombre) {
+            return sendJson(res, 400, {
+              error: 'Indica un nombre válido para el modelo (letras, números, guion o guion bajo).'
+            })
+          }
+          if (nombre === 'miku') {
+            return sendJson(res, 400, {
+              error: 'El modelo "miku" está protegido y no se puede reemplazar desde la app.'
+            })
+          }
+
+          let raw
+          try {
+            raw = await readRawBody(req, 700 * 1024 * 1024)
+          } catch {
+            return sendJson(res, 413, {
+              error: 'El ZIP supera el tamaño máximo permitido (700 MB).'
+            })
+          }
+
+          const parsed = parseMultipartFile(raw, req.headers['content-type'])
+          if (!parsed) {
+            return sendJson(res, 400, { error: 'Multipart inválido o ZIP ausente.' })
+          }
+          if (!/\.zip$/i.test(parsed.filename)) {
+            return sendJson(res, 400, { error: 'El archivo debe ser un ZIP (.zip).' })
+          }
+
+          const sobrescribir = ['1', 'true', 'si', 'sí'].includes(
+            String(url.searchParams.get('sobrescribir') || '').toLowerCase()
+          )
+          const destino = path.join(DIR_MODELOS, nombre)
+          if (fs.existsSync(destino) && !sobrescribir) {
+            return sendJson(res, 409, {
+              error: `El modelo "${nombre}" ya existe. Elimínalo primero o confirma que deseas reemplazarlo.`,
+              existe: true,
+              nombre
+            })
+          }
+
+          const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'citeva-rvc-'))
+          const zipPath = path.join(tmp, 'modelo.zip')
+          const extraido = path.join(tmp, 'contenido')
+          try {
+            fs.writeFileSync(zipPath, parsed.buffer)
+            fs.mkdirSync(extraido, { recursive: true })
+            try {
+              execFileSync(PYTHON_CHANGEVOICE, ['-c', PYTHON_EXTRAER_ZIP, zipPath, extraido], {
+                timeout: 180000,
+                stdio: ['ignore', 'pipe', 'pipe']
+              })
+            } catch (err) {
+              const detalle = String(err?.stderr || err?.message || '').trim()
+              return sendJson(res, 400, {
+                error: `No se pudo leer el ZIP. ${detalle.slice(0, 180)}`.trim()
+              })
+            }
+
+            const pths = buscarArchivosRecursivo(extraido, 'pth')
+            if (!pths.length) {
+              return sendJson(res, 400, {
+                error: 'El ZIP no contiene ningún archivo .pth (modelo RVC).'
+              })
+            }
+            if (pths.length > 1) {
+              return sendJson(res, 400, {
+                error: 'El ZIP contiene varios archivos .pth. Incluye un solo modelo por ZIP.'
+              })
+            }
+            const pth = pths[0]
+            const indices = buscarArchivosRecursivo(extraido, 'index')
+            const indice = indices[0] || null
+
+            if (fs.existsSync(destino)) fs.rmSync(destino, { recursive: true, force: true })
+            fs.mkdirSync(destino, { recursive: true })
+            fs.copyFileSync(pth, path.join(destino, path.basename(pth)))
+            if (indice) fs.copyFileSync(indice, path.join(destino, path.basename(indice)))
+
+            const modelo = listarVoces().find((v) => v.nombre === nombre)
+            broadcast('rvc.updated', { nombre })
+            return sendJson(res, 200, {
+              ok: true,
+              model: modelo ? resumenModeloRvc(modelo) : null,
+              message: `Modelo "${nombre}" instalado. Úsalo con .voces ${nombre} o .cambiarvoz ${nombre}.`
+            })
+          } catch (err) {
+            return sendJson(res, 500, {
+              error: `No se pudo instalar el modelo: ${err?.message || 'error desconocido'}`
+            })
+          } finally {
+            try {
+              fs.rmSync(tmp, { recursive: true, force: true })
+            } catch {}
+          }
+        }
+
+        if (req.method === 'DELETE' && pathname.startsWith('/api/rvc/')) {
+          const nombre = normalizarNombreRvc(
+            decodeURIComponent(pathname.slice('/api/rvc/'.length))
+          )
+          if (!nombre) return sendJson(res, 400, { error: 'Nombre de modelo inválido.' })
+          if (nombre === 'miku') {
+            return sendJson(res, 400, {
+              error: 'El modelo "miku" es el predeterminado y está protegido.'
+            })
+          }
+          const destino = path.join(DIR_MODELOS, nombre)
+          if (!fs.existsSync(destino)) {
+            return sendJson(res, 404, { error: `El modelo "${nombre}" no está instalado.` })
+          }
+          try {
+            fs.rmSync(destino, { recursive: true, force: true })
+            broadcast('rvc.updated', { nombre, eliminado: true })
+            return sendJson(res, 200, { ok: true, message: `Modelo "${nombre}" eliminado.` })
+          } catch (err) {
+            return sendJson(res, 500, {
+              error: `No se pudo eliminar el modelo: ${err?.message || 'error desconocido'}`
+            })
+          }
+        }
+
+        return sendJson(res, 404, { error: 'Ruta de modelos RVC no encontrada.' })
       }
 
       if (req.method === 'GET' && pathname === '/api/settings') {
