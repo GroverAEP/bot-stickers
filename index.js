@@ -54,6 +54,7 @@ import * as girar from './comandos/girar.js'
 import * as top from './comandos/top.js'
 import * as buscar from './comandos/buscar.js'
 import * as fish from './comandos/fish.js'
+import * as vozGrupo from './comandos/voz-grupo.js'
 import * as fishmix from './comandos/fishmix.js'
 import * as quitarTodos from './comandos/quitar-todos.js'
 import * as accesoGrupo from './comandos/acceso-grupo.js'
@@ -121,7 +122,7 @@ if (ajustesIniciales.atajo) config.prefijo = ajustesIniciales.atajo
 configurarCola({ maxConcurrentes: config.cola?.maxConcurrentes ?? 2 })
 
 const comandos = new Map()
-for (const cmd of [sticker, mix, mixsplit, mixlr, mixlink, mixcolor, help, audio, video, mute, separar, cv, vimg, vaudio, adub, vs, voz, decir, toimg, tovideo, vld, showme, traducir, dado, moneda, ppt, kick, autorizar, revision, grantTop, cerrarEncuestaCmd, ssa, pack, cortar, dividir, girar, top, buscar, ajustes, quitarTodos, fish, fishmix, accesoGrupo, rom, calidad, ollama, chat, preguntar, auto, x, anime, remix, imagen, editarImagen, flowVideo, gflow, cortarAudio, frame, slideshow, videoEstatico, fusionarVideos, fusionarAudios, unirAudios, separarMusica, cambiarVoz, voces, stickerArchivo, furryzone, furryzoneEstilos, pdfVideo, desactivarGrupo, activarGrupo, quitarFondo, cancelar]) {
+for (const cmd of [sticker, mix, mixsplit, mixlr, mixlink, mixcolor, help, audio, video, mute, separar, cv, vimg, vaudio, adub, vs, voz, decir, toimg, tovideo, vld, showme, traducir, dado, moneda, ppt, kick, autorizar, revision, grantTop, cerrarEncuestaCmd, ssa, pack, cortar, dividir, girar, top, buscar, ajustes, quitarTodos, fish, vozGrupo, fishmix, accesoGrupo, rom, calidad, ollama, chat, preguntar, auto, x, anime, remix, imagen, editarImagen, flowVideo, gflow, cortarAudio, frame, slideshow, videoEstatico, fusionarVideos, fusionarAudios, unirAudios, separarMusica, cambiarVoz, voces, stickerArchivo, furryzone, furryzoneEstilos, pdfVideo, desactivarGrupo, activarGrupo, quitarFondo, cancelar]) {
   for (const n of cmd.nombre) comandos.set(n, cmd)
 }
 

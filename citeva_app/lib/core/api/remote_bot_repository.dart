@@ -358,6 +358,40 @@ class RemoteBotRepository implements BotRepository {
   }
 
   @override
+  Future<FishConfig> saveFishFavorite(FishVoice voice, {String? chat}) async {
+    try {
+      final res = await _dio.put<dynamic>(
+        ApiEndpoints.settings,
+        queryParameters: _fishQuery(chat),
+        data: {
+          'fishFavoriteVoice': {
+            'id': voice.id,
+            'titulo': voice.titulo,
+            'idiomas': voice.idiomas,
+          },
+        },
+      );
+      return FishConfig.fromJson(asJsonMap(res.data), chat: chat);
+    } catch (e) {
+      throw AppErrorMapper.map(e);
+    }
+  }
+
+  @override
+  Future<FishConfig> removeFishFavorite(String voiceId, {String? chat}) async {
+    try {
+      final res = await _dio.put<dynamic>(
+        ApiEndpoints.settings,
+        queryParameters: _fishQuery(chat),
+        data: {'fishRemoveVoice': voiceId},
+      );
+      return FishConfig.fromJson(asJsonMap(res.data), chat: chat);
+    } catch (e) {
+      throw AppErrorMapper.map(e);
+    }
+  }
+
+  @override
   Future<List<FishVoice>> searchFishVoices(String query) async {
     try {
       final res = await _dio.get<dynamic>(

@@ -4,6 +4,7 @@ import {
   aOggOpus, vozDelChat, guardarVozDelChat
 } from '../utils/fishaudio.js'
 import { enviarSelectorVoces, vozPorIndice } from '../utils/fish-selector.js'
+import { agregarVozFavorita } from '../utils/fish-voces.js'
 
 export const nombre = ['fish', 'fishaudio', 'fa']
 
@@ -111,12 +112,14 @@ export async function ejecutar(sock, msg) {
           )
         }
         await guardarVozDelChat(chatId, voz.id)
+        agregarVozFavorita(voz)
         return responder(`✅ Voz fijada: *${voz.titulo}*\n${voz.id}`)
       }
 
       const modelo = await obtenerModelo(id, cfg)
       if (!modelo) return responder('❌ No existe una voz con ese ID.')
       await guardarVozDelChat(chatId, id)
+      agregarVozFavorita({ id, titulo: modelo.titulo })
       return responder(`✅ Voz fijada: *${modelo.titulo}*`)
     }
 

@@ -33,6 +33,12 @@ import {
   vozDelChat
 } from './fishaudio.js'
 import {
+  MAXIMO_VOCES as MAXIMO_VOCES_FISH,
+  agregarVozFavorita as agregarVozFavoritaFish,
+  listarVocesFavoritas as listarVocesFavoritasFish,
+  quitarVozFavorita as quitarVozFavoritaFish
+} from './fish-voces.js'
+import {
   MODELOS_RECOMENDADOS,
   detenerServidor,
   estadoServidor,
@@ -264,6 +270,7 @@ const METADATA_COMANDOS = {
   decir: { area: 'IA / Voz', description: 'Genera nota de voz desde texto.', parameters: '<texto>', example: '.decir Hola', requiresArgs: true },
   vld: { area: 'IA / Voz', description: 'Genera voz de personaje (miku/teto).', parameters: '<miku|teto> <texto>', example: '.vld miku Hola', requiresArgs: true },
   fish: { area: 'IA / Voz', description: 'Genera voz con Fish Audio.', parameters: '<texto|buscar|voz>', example: '.fish Hola', requiresArgs: true },
+  vozgrupo: { area: 'IA / Voz', description: 'Cambia o muestra la voz de Fish Audio para este grupo de forma sencilla.', parameters: '[nombre|número|ver|reset|lista]', example: '.vozgrupo miku' },
   traducir: { area: 'IA / Voz', description: 'Traduce texto ES <-> EN.', parameters: '[es|en] <texto>', example: '.tr en Hola', requiresArgs: true },
   cambiarvoz: { area: 'IA / Voz', description: 'Cambia la voz de un audio o video.', parameters: '<voz>', example: '.cambiarvoz miku', mediaType: 'audio' },
   voces: { area: 'IA / Voz', description: 'Lista las voces disponibles.', parameters: '', example: '.voces' },
@@ -1023,6 +1030,8 @@ export function crearServidorLocal({
       modelos: MODELOS_FISH,
       vozDefault: cfg.voz || '',
       vozChat: chat ? (await vozDelChat(chat)) || '' : '',
+      vocesFavoritas: listarVocesFavoritasFish(),
+      maxVocesFavoritas: MAXIMO_VOCES_FISH,
       chat: chat || null
     }
   }
@@ -1502,6 +1511,18 @@ export function crearServidorLocal({
           if (!chatFish) return sendJson(res, 400, { error: 'Falta el chat.' })
           const voz = String(body.fishVoz || '').trim()
           await guardarVozDelChat(chatFish, voz || null)
+        }
+        if (body.fishFavoriteVoice !== undefined) {
+          const resultado = agregarVozFavoritaFish(body.fishFavoriteVoice)
+          if (!resultado.ok) {
+            const error = resultado.motivo === 'lleno'
+              ? `Ya hay ${MAXIMO_VOCES_FISH} voces cargadas. Quita alguna primero.`
+              : 'La voz está vacía.'
+            return sendJson(res, 400, { error })
+          }
+        }
+        if (body.fishRemoveVoice !== undefined) {
+          quitarVozFavoritaFish(body.fishRemoveVoice)
         }
         const saved = guardarAjustes(chat, cambiosAjustes, { global: isGlobal })
         const ollamaCfg = obtenerConfigOllama()

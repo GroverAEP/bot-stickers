@@ -12,6 +12,8 @@ class FishConfig extends Equatable {
     this.modelos = const ['s2.1-pro', 's2.1-pro-free', 's2-pro', 'drama-3'],
     this.vozDefault = '',
     this.vozChat = '',
+    this.vocesFavoritas = const [],
+    this.maxVocesFavoritas = 30,
   });
 
   final String? chat;
@@ -22,6 +24,8 @@ class FishConfig extends Equatable {
   final List<String> modelos;
   final String vozDefault;
   final String vozChat;
+  final List<FishVoice> vocesFavoritas;
+  final int maxVocesFavoritas;
 
   factory FishConfig.fromJson(Map<String, dynamic> json, {String? chat}) {
     final rawFish = json['fish'];
@@ -31,6 +35,7 @@ class FishConfig extends Equatable {
         ? modelosRaw.map((e) => e.toString()).where((e) => e.isNotEmpty).toList()
         : const <String>[];
     final keysRaw = data['keys'];
+    final favoritasRaw = data['vocesFavoritas'];
     return FishConfig(
       chat: chat ??
           data['chat']?.toString() ??
@@ -46,6 +51,11 @@ class FishConfig extends Equatable {
           : models,
       vozDefault: asString(data['vozDefault'], ''),
       vozChat: asString(data['vozChat'], ''),
+      vocesFavoritas: asJsonMapList(favoritasRaw)
+          .map(FishVoice.fromJson)
+          .where((v) => v.id.isNotEmpty)
+          .toList(),
+      maxVocesFavoritas: asInt(data['maxVocesFavoritas'], 30),
     );
   }
 
@@ -59,6 +69,8 @@ class FishConfig extends Equatable {
         modelos,
         vozDefault,
         vozChat,
+        vocesFavoritas,
+        maxVocesFavoritas,
       ];
 }
 

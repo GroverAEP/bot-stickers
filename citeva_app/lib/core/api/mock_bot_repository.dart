@@ -27,6 +27,7 @@ class MockBotRepository implements BotRepository {
   final List<String> _fishKeys = [];
   String _fishModelo = 's2.1-pro';
   final Map<String, String> _fishVoices = {};
+  final List<FishVoice> _fishFavorites = [];
   late List<ChatAccess> _accessList;
   WhatsAppConnectionState _connectionState = WhatsAppConnectionState.connected;
   int _runCounter = 100;
@@ -483,6 +484,8 @@ class MockBotRepository implements BotRepository {
       keysCount: _fishKeys.length,
       modelo: _fishModelo,
       vozChat: chat != null && chat.isNotEmpty ? (_fishVoices[chat] ?? '') : '',
+      vocesFavoritas: List<FishVoice>.unmodifiable(_fishFavorites),
+      maxVocesFavoritas: 30,
     );
   }
 
@@ -525,6 +528,20 @@ class MockBotRepository implements BotRepository {
     } else {
       _fishVoices[chat] = clean;
     }
+  }
+
+  @override
+  Future<FishConfig> saveFishFavorite(FishVoice voice, {String? chat}) async {
+    if (!_fishFavorites.any((v) => v.id == voice.id)) {
+      _fishFavorites.add(voice);
+    }
+    return _fishConfig(chat: chat);
+  }
+
+  @override
+  Future<FishConfig> removeFishFavorite(String voiceId, {String? chat}) async {
+    _fishFavorites.removeWhere((v) => v.id == voiceId);
+    return _fishConfig(chat: chat);
   }
 
   @override

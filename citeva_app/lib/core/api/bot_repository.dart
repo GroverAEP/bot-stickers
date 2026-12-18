@@ -44,6 +44,8 @@ abstract class BotRepository {
   Future<FishConfig> clearFishKeys({String? chat});
   Future<FishConfig> setFishModel(String? modelo, {String? chat});
   Future<void> setFishVoice({required String chat, String? voz});
+  Future<FishConfig> saveFishFavorite(FishVoice voice, {String? chat});
+  Future<FishConfig> removeFishFavorite(String voiceId, {String? chat});
   Future<List<FishVoice>> searchFishVoices(String query);
 
   Future<List<LogEntry>> getLogs({LogLevel? level, int? since});

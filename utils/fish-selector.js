@@ -6,6 +6,7 @@ import {
   normalizeMessageContent
 } from '@whiskeysockets/baileys'
 import { guardarVozDelChat, obtenerModelo } from './fishaudio.js'
+import { agregarVozFavorita } from './fish-voces.js'
 
 const PREFIJO_ID = 'fishvoz:'
 const VIGENCIA_MS = 15 * 60 * 1000
@@ -68,6 +69,7 @@ export async function procesarSeleccionPorIndiceFish(sock, msg) {
   if (!voz) return false
 
   await guardarVozDelChat(chatId, voz.id)
+  agregarVozFavorita(voz)
   await sock.sendMessage(chatId, {
     text: `✅ Voz fijada: *${voz.titulo}*\n${voz.id}`
   }, { quoted: msg }).catch(() => {})
@@ -217,6 +219,7 @@ export async function procesarRespuestaSelectorFish(sock, msg) {
   } catch { /* si falla la consulta, se guarda igual el ID elegido */ }
 
   await guardarVozDelChat(chatId, vozId)
+  agregarVozFavorita({ id: vozId, titulo })
   await sock.sendMessage(chatId, {
     text: `✅ Voz fijada: *${titulo}*`
   }, { quoted: msg }).catch(() => {})
