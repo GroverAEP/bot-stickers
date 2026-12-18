@@ -10,6 +10,7 @@ import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import config from '../config.js'
 import { FFMPEG_PATH as FFMPEG } from '../setup.js'
 import {
@@ -19,9 +20,12 @@ import {
   errorCancelado
 } from './cola.js'
 
-export const DIR_CHANGEVOICE = path.resolve('changevoice')
+// La raíz del bot es el directorio padre de `utils/`, sin depender del cwd
+// desde donde se lance `node index.js` (Termux, script global, etc.).
+const DIR_BOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+export const DIR_CHANGEVOICE = path.join(DIR_BOT, 'changevoice')
 export const DIR_MODELOS = path.join(DIR_CHANGEVOICE, 'modelos')
-const ARCHIVO_SELECCION = path.resolve('data', 'voz-seleccionada.json')
+const ARCHIVO_SELECCION = path.join(DIR_BOT, 'data', 'voz-seleccionada.json')
 
 function pythonDelEntorno() {
   const venv = path.join(DIR_CHANGEVOICE, '.venv', 'bin', 'python')
