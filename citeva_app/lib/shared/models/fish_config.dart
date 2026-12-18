@@ -24,24 +24,28 @@ class FishConfig extends Equatable {
   final String vozChat;
 
   factory FishConfig.fromJson(Map<String, dynamic> json, {String? chat}) {
-    final modelosRaw = json['modelos'];
+    final rawFish = json['fish'];
+    final data = rawFish is Map ? asJsonMap(rawFish) : json;
+    final modelosRaw = data['modelos'];
     final models = modelosRaw is List
         ? modelosRaw.map((e) => e.toString()).where((e) => e.isNotEmpty).toList()
         : const <String>[];
-    final keysRaw = json['keys'];
+    final keysRaw = data['keys'];
     return FishConfig(
-      chat: chat ?? json['chat']?.toString(),
+      chat: chat ??
+          data['chat']?.toString() ??
+          json['chat']?.toString(),
       keys: keysRaw is List
           ? keysRaw.map((e) => e.toString()).toList()
           : const [],
-      keysCount: asInt(json['keysCount'], keysRaw is List ? keysRaw.length : 0),
-      maxKeys: asInt(json['maxKeys'], 4),
-      modelo: asString(json['modelo'], 's2.1-pro'),
+      keysCount: asInt(data['keysCount'], keysRaw is List ? keysRaw.length : 0),
+      maxKeys: asInt(data['maxKeys'], 4),
+      modelo: asString(data['modelo'], 's2.1-pro'),
       modelos: models.isEmpty
           ? const ['s2.1-pro', 's2.1-pro-free', 's2-pro', 'drama-3']
           : models,
-      vozDefault: asString(json['vozDefault'], ''),
-      vozChat: asString(json['vozChat'], ''),
+      vozDefault: asString(data['vozDefault'], ''),
+      vozChat: asString(data['vozChat'], ''),
     );
   }
 

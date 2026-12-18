@@ -29,12 +29,9 @@ class ExecuteCommandScreen extends ConsumerStatefulWidget {
       _ExecuteCommandScreenState();
 }
 
-enum _ChatTargetType { privado, grupo }
-
 class _ExecuteCommandScreenState extends ConsumerState<ExecuteCommandScreen> {
   late CommandDef _selectedCommand;
   String? _selectedChatJid;
-  _ChatTargetType _chatTarget = _ChatTargetType.privado;
 
   final TextEditingController _argsCtrl = TextEditingController();
   final TextEditingController _packLinkCtrl = TextEditingController();
@@ -77,21 +74,10 @@ class _ExecuteCommandScreenState extends ConsumerState<ExecuteCommandScreen> {
     super.dispose();
   }
 
-  ChatInfo? _chatPorDefecto(List<ChatInfo> chats) {
-    for (final chat in chats) {
-      if (chat.isSelf && !chat.isGroup) return chat;
-    }
-    for (final chat in chats) {
-      if (!chat.isGroup) return chat;
-    }
-    return chats.isEmpty ? null : chats.first;
-  }
-
   List<ChatInfo> _chatsDelTipo(List<ChatInfo> chats) {
-    final esGrupo = _chatTarget == _ChatTargetType.grupo;
     final query = _chatSearchCtrl.text.trim().toLowerCase();
     return chats.where((chat) {
-      if (chat.isGroup != esGrupo) return false;
+      if (!chat.isGroup) return false;
       if (query.isEmpty) return true;
       return chat.displayName.toLowerCase().contains(query);
     }).toList();
@@ -101,27 +87,7 @@ class _ExecuteCommandScreenState extends ConsumerState<ExecuteCommandScreen> {
     if (filtrados.isEmpty) return null;
     final seleccionado = filtrados.where((c) => c.jid == _selectedChatJid);
     if (seleccionado.isNotEmpty) return seleccionado.first.jid;
-    if (_chatTarget == _ChatTargetType.privado) {
-      final propio = _chatPorDefecto(chats);
-      if (propio != null && filtrados.any((c) => c.jid == propio.jid)) {
-        return propio.jid;
-      }
-    }
     return filtrados.first.jid;
-  }
-
-  void _cambiarTipoChat(_ChatTargetType tipo, List<ChatInfo> chats) {
-    final delTipo = chats
-        .where((c) => c.isGroup == (tipo == _ChatTargetType.grupo))
-        .toList();
-    setState(() {
-      _chatTarget = tipo;
-      if (!delTipo.any((c) => c.jid == _selectedChatJid)) {
-        _selectedChatJid = tipo == _ChatTargetType.privado
-            ? _chatPorDefecto(chats)?.jid
-            : (delTipo.isEmpty ? null : delTipo.first.jid);
-      }
-    });
   }
 
   List<String> _buildArgsList() {
@@ -509,34 +475,11 @@ class _ExecuteCommandScreenState extends ConsumerState<ExecuteCommandScreen> {
                           ],
                         ),
                         const SizedBox(height: 10),
-                        SegmentedButton<_ChatTargetType>(
-                          segments: const [
-                            ButtonSegment(
-                              value: _ChatTargetType.privado,
-                              icon: Icon(Icons.person_rounded),
-                              label: Text('Privado'),
-                            ),
-                            ButtonSegment(
-                              value: _ChatTargetType.grupo,
-                              icon: Icon(Icons.groups_rounded),
-                              label: Text('Grupo'),
-                            ),
-                          ],
-                          selected: {_chatTarget},
-                          onSelectionChanged: (seleccion) {
-                            if (seleccion.isNotEmpty) {
-                              _cambiarTipoChat(seleccion.first, chats);
-                            }
-                          },
-                        ),
-                        const SizedBox(height: 10),
                         TextField(
                           controller: _chatSearchCtrl,
                           onChanged: (_) => setState(() {}),
                           decoration: InputDecoration(
-                            labelText: _chatTarget == _ChatTargetType.privado
-                                ? 'Buscar chat privado'
-                                : 'Buscar grupo',
+                            labelText: 'Buscar grupo',
                             hintText: 'Escribe el nombre...',
                             prefixIcon: const Icon(Icons.search_rounded),
                             suffixIcon: _chatSearchCtrl.text.isEmpty
@@ -555,8 +498,8 @@ class _ExecuteCommandScreenState extends ConsumerState<ExecuteCommandScreen> {
                         if (chatsFiltrados.isEmpty)
                           Text(
                             _chatSearchCtrl.text.trim().isEmpty
-                                ? 'No hay chats ${_chatTarget == _ChatTargetType.privado ? 'privados' : 'grupales'} disponibles.'
-                                : 'No se encontraron chats con ese nombre.',
+                                ? 'No hay grupos disponibles.'
+                                : 'No se encontraron grupos con ese nombre.',
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: theme.colorScheme.onSurfaceVariant,
                             ),
@@ -575,9 +518,7 @@ class _ExecuteCommandScreenState extends ConsumerState<ExecuteCommandScreen> {
                                   (c) => DropdownMenuItem(
                                     value: c.jid,
                                     child: Text(
-                                      c.isSelf
-                                          ? '⭐ ${c.displayName}'
-                                          : '${c.isGroup ? '👥' : '👤'} ${c.displayName}',
+                                      '👥 ${c.displayName}',
                                       overflow: TextOverflow.ellipsis,
                                     ),
                                   ),

@@ -284,12 +284,17 @@ class RemoteBotRepository implements BotRepository {
     }
   }
 
+  Map<String, dynamic> _fishQuery(String? chat, [Map<String, dynamic>? extra]) => {
+        if (chat != null && chat.isNotEmpty) 'chat': chat,
+        ...?extra,
+      };
+
   @override
   Future<FishConfig> getFishConfig({String? chat}) async {
     try {
       final res = await _dio.get<dynamic>(
-        ApiEndpoints.fish,
-        queryParameters: chat != null && chat.isNotEmpty ? {'chat': chat} : null,
+        ApiEndpoints.settings,
+        queryParameters: _fishQuery(chat),
       );
       return FishConfig.fromJson(asJsonMap(res.data), chat: chat);
     } catch (e) {
@@ -300,10 +305,10 @@ class RemoteBotRepository implements BotRepository {
   @override
   Future<FishConfig> addFishKey(String key, {String? chat}) async {
     try {
-      final res = await _dio.post<dynamic>(
-        ApiEndpoints.fishKeys,
-        queryParameters: chat != null && chat.isNotEmpty ? {'chat': chat} : null,
-        data: {'key': key},
+      final res = await _dio.put<dynamic>(
+        ApiEndpoints.settings,
+        queryParameters: _fishQuery(chat),
+        data: {'fishAddKey': key},
       );
       return FishConfig.fromJson(asJsonMap(res.data), chat: chat);
     } catch (e) {
@@ -314,9 +319,10 @@ class RemoteBotRepository implements BotRepository {
   @override
   Future<FishConfig> clearFishKeys({String? chat}) async {
     try {
-      final res = await _dio.delete<dynamic>(
-        ApiEndpoints.fishKeys,
-        queryParameters: chat != null && chat.isNotEmpty ? {'chat': chat} : null,
+      final res = await _dio.put<dynamic>(
+        ApiEndpoints.settings,
+        queryParameters: _fishQuery(chat),
+        data: {'fishClearKeys': true},
       );
       return FishConfig.fromJson(asJsonMap(res.data), chat: chat);
     } catch (e) {
@@ -328,9 +334,9 @@ class RemoteBotRepository implements BotRepository {
   Future<FishConfig> setFishModel(String? modelo, {String? chat}) async {
     try {
       final res = await _dio.put<dynamic>(
-        ApiEndpoints.fishModel,
-        queryParameters: chat != null && chat.isNotEmpty ? {'chat': chat} : null,
-        data: {'modelo': modelo ?? ''},
+        ApiEndpoints.settings,
+        queryParameters: _fishQuery(chat),
+        data: {'fishModelo': modelo ?? ''},
       );
       return FishConfig.fromJson(asJsonMap(res.data), chat: chat);
     } catch (e) {
@@ -342,8 +348,9 @@ class RemoteBotRepository implements BotRepository {
   Future<void> setFishVoice({required String chat, String? voz}) async {
     try {
       await _dio.put<dynamic>(
-        ApiEndpoints.fishVoice,
-        data: {'chat': chat, 'voz': voz ?? ''},
+        ApiEndpoints.settings,
+        queryParameters: {'chat': chat},
+        data: {'chat': chat, 'fishVoz': voz ?? ''},
       );
     } catch (e) {
       throw AppErrorMapper.map(e);
@@ -354,11 +361,12 @@ class RemoteBotRepository implements BotRepository {
   Future<List<FishVoice>> searchFishVoices(String query) async {
     try {
       final res = await _dio.get<dynamic>(
-        ApiEndpoints.fishVoices,
-        queryParameters: {'q': query},
+        ApiEndpoints.settings,
+        queryParameters: {'fishVoices': query},
       );
       final data = asJsonMap(res.data);
-      return asJsonMapList(data['voices']).map(FishVoice.fromJson).toList();
+      final list = data['fishVoices'];
+      return asJsonMapList(list).map(FishVoice.fromJson).toList();
     } catch (e) {
       throw AppErrorMapper.map(e);
     }

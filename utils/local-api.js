@@ -1012,6 +1012,21 @@ export function crearServidorLocal({
     return servicesCache
   }
 
+  const resumenFish = async (chat = '') => {
+    const cfg = await cargarFishConfig()
+    const keys = obtenerKeysFish()
+    return {
+      keys: keys.map(enmascararKeyFish),
+      keysCount: keys.length,
+      maxKeys: MAXIMO_KEYS_FISH,
+      modelo: cfg.modelo,
+      modelos: MODELOS_FISH,
+      vozDefault: cfg.voz || '',
+      vozChat: chat ? (await vozDelChat(chat)) || '' : '',
+      chat: chat || null
+    }
+  }
+
   const server = http.createServer(async (req, res) => {
     if (req.method === 'OPTIONS') {
       res.writeHead(204, {
@@ -1317,23 +1332,8 @@ export function crearServidorLocal({
       if (pathname === '/api/fish' || pathname.startsWith('/api/fish/')) {
         const chat = url.searchParams.get('chat') || ''
 
-        const resumenFish = async () => {
-          const cfg = await cargarFishConfig()
-          const keys = obtenerKeysFish()
-          return {
-            keys: keys.map(enmascararKeyFish),
-            keysCount: keys.length,
-            maxKeys: MAXIMO_KEYS_FISH,
-            modelo: cfg.modelo,
-            modelos: MODELOS_FISH,
-            vozDefault: cfg.voz || '',
-            vozChat: chat ? (await vozDelChat(chat)) || '' : '',
-            chat: chat || null
-          }
-        }
-
         if (req.method === 'GET' && pathname === '/api/fish') {
-          return sendJson(res, 200, await resumenFish())
+          return sendJson(res, 200, await resumenFish(chat))
         }
 
         if (req.method === 'GET' && pathname === '/api/fish/voices') {
@@ -1363,13 +1363,13 @@ export function crearServidorLocal({
             return sendJson(res, 400, { error })
           }
           limpiarCacheFish()
-          return sendJson(res, 200, await resumenFish())
+          return sendJson(res, 200, await resumenFish(chat))
         }
 
         if (req.method === 'DELETE' && pathname === '/api/fish/keys') {
           eliminarKeysFish()
           limpiarCacheFish()
-          return sendJson(res, 200, await resumenFish())
+          return sendJson(res, 200, await resumenFish(chat))
         }
 
         if (req.method === 'PUT' && pathname === '/api/fish/model') {
@@ -1381,7 +1381,7 @@ export function crearServidorLocal({
             return sendJson(res, 400, { error: 'Modelo de Fish no válido.' })
           }
           limpiarCacheFish()
-          return sendJson(res, 200, await resumenFish())
+          return sendJson(res, 200, await resumenFish(chat))
         }
 
         if (req.method === 'PUT' && pathname === '/api/fish/voice') {
@@ -1400,6 +1400,22 @@ export function crearServidorLocal({
         const chat = url.searchParams.get('chat') || ''
         const aj = obtenerAjustes(chat)
         const ollamaCfg = obtenerConfigOllama()
+        const fish = await resumenFish(chat)
+        let fishVoices
+        if (url.searchParams.has('fishVoices')) {
+          try {
+            const q = url.searchParams.get('fishVoices') || ''
+            const cfg = await cargarFishConfig()
+            const voces = await buscarVocesFish(q, { cfg, limite: 12 })
+            fishVoices = voces.map((v) => ({
+              id: v.id,
+              titulo: v.titulo,
+              idiomas: v.idiomas || []
+            }))
+          } catch (err) {
+            return sendJson(res, 400, { error: err?.message || 'No se pudieron buscar voces.' })
+          }
+        }
         return sendJson(res, 200, {
           ...aj,
           chat: chat || null,
@@ -1415,7 +1431,9 @@ export function crearServidorLocal({
           fpsSticker: config.fpsSticker,
           modoAspecto: config.modoAspecto,
           ollamaUrl: ollamaCfg.url,
-          ollamaModelo: ollamaCfg.modelo
+          ollamaModelo: ollamaCfg.modelo,
+          fish,
+          ...(fishVoices !== undefined ? { fishVoices } : {})
         })
       }
 
@@ -1456,8 +1474,38 @@ export function crearServidorLocal({
           if (body.ollamaUrl) guardarUrlOllama(String(body.ollamaUrl))
           if (body.ollamaModelo) guardarModeloOllama(String(body.ollamaModelo))
         }
+        const chatFish = chat || String(body.chat || '').trim()
+        if (body.fishAddKey !== undefined) {
+          const resultado = agregarKeyFish(body.fishAddKey)
+          if (!resultado.ok) {
+            const error = resultado.motivo === 'lleno'
+              ? `Ya hay ${MAXIMO_KEYS_FISH} API keys guardadas. Borra alguna primero.`
+              : 'La API key está vacía.'
+            return sendJson(res, 400, { error })
+          }
+          limpiarCacheFish()
+        }
+        if (body.fishClearKeys) {
+          eliminarKeysFish()
+          limpiarCacheFish()
+        }
+        if (body.fishModelo !== undefined) {
+          const modelo = String(body.fishModelo || '').trim()
+          if (!modelo || modelo === 'reset') {
+            restablecerModeloFish()
+          } else if (!guardarModeloFish(modelo)) {
+            return sendJson(res, 400, { error: 'Modelo de Fish no válido.' })
+          }
+          limpiarCacheFish()
+        }
+        if (body.fishVoz !== undefined) {
+          if (!chatFish) return sendJson(res, 400, { error: 'Falta el chat.' })
+          const voz = String(body.fishVoz || '').trim()
+          await guardarVozDelChat(chatFish, voz || null)
+        }
         const saved = guardarAjustes(chat, cambiosAjustes, { global: isGlobal })
         const ollamaCfg = obtenerConfigOllama()
+        const fish = await resumenFish(chatFish || chat)
         servicesCacheAt = 0
         return sendJson(res, 200, {
           ...saved,
@@ -1474,7 +1522,8 @@ export function crearServidorLocal({
           fpsSticker: config.fpsSticker,
           modoAspecto: config.modoAspecto,
           ollamaUrl: ollamaCfg.url,
-          ollamaModelo: ollamaCfg.modelo
+          ollamaModelo: ollamaCfg.modelo,
+          fish
         })
       }
 
