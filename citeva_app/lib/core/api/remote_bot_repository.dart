@@ -399,8 +399,33 @@ class RemoteBotRepository implements BotRepository {
         queryParameters: {'fishVoices': query},
       );
       final data = asJsonMap(res.data);
-      final list = data['fishVoices'];
-      return asJsonMapList(list).map(FishVoice.fromJson).toList();
+      if (data.containsKey('fishVoices')) {
+        return asJsonMapList(data['fishVoices'])
+            .map(FishVoice.fromJson)
+            .toList();
+      }
+
+      // Compatibilidad con versiones anteriores del bot que exponían la
+      // búsqueda solo en /api/fish/voices.
+      try {
+        final legacy = await _dio.get<dynamic>(
+          ApiEndpoints.fishVoices,
+          queryParameters: {'q': query},
+        );
+        final legacyData = asJsonMap(legacy.data);
+        if (legacyData.containsKey('voices')) {
+          return asJsonMapList(legacyData['voices'])
+              .map(FishVoice.fromJson)
+              .toList();
+        }
+      } on DioException catch (e) {
+        if (e.response?.statusCode != 404) rethrow;
+      }
+
+      throw const AppException(
+        message:
+            'El bot en ejecución no tiene la búsqueda de voces actualizada. Actualiza y reinicia el bot en Termux.',
+      );
     } catch (e) {
       throw AppErrorMapper.map(e);
     }
