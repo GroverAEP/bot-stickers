@@ -27,6 +27,7 @@ abstract class BotRepository {
     List<String> mediaIds = const [],
     String? replyTo,
   });
+  Future<void> cancelCommand(String id);
   Future<List<CommandResult>> getResults();
 
   Future<List<ChatAccess>> getAccess();

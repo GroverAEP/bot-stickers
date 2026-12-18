@@ -33,9 +33,9 @@ enum CommandRunStatus {
   String get labelEs {
     switch (this) {
       case CommandRunStatus.queued:
-        return 'En cola';
+        return 'WAIT';
       case CommandRunStatus.running:
-        return 'Procesando';
+        return 'PROCESS';
       case CommandRunStatus.success:
         return 'Éxito';
       case CommandRunStatus.error:

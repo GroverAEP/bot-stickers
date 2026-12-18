@@ -167,6 +167,18 @@ class RemoteBotRepository implements BotRepository {
   }
 
   @override
+  Future<void> cancelCommand(String id) async {
+    try {
+      await _dio.post<dynamic>(
+        ApiEndpoints.commandsCancel,
+        data: {'id': id},
+      );
+    } catch (e) {
+      throw AppErrorMapper.map(e);
+    }
+  }
+
+  @override
   Future<List<CommandResult>> getResults() async {
     try {
       final res = await _dio.get<dynamic>(ApiEndpoints.results);

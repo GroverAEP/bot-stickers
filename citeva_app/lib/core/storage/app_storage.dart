@@ -5,6 +5,7 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../shared/models/chat_info.dart';
 import '../../shared/models/github_user.dart';
 
 class AppStorage {
@@ -32,6 +33,7 @@ class AppStorage {
   static const String _keyEnableChangeVoice = 'citeva_enable_changevoice';
   static const String _keyGithubToken = 'citeva_github_token';
   static const String _keyGithubUser = 'citeva_github_user';
+  static const String _keyCachedChats = 'citeva_cached_chats';
 
   String? _memoryTokenFallback;
   String? _memoryGithubTokenFallback;
@@ -317,6 +319,45 @@ class AppStorage {
     } else {
       await _prefs.setString(_keyGithubUser, jsonEncode(user.toJson()));
     }
+  }
+
+  List<ChatInfo> getCachedChats() {
+    final raw = _prefs.getString(_keyCachedChats);
+    if (raw == null || raw.trim().isEmpty) return const [];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return const [];
+      return decoded
+          .whereType<Map>()
+          .map((e) => ChatInfo.fromJson(Map<String, dynamic>.from(e)))
+          // Solo datos mínimos para enviar comandos: id, nombre y tipo.
+          .map(
+            (c) => ChatInfo(
+              jid: c.jid,
+              name: c.name,
+              isGroup: c.isGroup,
+              isSelf: c.isSelf,
+            ),
+          )
+          .where((c) => c.jid.isNotEmpty)
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> setCachedChats(List<ChatInfo> chats) async {
+    final minimal = chats
+        .map(
+          (c) => {
+            'jid': c.jid,
+            'name': c.name,
+            'isGroup': c.isGroup,
+            if (c.isSelf) 'isSelf': true,
+          },
+        )
+        .toList();
+    await _prefs.setString(_keyCachedChats, jsonEncode(minimal));
   }
 
   Future<void> clearGitHubSession() async {

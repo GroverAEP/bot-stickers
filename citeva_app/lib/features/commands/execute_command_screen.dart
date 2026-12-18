@@ -395,6 +395,7 @@ class _ExecuteCommandScreenState extends ConsumerState<ExecuteCommandScreen> {
   @override
   Widget build(BuildContext context) {
     final chatsAsync = ref.watch(chatsProvider);
+    final chats = chatsAsync.asData?.value ?? const <ChatInfo>[];
     final commandsAsync = ref.watch(commandsCatalogProvider);
     final prefix =
         ref.watch(dashboardStatusProvider).asData?.value.prefix ?? '.';
@@ -407,14 +408,13 @@ class _ExecuteCommandScreenState extends ConsumerState<ExecuteCommandScreen> {
 
     return Scaffold(
       appBar: AppBar(title: Text('Ejecutar $prefix${_selectedCommand.name}')),
-      body: chatsAsync.when(
-        loading: () =>
-            const StateLoadingView(message: 'Cargando chats disponibles...'),
-        error: (err, _) => StateErrorView(
-          message: AppErrorMapper.map(err).message,
-          onRetry: () => ref.invalidate(chatsProvider),
-        ),
-        data: (chats) {
+      body: chatsAsync.hasError && chats.isEmpty
+          ? StateErrorView(
+              message: AppErrorMapper.map(chatsAsync.error!).message,
+              onRetry: () => ref.invalidate(chatsProvider),
+            )
+          : Builder(
+        builder: (context) {
           final chatsFiltrados = _chatsDelTipo(chats);
           final activeChat = _chatActivo(chats, chatsFiltrados);
 

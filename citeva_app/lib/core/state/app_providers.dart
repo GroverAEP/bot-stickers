@@ -390,9 +390,50 @@ final commandsCatalogProvider = FutureProvider<List<CommandDef>>((ref) async {
   return ref.watch(botRepositoryProvider).getCommands();
 });
 
-final chatsProvider = FutureProvider<List<ChatInfo>>((ref) async {
-  return ref.watch(botRepositoryProvider).getChats();
-});
+class ChatsNotifier extends AsyncNotifier<List<ChatInfo>> {
+  bool _disposed = false;
+
+  @override
+  Future<List<ChatInfo>> build() async {
+    ref.onDispose(() => _disposed = true);
+    final storage = ref.watch(appStorageProvider);
+    final cached = storage.getCachedChats();
+    // Refresca en segundo plano sin bloquear la UI con "cargando".
+    unawaited(_refreshFromServer(storage, cached.isEmpty));
+    return cached;
+  }
+
+  Future<void> _refreshFromServer(AppStorage storage, bool fromEmpty) async {
+    try {
+      final fresh = await ref.read(botRepositoryProvider).getChats();
+      if (_disposed) return;
+      await storage.setCachedChats(fresh);
+      if (_disposed) return;
+      state = AsyncData(fresh);
+    } catch (e, st) {
+      if (_disposed) return;
+      if (fromEmpty) state = AsyncError(e, st);
+    }
+  }
+
+  Future<void> refresh() async {
+    final storage = ref.read(appStorageProvider);
+    final cached = storage.getCachedChats();
+    try {
+      final fresh = await ref.read(botRepositoryProvider).getChats();
+      if (_disposed) return;
+      await storage.setCachedChats(fresh);
+      if (_disposed) return;
+      state = AsyncData(fresh);
+    } catch (e, st) {
+      if (_disposed) return;
+      if (cached.isEmpty) state = AsyncError(e, st);
+    }
+  }
+}
+
+final chatsProvider =
+    AsyncNotifierProvider<ChatsNotifier, List<ChatInfo>>(ChatsNotifier.new);
 
 class ResultsNotifier extends AsyncNotifier<List<CommandResult>> {
   StreamSubscription<WsEvent>? _wsSub;

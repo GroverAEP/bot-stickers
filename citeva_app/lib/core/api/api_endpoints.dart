@@ -10,6 +10,7 @@ class ApiEndpoints {
   static const String commands = '/api/commands';
   static const String chats = '/api/chats';
   static const String commandsRun = '/api/commands/run';
+  static const String commandsCancel = '/api/commands/cancel';
   static const String results = '/api/results';
   static const String access = '/api/access';
   static String accessUser(String chat, String jid) =>

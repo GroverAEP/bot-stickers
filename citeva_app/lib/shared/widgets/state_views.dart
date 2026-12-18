@@ -205,7 +205,7 @@ class CommandStatusBadge extends StatelessWidget {
     final color = switch (status) {
       CommandRunStatus.success => const Color(0xFF22C55E),
       CommandRunStatus.error => const Color(0xFFEF4444),
-      CommandRunStatus.running => const Color(0xFF38BDF8),
+      CommandRunStatus.running => const Color(0xFF22C55E),
       CommandRunStatus.queued => const Color(0xFFF59E0B),
     };
 

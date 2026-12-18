@@ -5,10 +5,20 @@ enum LogLevel {
   info,
   warn,
   error,
-  debug;
+  debug,
+  wait,
+  process;
 
   static LogLevel fromRaw(String raw) {
     switch (raw.trim().toLowerCase()) {
+      case 'wait':
+      case 'queued':
+      case 'pending':
+        return LogLevel.wait;
+      case 'process':
+      case 'processing':
+      case 'running':
+        return LogLevel.process;
       case 'warn':
       case 'warning':
         return LogLevel.warn;

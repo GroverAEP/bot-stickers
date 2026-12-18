@@ -83,6 +83,17 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
     );
   }
 
+  Future<void> _cancelQueued(CommandResult item) async {
+    try {
+      await ref.read(botRepositoryProvider).cancelCommand(item.id);
+      await ref.read(resultsProvider.notifier).refresh();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(AppErrorMapper.map(e).message)));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final resultsAsync = ref.watch(resultsProvider);
@@ -152,6 +163,16 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                                 ),
                               ),
                             ),
+                            if (item.status == CommandRunStatus.queued)
+                              IconButton(
+                                tooltip: 'Cancelar comando en espera',
+                                visualDensity: VisualDensity.compact,
+                                onPressed: () => _cancelQueued(item),
+                                icon: Icon(
+                                  Icons.cancel_schedule_send_rounded,
+                                  color: theme.colorScheme.error,
+                                ),
+                              ),
                             CommandStatusBadge(status: item.status),
                           ],
                         ),

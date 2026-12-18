@@ -749,6 +749,45 @@ export function crearServidorLocal({
     }
   }
 
+  const appCommandQueue = []
+  let appCommandActive = null
+
+  function drenarColaComandos() {
+    if (appCommandActive) return
+    while (appCommandQueue.length) {
+      const job = appCommandQueue.shift()
+      if (job.entry.status !== 'queued') continue
+      appCommandActive = job
+      ejecutarTrabajoEncolado(job)
+      return
+    }
+  }
+
+  async function ejecutarTrabajoEncolado(job) {
+    const { entry, fullText, run } = job
+    entry.status = 'running'
+    entry.message = 'En proceso...'
+    pushLog('process', `PROCESS: comando ${fullText} en proceso`, 'local-api')
+    broadcast('command.result', entry)
+    try {
+      await run()
+    } finally {
+      appCommandActive = null
+      drenarColaComandos()
+    }
+  }
+
+  function cancelarComandoEnEspera(id) {
+    const idx = appCommandQueue.findIndex((job) => job.entry.id === id)
+    if (idx < 0) return false
+    const [job] = appCommandQueue.splice(idx, 1)
+    job.entry.status = 'error'
+    job.entry.message = 'Comando cancelado por el usuario.'
+    pushLog('warn', `Comando ${job.fullText} cancelado en espera (WAIT)`, 'local-api')
+    broadcast('command.result', job.entry)
+    return true
+  }
+
   async function executeLocalCommand({ chat, command, args = [], mediaIds = [] }) {
     const sock = getSock()
     if (!sock || !state.connected) {
@@ -761,7 +800,7 @@ export function crearServidorLocal({
       throw new Error(`Comando .${cleanCmd} no encontrado.`)
     }
 
-    const runId = `run_${Date.now()}`
+    const runId = `run_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`
     const createdAt = new Date().toISOString()
     const fullText = `${config.prefijo}${cleanCmd}${args.length ? ' ' + args.join(' ') : ''}`
     const entry = {
@@ -769,129 +808,134 @@ export function crearServidorLocal({
       command: cleanCmd,
       chat,
       args,
-      status: 'running',
+      status: 'queued',
       createdAt,
-      message: 'Ejecutando comando...',
+      message: 'En espera...',
       media: []
     }
     results.unshift(entry)
     if (results.length > 100) results.length = 100
+    pushLog('wait', `WAIT: comando ${fullText} en espera`, 'local-api')
+    broadcast('command.result', entry)
 
-    // Ejecuta en segundo plano y emite el resultado final por WS.
-    // Nada de esto se envía al chat de WhatsApp: las respuestas y medios del
-    // comando se capturan únicamente para la bandeja de la app.
-    ;(async () => {
-      const capturedTexts = []
-      const capturedMedia = []
+    const job = {
+      entry,
+      fullText,
+      run: async () => {
+        const capturedTexts = []
+        const capturedMedia = []
 
-      const wrappedSock = new Proxy(sock, {
-        get(target, prop) {
-          if (prop === 'sendMessage') {
-            return async (jid, content) => {
-              capturedTexts.push(...textosDeContenido(content))
-              capturarBufferMedia(content, capturedMedia)
-              return crearEnvioSimulado(jid, content)
+        const wrappedSock = new Proxy(sock, {
+          get(target, prop) {
+            if (prop === 'sendMessage') {
+              return async (jid, content) => {
+                capturedTexts.push(...textosDeContenido(content))
+                capturarBufferMedia(content, capturedMedia)
+                return crearEnvioSimulado(jid, content)
+              }
             }
-          }
-          if (prop === 'relayMessage') {
-            return async (jid, message) => {
-              capturedTexts.push(...textosDeContenido(message))
-              await capturarMediaRelay(message, jid, runId, capturedMedia)
-              return undefined
+            if (prop === 'relayMessage') {
+              return async (jid, message) => {
+                capturedTexts.push(...textosDeContenido(message))
+                await capturarMediaRelay(message, jid, runId, capturedMedia)
+                return undefined
+              }
             }
-          }
-          if (prop === 'sendPresenceUpdate') {
-            return async () => undefined
-          }
-          const val = target[prop]
-          return typeof val === 'function' ? val.bind(target) : val
-        }
-      })
-
-      try {
-        let triggerMsg = {
-          key: { remoteJid: chat, fromMe: true, id: runId },
-          message: { conversation: fullText }
-        }
-
-        if (mediaIds.length > 0 && uploadedMedia.has(mediaIds[0])) {
-          const item = uploadedMedia.get(mediaIds[0])
-          const buf = fs.readFileSync(item.path)
-          const mime = item.mimeType || ''
-          const filename = item.filename || ''
-          const esVideo = mime.startsWith('video/') || /\.(mp4|mov|mkv|webm)$/i.test(filename)
-          const esAudio = mime.startsWith('audio/') || /\.(mp3|ogg|opus|wav|m4a)$/i.test(filename)
-          const esSticker = /\.webp$/i.test(filename) || mime === 'image/webp'
-          const esPdf = /pdf/i.test(mime) || /\.pdf$/i.test(filename)
-          let sendPayload
-          if (esVideo) {
-            sendPayload = { video: buf, mimetype: mime || 'video/mp4' }
-          } else if (esAudio) {
-            sendPayload = { audio: buf, mimetype: mime || 'audio/mpeg' }
-          } else if (esSticker) {
-            sendPayload = { sticker: buf }
-          } else if (esPdf) {
-            sendPayload = {
-              document: buf,
-              mimetype: 'application/pdf',
-              fileName: filename || 'archivo.pdf'
+            if (prop === 'sendPresenceUpdate') {
+              return async () => undefined
             }
-          } else {
-            sendPayload = { image: buf, mimetype: mime || 'image/jpeg' }
+            const val = target[prop]
+            return typeof val === 'function' ? val.bind(target) : val
+          }
+        })
+
+        try {
+          let triggerMsg = {
+            key: { remoteJid: chat, fromMe: true, id: runId },
+            message: { conversation: fullText }
           }
 
-          // Se prepara el medio localmente (sin enviarlo al chat) para que los
-          // comandos puedan descargarlo desde el mensaje de activación.
-          const userJid = sock.authState?.creds?.me?.id || sock.user?.id
-          const preparado = await prepareWAMessageMedia(sendPayload, {
-            upload: sock.waUploadToServer,
-            ...(userJid ? { userJid } : {})
-          })
-          const contenidoMedia = preparado?.videoMessage
-            || preparado?.imageMessage
-            || preparado?.documentMessage
-          const esSoloAdjunto = esAudio || esSticker
-          if (esSoloAdjunto) {
-            triggerMsg = {
-              key: { remoteJid: chat, fromMe: true, id: runId },
-              message: {
-                extendedTextMessage: {
-                  text: fullText,
-                  contextInfo: {
-                    stanzaId: runId,
-                    participant: userJid,
-                    quotedMessage: preparado
+          if (mediaIds.length > 0 && uploadedMedia.has(mediaIds[0])) {
+            const item = uploadedMedia.get(mediaIds[0])
+            const buf = fs.readFileSync(item.path)
+            const mime = item.mimeType || ''
+            const filename = item.filename || ''
+            const esVideo = mime.startsWith('video/') || /\.(mp4|mov|mkv|webm)$/i.test(filename)
+            const esAudio = mime.startsWith('audio/') || /\.(mp3|ogg|opus|wav|m4a)$/i.test(filename)
+            const esSticker = /\.webp$/i.test(filename) || mime === 'image/webp'
+            const esPdf = /pdf/i.test(mime) || /\.pdf$/i.test(filename)
+            let sendPayload
+            if (esVideo) {
+              sendPayload = { video: buf, mimetype: mime || 'video/mp4' }
+            } else if (esAudio) {
+              sendPayload = { audio: buf, mimetype: mime || 'audio/mpeg' }
+            } else if (esSticker) {
+              sendPayload = { sticker: buf }
+            } else if (esPdf) {
+              sendPayload = {
+                document: buf,
+                mimetype: 'application/pdf',
+                fileName: filename || 'archivo.pdf'
+              }
+            } else {
+              sendPayload = { image: buf, mimetype: mime || 'image/jpeg' }
+            }
+
+            // Se prepara el medio localmente (sin enviarlo al chat) para que los
+            // comandos puedan descargarlo desde el mensaje de activación.
+            const userJid = sock.authState?.creds?.me?.id || sock.user?.id
+            const preparado = await prepareWAMessageMedia(sendPayload, {
+              upload: sock.waUploadToServer,
+              ...(userJid ? { userJid } : {})
+            })
+            const contenidoMedia = preparado?.videoMessage
+              || preparado?.imageMessage
+              || preparado?.documentMessage
+            const esSoloAdjunto = esAudio || esSticker
+            if (esSoloAdjunto) {
+              triggerMsg = {
+                key: { remoteJid: chat, fromMe: true, id: runId },
+                message: {
+                  extendedTextMessage: {
+                    text: fullText,
+                    contextInfo: {
+                      stanzaId: runId,
+                      participant: userJid,
+                      quotedMessage: preparado
+                    }
                   }
                 }
               }
-            }
-          } else {
-            if (fullText && contenidoMedia) contenidoMedia.caption = fullText
-            triggerMsg = {
-              key: { remoteJid: chat, fromMe: true, id: runId },
-              message: preparado
+            } else {
+              if (fullText && contenidoMedia) contenidoMedia.caption = fullText
+              triggerMsg = {
+                key: { remoteJid: chat, fromMe: true, id: runId },
+                message: preparado
+              }
             }
           }
+
+          await mod.ejecutar(wrappedSock, triggerMsg)
+          state.commandsExecuted += 1
+          touchHourly('command')
+
+          entry.status = 'success'
+          entry.message = [...new Set(capturedTexts)].join('\n').trim()
+            || `Comando ${config.prefijo}${cleanCmd} completado.`
+          entry.media = capturedMedia
+          pushLog('info', `App ejecutó ${fullText} en ${chat}`, 'local-api')
+        } catch (err) {
+          state.recentErrors += 1
+          entry.status = 'error'
+          entry.message = err?.message || String(err)
+          pushLog('error', `Error en ${fullText}: ${entry.message}`, 'local-api')
         }
-
-        await mod.ejecutar(wrappedSock, triggerMsg)
-        state.commandsExecuted += 1
-        touchHourly('command')
-
-        entry.status = 'success'
-        entry.message = [...new Set(capturedTexts)].join('\n').trim()
-          || `Comando ${config.prefijo}${cleanCmd} completado.`
-        entry.media = capturedMedia
-        pushLog('info', `App ejecutó ${fullText} en ${chat}`, 'local-api')
-      } catch (err) {
-        state.recentErrors += 1
-        entry.status = 'error'
-        entry.message = err?.message || String(err)
-        pushLog('error', `Error en ${fullText}: ${entry.message}`, 'local-api')
+        broadcast('command.result', entry)
       }
-      broadcast('command.result', entry)
-    })()
+    }
 
+    appCommandQueue.push(job)
+    drenarColaComandos()
     return entry
   }
 
@@ -1170,6 +1214,13 @@ export function crearServidorLocal({
           'Content-Disposition': `inline; filename="${item.filename}"`
         })
         return fs.createReadStream(item.path).pipe(res)
+      }
+
+      if (req.method === 'POST' && pathname === '/api/commands/cancel') {
+        const body = await readJsonBody(req)
+        const ok = cancelarComandoEnEspera(String(body.id || ''))
+        if (!ok) return sendJson(res, 404, { error: 'Comando en espera no encontrado' })
+        return sendJson(res, 200, { ok: true })
       }
 
       if (req.method === 'POST' && pathname === '/api/commands/run') {

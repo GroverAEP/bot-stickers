@@ -175,6 +175,8 @@ class _LogsScreenState extends ConsumerState<LogsScreen> {
                             LogLevel.error => CitevaColors.error,
                             LogLevel.warn => CitevaColors.warning,
                             LogLevel.debug => CitevaColors.brandViolet,
+                            LogLevel.wait => CitevaColors.warning,
+                            LogLevel.process => CitevaColors.success,
                             LogLevel.info => CitevaColors.info,
                           };
                           final hh =

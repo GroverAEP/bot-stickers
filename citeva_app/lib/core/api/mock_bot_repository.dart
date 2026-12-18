@@ -377,6 +377,16 @@ class MockBotRepository implements BotRepository {
   }
 
   @override
+  Future<void> cancelCommand(String id) async {
+    final idx = _results.indexWhere((r) => r.id == id);
+    if (idx < 0 || _results[idx].status != CommandRunStatus.queued) return;
+    _results[idx] = _results[idx].copyWith(
+      status: CommandRunStatus.error,
+      message: 'Comando cancelado por el usuario.',
+    );
+  }
+
+  @override
   Future<List<CommandResult>> getResults() async {
     await Future<void>.delayed(const Duration(milliseconds: 150));
     return List.unmodifiable(_results);
