@@ -114,8 +114,8 @@ class DesktopBotService {
     env['CITEVA_API_HEADLESS'] = '1';
 
     final process = await Process.start(
-      'node',
-      ['index.js'],
+      _npm,
+      ['run', 'start'],
       workingDirectory: folderPath,
       environment: env,
       mode: ProcessStartMode.detached,
@@ -140,7 +140,12 @@ class DesktopBotService {
     final pid = int.tryParse((await pidFile.readAsString()).trim());
     if (pid != null) {
       try {
-        Process.killPid(pid, ProcessSignal.sigterm);
+        if (Platform.isWindows) {
+          await Process.run('taskkill', ['/PID', '$pid', '/T', '/F']);
+        } else {
+          await Process.run('pkill', ['-TERM', '-P', '$pid']);
+          Process.killPid(pid, ProcessSignal.sigterm);
+        }
       } catch (_) {}
     }
     try {

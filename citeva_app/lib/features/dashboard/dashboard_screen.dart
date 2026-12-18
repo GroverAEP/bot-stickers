@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:fl_chart/fl_chart.dart';
@@ -7,8 +8,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
-import '../../core/platform/desktop_bot_service.dart';
-import '../../core/platform/platform_info.dart';
 import '../../core/state/app_providers.dart';
 import '../../core/ws/ws_service.dart';
 import '../../core/theme/app_theme.dart';
@@ -16,6 +15,7 @@ import '../../core/utils/app_error.dart';
 import '../../core/utils/time_parser.dart';
 import '../../shared/models/access_entry.dart';
 import '../../shared/models/bot_status.dart';
+import '../../shared/widgets/confirm_dialogs.dart';
 import '../../shared/widgets/state_views.dart';
 
 const _countries = <({String flag, String dial, String name})>[
@@ -47,8 +47,40 @@ class DashboardScreen extends ConsumerStatefulWidget {
 
 class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   bool _refreshingQr = false;
-  bool _recovering = false;
-  DateTime? _lastRecovery;
+  bool _resettingSession = false;
+  bool _redirectingHome = false;
+  Timer? _healthTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _healthTimer = Timer.periodic(
+      const Duration(seconds: 5),
+      (_) => _checkBotAlive(),
+    );
+  }
+
+  @override
+  void dispose() {
+    _healthTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _checkBotAlive() async {
+    if (!mounted || _redirectingHome) return;
+    try {
+      final health = await ref.read(botRepositoryProvider).getHealth();
+      if (!health.ok) _goHome();
+    } catch (_) {
+      _goHome();
+    }
+  }
+
+  void _goHome() {
+    if (!mounted || _redirectingHome) return;
+    _redirectingHome = true;
+    context.go('/termux');
+  }
 
   Future<void> _refreshAll() async {
     await Future.wait([
@@ -76,55 +108,33 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     }
   }
 
-  Future<void> _autoRecoverBot() async {
-    if (_recovering) return;
-    final now = DateTime.now();
-    if (_lastRecovery != null &&
-        now.difference(_lastRecovery!) < const Duration(seconds: 45)) {
-      return;
-    }
-    _recovering = true;
-    _lastRecovery = now;
+  Future<void> _resetSession() async {
+    final confirmed = await showDoubleConfirmDialog(
+      context,
+      title: 'Resetear sesión de WhatsApp',
+      firstMessage:
+          'Se eliminará la sesión guardada y deberás vincular WhatsApp de nuevo con un código QR.',
+      secondMessage: '¿Deseas resetear la sesión ahora?',
+      confirmLabel: 'Resetear sesión',
+    );
+    if (!confirmed || !mounted) return;
+    setState(() => _resettingSession = true);
     try {
-      final storage = ref.read(appStorageProvider);
-      final folder = storage.getTermuxFolder();
-      final port = storage.getBotPort();
-      if (PlatformInfo.isAndroid) {
-        await ref
-            .read(termuxServiceProvider)
-            .restartWithReset(folderName: folder, port: port);
-      } else {
-        await DesktopBotService().restartWithReset(
-          folderPath: folder,
-          port: port,
-        );
-      }
+      await ref.read(botRepositoryProvider).logoutSession();
+      await Future<void>.delayed(const Duration(milliseconds: 800));
+      await ref.read(dashboardStatusProvider.notifier).refresh();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text(
-            'WebSocket desconectado: bot reiniciado. Vincula WhatsApp escaneando el QR.',
-          ),
+          content: Text('Sesión reseteada. Escanea un nuevo código QR.'),
         ),
       );
-      // Espera a que el bot reiniciado vuelva a responder; conserva el panel
-      // en vez de mostrar un error de conexión mientras arranca.
-      await Future<void>.delayed(const Duration(seconds: 3));
-      for (var i = 0; i < 20 && mounted; i++) {
-        try {
-          await _refreshAll();
-          break;
-        } catch (_) {
-          await Future<void>.delayed(const Duration(seconds: 1));
-        }
-      }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('No se pudo reiniciar el bot: $e')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(AppErrorMapper.map(e).message)));
     } finally {
-      _recovering = false;
+      if (mounted) setState(() => _resettingSession = false);
     }
   }
 
@@ -149,7 +159,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       if (prev == WsConnectionState.connected &&
           (current == WsConnectionState.disconnected ||
               current == WsConnectionState.reconnecting)) {
-        _autoRecoverBot();
+        Future<void>.delayed(const Duration(seconds: 2), _checkBotAlive);
       }
       if (prev != WsConnectionState.connected &&
           current == WsConnectionState.connected) {
@@ -169,11 +179,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             icon: const Icon(Icons.health_and_safety_outlined),
           ),
           IconButton(
-            tooltip: 'Motor Termux',
-            onPressed: () => context.push('/termux'),
-            icon: const Icon(Icons.terminal_rounded),
-          ),
-          IconButton(
             tooltip: 'Actualizar',
             onPressed: _refreshAll,
             icon: const Icon(Icons.refresh_rounded),
@@ -183,10 +188,12 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       body: statusAsync.when(
         loading: () =>
             const StateLoadingView(message: 'Cargando estado del bot...'),
-        error: (err, _) => StateErrorView(
-          message: AppErrorMapper.map(err).message,
-          onRetry: _refreshAll,
-        ),
+        error: (err, _) {
+          WidgetsBinding.instance.addPostFrameCallback((_) => _goHome());
+          return StateLoadingView(
+            message: 'Motor local detenido. Volviendo al inicio...',
+          );
+        },
         data: (status) => RefreshIndicator(
           onRefresh: _refreshAll,
           child: LayoutBuilder(
@@ -195,7 +202,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               return ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
-                  _ConnectionHeaderCard(status: status),
+                  _ConnectionHeaderCard(
+                    status: status,
+                    resettingSession: _resettingSession,
+                    onResetSession: _resetSession,
+                  ),
                   if (!status.isConnected) ...[
                     const SizedBox(height: 16),
                     _QrPairingCard(
@@ -254,9 +265,15 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 }
 
 class _ConnectionHeaderCard extends StatelessWidget {
-  const _ConnectionHeaderCard({required this.status});
+  const _ConnectionHeaderCard({
+    required this.status,
+    required this.resettingSession,
+    required this.onResetSession,
+  });
 
   final BotStatus status;
+  final bool resettingSession;
+  final VoidCallback onResetSession;
 
   @override
   Widget build(BuildContext context) {
@@ -317,6 +334,16 @@ class _ConnectionHeaderCard extends StatelessWidget {
                 style: TextStyle(color: theme.colorScheme.error),
               ),
             ],
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: resettingSession ? null : onResetSession,
+              icon: const Icon(Icons.restart_alt_rounded),
+              label: Text(
+                resettingSession
+                    ? 'Reseteando sesión...'
+                    : 'Resetear sesión de WhatsApp',
+              ),
+            ),
             const SizedBox(height: 16),
             Wrap(
               spacing: 20,

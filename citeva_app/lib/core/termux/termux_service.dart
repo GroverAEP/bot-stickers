@@ -192,7 +192,7 @@ command -v termux-wake-lock >/dev/null 2>&1 && termux-wake-lock || true
 pkill -f "^node index\\.js" >/dev/null 2>&1 || true
 if [ -f citeva.pid ]; then kill "\$(cat citeva.pid)" >/dev/null 2>&1 || true; rm -f citeva.pid; fi
 echo "=== Iniciando Citeva Bot en 127.0.0.1:$safePort ==="
-PORT=$safePort CITEVA_API_PORT=$safePort CITEVA_API_HEADLESS=1 node index.js
+PORT=$safePort CITEVA_API_PORT=$safePort CITEVA_API_HEADLESS=1 npm run start
 ''';
     await runScript(script: script, background: false, sessionAction: '0');
   }
@@ -252,8 +252,9 @@ $pullBlock
 command -v termux-wake-lock >/dev/null 2>&1 && termux-wake-lock || true
 $ollamaBlock
 pkill -f "^node index\\.js" >/dev/null 2>&1 || true
+pkill -f "npm run start" >/dev/null 2>&1 || true
 if [ -f citeva.pid ]; then kill "\$(cat citeva.pid)" >/dev/null 2>&1 || true; rm -f citeva.pid; fi
-PORT=$safePort CITEVA_API_PORT=$safePort CITEVA_API_HEADLESS=1 nohup node index.js > citeva-termux.log 2>&1 &
+PORT=$safePort CITEVA_API_PORT=$safePort CITEVA_API_HEADLESS=1 nohup npm run start > citeva-termux.log 2>&1 &
 echo \$! > citeva.pid
 sleep 1
 ''';
@@ -362,6 +363,7 @@ echo "=== Cambiador de voz listo. Coloca tus modelos .pth/.index en changevoice/
 $target
 cd "\$TARGET" || exit 1
 pkill -f "^node index\\.js" >/dev/null 2>&1 || true
+pkill -f "npm run start" >/dev/null 2>&1 || true
 if [ -f .citeva.pid ]; then kill "\$(cat .citeva.pid)" >/dev/null 2>&1 || true; rm -f .citeva.pid; fi
 npm run reset > citeva-reset.log 2>&1 || true
 PORT=$safePort CITEVA_API_PORT=$safePort CITEVA_API_HEADLESS=1 nohup npm run start > citeva-termux.log 2>&1 &
@@ -373,7 +375,7 @@ sleep 1
 
   Future<void> stopBot() async {
     await runScript(
-      script: 'pkill -f "^node index\\.js" >/dev/null 2>&1 || true; pkill -f "^ollama serve" >/dev/null 2>&1 || true',
+      script: 'pkill -f "^node index\\.js" >/dev/null 2>&1 || true; pkill -f "npm run start" >/dev/null 2>&1 || true; pkill -f "^ollama serve" >/dev/null 2>&1 || true',
       background: true,
       sessionAction: '2',
     );

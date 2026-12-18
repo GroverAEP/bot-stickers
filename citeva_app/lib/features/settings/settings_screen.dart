@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../core/state/app_providers.dart';
 import '../../core/utils/app_error.dart';
@@ -326,16 +325,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final groups = chats.where((c) => c.isGroup).toList();
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Ajustes'),
-        actions: [
-          IconButton(
-            tooltip: 'Motor Termux',
-            onPressed: () => context.push('/termux'),
-            icon: const Icon(Icons.terminal_rounded),
-          ),
-        ],
-      ),
+      appBar: AppBar(title: const Text('Ajustes')),
       body: settingsAsync.when(
         loading: () => const StateLoadingView(message: 'Cargando ajustes...'),
         error: (err, _) => StateErrorView(
