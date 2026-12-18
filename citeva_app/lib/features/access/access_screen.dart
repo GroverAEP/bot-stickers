@@ -39,13 +39,14 @@ class _AccessScreenState extends ConsumerState<AccessScreen> {
     }).toList();
   }
 
-  Future<void> _showAddUserDialog() async {
+  Future<void> _showAddUserDialog({ChatAccess? chat}) async {
     final chats = ref.read(chatsProvider).asData?.value ?? const <ChatInfo>[];
     final chatCtrl = TextEditingController(
-      text: chats.isNotEmpty ? chats.first.jid : '',
+      text: chat?.chatJid ?? (chats.isNotEmpty ? chats.first.jid : ''),
     );
     final userCtrl = TextEditingController();
-    String? selectedChat = chats.isNotEmpty ? chats.first.jid : null;
+    String? selectedChat =
+        chat?.chatJid ?? (chats.isNotEmpty ? chats.first.jid : null);
 
     final confirmed = await showDialog<bool>(
       context: context,
@@ -57,39 +58,52 @@ class _AccessScreenState extends ConsumerState<AccessScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (chats.isNotEmpty)
-                  DropdownButtonFormField<String>(
-                    initialValue: selectedChat,
-                    decoration: const InputDecoration(
-                      labelText: 'Chat destino',
-                    ),
-                    items: chats
-                        .map(
-                          (c) => DropdownMenuItem(
-                            value: c.jid,
-                            child: Text(
-                              c.displayName,
-                              overflow: TextOverflow.ellipsis,
-                            ),
+                if (chat != null)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'Chat: ${chat.displayName}',
+                      style: Theme.of(ctx).textTheme.bodyMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
                           ),
-                        )
-                        .toList(),
-                    onChanged: (val) {
-                      if (val == null) return;
-                      setLocal(() {
-                        selectedChat = val;
-                        chatCtrl.text = val;
-                      });
-                    },
+                    ),
+                  )
+                else ...[
+                  if (chats.isNotEmpty)
+                    DropdownButtonFormField<String>(
+                      initialValue: selectedChat,
+                      decoration: const InputDecoration(
+                        labelText: 'Chat destino',
+                      ),
+                      items: chats
+                          .map(
+                            (c) => DropdownMenuItem(
+                              value: c.jid,
+                              child: Text(
+                                c.displayName,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: (val) {
+                        if (val == null) return;
+                        setLocal(() {
+                          selectedChat = val;
+                          chatCtrl.text = val;
+                        });
+                      },
+                    ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: chatCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'JID del chat',
+                      hintText:
+                          '1234567890-123456@g.us o 519...@s.whatsapp.net',
+                    ),
                   ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: chatCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'JID del chat',
-                    hintText: '1234567890-123456@g.us o 519...@s.whatsapp.net',
-                  ),
-                ),
+                ],
                 const SizedBox(height: 12),
                 TextField(
                   controller: userCtrl,
@@ -191,6 +205,110 @@ class _AccessScreenState extends ConsumerState<AccessScreen> {
     }
   }
 
+  Future<void> _showManageUsers(ChatAccess chat) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => Consumer(
+        builder: (ctx, ref, _) {
+          final list = ref.watch(accessProvider).asData?.value ??
+              const <ChatAccess>[];
+          var actual = chat;
+          for (final item in list) {
+            if (item.chatJid == chat.chatJid) {
+              actual = item;
+              break;
+            }
+          }
+          final theme = Theme.of(ctx);
+          return SizedBox(
+            height: MediaQuery.of(ctx).size.height * 0.62,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.manage_accounts_rounded,
+                        color: theme.colorScheme.primary,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Usuarios · ${actual.displayName}',
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Cerrar',
+                        onPressed: () => Navigator.of(ctx).pop(),
+                        icon: const Icon(Icons.close_rounded),
+                      ),
+                    ],
+                  ),
+                  Text(
+                    '${actual.users.length} usuario(s) autorizado(s) en este grupo',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Expanded(
+                    child: actual.users.isEmpty
+                        ? const Center(
+                            child: Text(
+                              'Aún no hay usuarios autorizados en este grupo.',
+                            ),
+                          )
+                        : ListView(
+                            children: actual.users
+                                .map(
+                                  (u) => ListTile(
+                                    contentPadding: EdgeInsets.zero,
+                                    leading: const CircleAvatar(
+                                      child: Icon(
+                                        Icons.person_outline_rounded,
+                                      ),
+                                    ),
+                                    title: Text(u.displayName),
+                                    subtitle: const Text('Acceso permanente'),
+                                    trailing: IconButton(
+                                      tooltip: 'Eliminar acceso',
+                                      onPressed: () =>
+                                          _removeUser(actual.chatJid, u),
+                                      icon: Icon(
+                                        Icons.person_remove_outlined,
+                                        color: theme.colorScheme.error,
+                                      ),
+                                    ),
+                                  ),
+                                )
+                                .toList(),
+                          ),
+                  ),
+                  const SizedBox(height: 6),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: () => _showAddUserDialog(chat: actual),
+                      icon: const Icon(Icons.person_add_alt_1_rounded),
+                      label: const Text('Autorizar usuario en este grupo'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   Future<void> _showFishVoicePicker(ChatAccess chat) async {
     await showModalBottomSheet<void>(
       context: context,
@@ -250,24 +368,45 @@ class _AccessScreenState extends ConsumerState<AccessScreen> {
               ],
             ),
             const Divider(height: 20),
-            ...chat.users.map(
-              (u) => ListTile(
+            if (chat.isGroup)
+              ListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: const CircleAvatar(
-                  child: Icon(Icons.person_outline_rounded),
+                leading: CircleAvatar(
+                  backgroundColor:
+                      theme.colorScheme.primaryContainer.withValues(alpha: 0.5),
+                  child: Icon(
+                    Icons.manage_accounts_rounded,
+                    color: theme.colorScheme.primary,
+                  ),
                 ),
-                title: Text(u.displayName),
-                subtitle: const Text('Acceso permanente'),
-                trailing: IconButton(
-                  tooltip: 'Eliminar acceso',
-                  onPressed: () => _removeUser(chat.chatJid, u),
-                  icon: Icon(
-                    Icons.person_remove_outlined,
-                    color: theme.colorScheme.error,
+                title: const Text('Administrar usuarios del grupo'),
+                subtitle: Text(
+                  '${chat.users.length} usuario(s) autorizado(s)',
+                ),
+                trailing: OutlinedButton(
+                  onPressed: () => _showManageUsers(chat),
+                  child: const Text('Administrar'),
+                ),
+              )
+            else
+              ...chat.users.map(
+                (u) => ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const CircleAvatar(
+                    child: Icon(Icons.person_outline_rounded),
+                  ),
+                  title: Text(u.displayName),
+                  subtitle: const Text('Acceso permanente'),
+                  trailing: IconButton(
+                    tooltip: 'Eliminar acceso',
+                    onPressed: () => _removeUser(chat.chatJid, u),
+                    icon: Icon(
+                      Icons.person_remove_outlined,
+                      color: theme.colorScheme.error,
+                    ),
                   ),
                 ),
               ),
-            ),
             if (chat.isGroup) ...[
               const Divider(height: 24),
               Row(

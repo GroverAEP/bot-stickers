@@ -608,6 +608,17 @@ export function crearServidorLocal({
     }
   }
 
+  // Evita ráfagas de eventos cuando Baileys sincroniza contactos/grupos.
+  let chatsUpdatedTimer = null
+  function notificarChatsActualizados() {
+    if (chatsUpdatedTimer) return
+    chatsUpdatedTimer = setTimeout(() => {
+      chatsUpdatedTimer = null
+      broadcast('chats.updated', {})
+    }, 800)
+    chatsUpdatedTimer.unref?.()
+  }
+
   function pushLog(level, message, source = 'bot') {
     const entry = {
       id: `log_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -1697,6 +1708,7 @@ export function crearServidorLocal({
         uptime: Math.floor((Date.now() - startedAt) / 1000)
       })
       pushLog('info', `Sesión WhatsApp conectada (${state.number})`, 'baileys')
+      notificarChatsActualizados()
     },
     onDisconnected(code, motivo) {
       // 515 es una reconexión pedida por WhatsApp tras vincular; no debe
@@ -1730,10 +1742,12 @@ export function crearServidorLocal({
     onContactsUpdated(contacts) {
       const lista = Array.isArray(contacts) ? contacts : [contacts]
       for (const c of lista) indexarContacto(c)
+      notificarChatsActualizados()
     },
     onGroupsUpdated(groups) {
       const lista = Array.isArray(groups) ? groups : [groups]
       for (const g of lista) cacheGroup(g)
+      notificarChatsActualizados()
     },
     onChatsUpdated(chats) {
       const lista = Array.isArray(chats) ? chats : [chats]
@@ -1747,6 +1761,7 @@ export function crearServidorLocal({
           if (nombre) pushNames.set(id, nombre)
         }
       }
+      notificarChatsActualizados()
     },
     onLidMappings(mappings) {
       const lista = Array.isArray(mappings) ? mappings : [mappings]

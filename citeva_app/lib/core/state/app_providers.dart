@@ -393,11 +393,28 @@ final commandsCatalogProvider = FutureProvider<List<CommandDef>>((ref) async {
 
 class ChatsNotifier extends AsyncNotifier<List<ChatInfo>> {
   bool _disposed = false;
+  StreamSubscription<WsEvent>? _wsSub;
+
+  bool _debeRefrescar(WsEvent event) {
+    if (event.type == 'chats.updated') return true;
+    return event.type == 'status' && asBool(event.data['connected'], false);
+  }
 
   @override
   Future<List<ChatInfo>> build() async {
-    ref.onDispose(() => _disposed = true);
     final storage = ref.watch(appStorageProvider);
+    final auth = ref.watch(authConfigProvider);
+    await _wsSub?.cancel();
+    if (!auth.demoMode) {
+      final ws = ref.watch(wsServiceProvider);
+      _wsSub = ws.eventStream.listen((event) {
+        if (_debeRefrescar(event)) unawaited(refresh());
+      });
+    }
+    ref.onDispose(() {
+      _disposed = true;
+      unawaited(_wsSub?.cancel());
+    });
     final cached = storage.getCachedChats();
     // Refresca en segundo plano sin bloquear la UI con "cargando".
     unawaited(_refreshFromServer(storage, cached.isEmpty));
@@ -558,7 +575,11 @@ class AccessNotifier extends AsyncNotifier<List<ChatAccess>> {
     if (!auth.demoMode) {
       final ws = ref.watch(wsServiceProvider);
       _wsSub = ws.eventStream.listen((event) {
-        if (event.type == 'access.updated') {
+        final conectado =
+            event.type == 'status' && asBool(event.data['connected'], false);
+        if (event.type == 'access.updated' ||
+            event.type == 'chats.updated' ||
+            conectado) {
           unawaited(refresh());
         }
       });
