@@ -1229,6 +1229,30 @@ export function crearServidorLocal({
         return sendJson(res, 200, { ok: true })
       }
 
+      if (req.method === 'POST' && pathname === '/api/stop') {
+        pushLog('warn', `Deteniendo el bot desde la app móvil (puerto ${port})...`, 'system')
+        sendJson(res, 200, {
+          ok: true,
+          port,
+          message: `Bot detenido. Puerto ${port} liberado.`
+        })
+        // Se responde primero y luego se cierra el servidor y el proceso para
+        // liberar el puerto desde donde se esté ejecutando el bot.
+        setTimeout(() => {
+          try {
+            for (const client of wsClients) {
+              try { client.socket.destroy() } catch {}
+            }
+            try { server.closeAllConnections?.() } catch {}
+            try { server.close() } catch {}
+            setTimeout(() => process.exit(0), 50)
+          } catch {
+            process.exit(0)
+          }
+        }, 250)
+        return
+      }
+
       if (req.method === 'POST' && pathname === '/api/logout') {
         pushLog('warn', 'Cerrando sesión de WhatsApp (eliminando sesion/)...', 'baileys')
         await onLogout?.()

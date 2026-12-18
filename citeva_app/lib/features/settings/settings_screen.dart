@@ -720,6 +720,46 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     }
   }
 
+  int _puertoBot() {
+    final auth = ref.read(authConfigProvider);
+    final portUrl = Uri.tryParse(auth.baseUrl)?.port ?? 0;
+    if (portUrl > 0) return portUrl;
+    final portCampo = int.tryParse(_portCtrl.text.trim()) ?? 0;
+    if (portCampo > 0) return portCampo;
+    return ref.read(appStorageProvider).getBotPort();
+  }
+
+  Future<void> _stopBot() async {
+    final port = _puertoBot();
+    final confirmed = await showDoubleConfirmDialog(
+      context,
+      title: 'Cerrar puerto $port y detener el bot',
+      firstMessage:
+          'Se detendrá el proceso del bot y se liberará el puerto $port. La conexión de WhatsApp y los comandos dejarán de funcionar hasta que lo vuelvas a iniciar en Termux.',
+      secondMessage:
+          '¿Confirmas detener el bot y cerrar el puerto $port ahora?',
+      confirmLabel: 'Detener bot',
+    );
+    if (!confirmed || !mounted) return;
+
+    setState(() => _actionBusy = true);
+    try {
+      await ref.read(botRepositoryProvider).stopBot();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Bot detenido. Puerto $port liberado.'),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(AppErrorMapper.map(e).message)));
+    } finally {
+      if (mounted) setState(() => _actionBusy = false);
+    }
+  }
+
   Future<void> _savePort() async {
     final parsed = int.tryParse(_portCtrl.text.trim());
     if (parsed == null || parsed < 1024 || parsed > 65535) {
@@ -792,6 +832,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(authConfigProvider);
     final settingsAsync = ref.watch(settingsProvider(_selectedChatId));
     final chatsAsync = ref.watch(chatsProvider);
     final fishAsync = ref.watch(fishConfigProvider(_selectedChatId));
@@ -1564,6 +1605,24 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             ),
                           ),
                         ],
+                      ),
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: theme.colorScheme.error,
+                            side: BorderSide(
+                              color: theme.colorScheme.error
+                                  .withValues(alpha: 0.55),
+                            ),
+                          ),
+                          onPressed: _actionBusy ? null : _stopBot,
+                          icon: const Icon(Icons.power_settings_new_rounded),
+                          label: Text(
+                            'Detener bot y cerrar puerto ${_puertoBot()}',
+                          ),
+                        ),
                       ),
                     ],
                   ),

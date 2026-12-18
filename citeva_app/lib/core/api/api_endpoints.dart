@@ -7,6 +7,7 @@ class ApiEndpoints {
   static const String pairCode = '/api/pair-code';
   static const String restart = '/api/restart';
   static const String logout = '/api/logout';
+  static const String stop = '/api/stop';
   static const String commands = '/api/commands';
   static const String chats = '/api/chats';
   static const String commandsRun = '/api/commands/run';

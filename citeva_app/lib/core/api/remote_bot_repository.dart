@@ -97,6 +97,15 @@ class RemoteBotRepository implements BotRepository {
   }
 
   @override
+  Future<void> stopBot() async {
+    try {
+      await _dio.post<dynamic>(ApiEndpoints.stop);
+    } catch (e) {
+      throw AppErrorMapper.map(e);
+    }
+  }
+
+  @override
   Future<void> startOllama() async {
     try {
       await _dio.post<dynamic>(ApiEndpoints.ollamaStart);

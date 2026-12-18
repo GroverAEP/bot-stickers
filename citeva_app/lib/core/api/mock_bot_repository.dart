@@ -303,6 +303,23 @@ class MockBotRepository implements BotRepository {
   }
 
   @override
+  Future<void> stopBot() async {
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+    _qrMode = false;
+    _connectionState = WhatsAppConnectionState.disconnected;
+    _logs.insert(
+      0,
+      LogEntry(
+        id: 'log_${DateTime.now().millisecondsSinceEpoch}',
+        level: LogLevel.warn,
+        message: 'Bot detenido desde la app móvil (puerto liberado en Modo Demo).',
+        timestamp: DateTime.now(),
+        source: 'system',
+      ),
+    );
+  }
+
+  @override
   Future<void> startOllama() async {
     await Future<void>.delayed(const Duration(milliseconds: 250));
   }
