@@ -8,6 +8,8 @@ import '../../shared/models/chat_info.dart';
 import '../../shared/widgets/confirm_dialogs.dart';
 import '../../shared/widgets/state_views.dart';
 
+enum _AccessFilter { todos, privados, grupos }
+
 class AccessScreen extends ConsumerStatefulWidget {
   const AccessScreen({super.key});
 
@@ -16,6 +18,26 @@ class AccessScreen extends ConsumerStatefulWidget {
 }
 
 class _AccessScreenState extends ConsumerState<AccessScreen> {
+  final TextEditingController _searchCtrl = TextEditingController();
+  _AccessFilter _filter = _AccessFilter.todos;
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  List<ChatAccess> _filtered(List<ChatAccess> chats) {
+    final query = _searchCtrl.text.trim().toLowerCase();
+    return chats.where((chat) {
+      if (_filter == _AccessFilter.privados && chat.isGroup) return false;
+      if (_filter == _AccessFilter.grupos && !chat.isGroup) return false;
+      if (query.isEmpty) return true;
+      return chat.displayName.toLowerCase().contains(query) ||
+          chat.chatJid.toLowerCase().contains(query);
+    }).toList();
+  }
+
   Future<void> _showAddUserDialog() async {
     final chats = ref.read(chatsProvider).asData?.value ?? const <ChatInfo>[];
     final chatCtrl = TextEditingController(
@@ -168,6 +190,80 @@ class _AccessScreenState extends ConsumerState<AccessScreen> {
     }
   }
 
+  Widget _buildChatCard(ThemeData theme, ChatAccess chat) {
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  chat.isGroup
+                      ? Icons.groups_rounded
+                      : Icons.person_rounded,
+                  color: theme.colorScheme.primary,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        chat.displayName,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      Text(
+                        '${chat.users.length} usuario(s) con acceso',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                TextButton.icon(
+                  onPressed: () => _clearChat(chat),
+                  icon: Icon(
+                    Icons.delete_sweep_outlined,
+                    color: theme.colorScheme.error,
+                  ),
+                  label: Text(
+                    'Quitar todos',
+                    style: TextStyle(color: theme.colorScheme.error),
+                  ),
+                ),
+              ],
+            ),
+            const Divider(height: 20),
+            ...chat.users.map(
+              (u) => ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const CircleAvatar(
+                  child: Icon(Icons.person_outline_rounded),
+                ),
+                title: Text(u.displayName),
+                subtitle: const Text('Acceso permanente'),
+                trailing: IconButton(
+                  tooltip: 'Eliminar acceso',
+                  onPressed: () => _removeUser(chat.chatJid, u),
+                  icon: Icon(
+                    Icons.person_remove_outlined,
+                    color: theme.colorScheme.error,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final accessAsync = ref.watch(accessProvider);
@@ -215,6 +311,52 @@ class _AccessScreenState extends ConsumerState<AccessScreen> {
             ),
           ),
           const SizedBox(height: 16),
+          TextField(
+            controller: _searchCtrl,
+            onChanged: (_) => setState(() {}),
+            decoration: InputDecoration(
+              labelText: 'Buscar chat',
+              hintText: 'Nombre o ID del chat...',
+              prefixIcon: const Icon(Icons.search_rounded),
+              suffixIcon: _searchCtrl.text.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: 'Limpiar búsqueda',
+                      onPressed: () {
+                        _searchCtrl.clear();
+                        setState(() {});
+                      },
+                      icon: const Icon(Icons.clear_rounded),
+                    ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          SegmentedButton<_AccessFilter>(
+            segments: const [
+              ButtonSegment(
+                value: _AccessFilter.todos,
+                icon: Icon(Icons.all_inbox_rounded),
+                label: Text('Todos'),
+              ),
+              ButtonSegment(
+                value: _AccessFilter.privados,
+                icon: Icon(Icons.person_rounded),
+                label: Text('Privados'),
+              ),
+              ButtonSegment(
+                value: _AccessFilter.grupos,
+                icon: Icon(Icons.groups_rounded),
+                label: Text('Grupos'),
+              ),
+            ],
+            selected: {_filter},
+            onSelectionChanged: (selection) {
+              if (selection.isNotEmpty) {
+                setState(() => _filter = selection.first);
+              }
+            },
+          ),
+          const SizedBox(height: 16),
           accessAsync.when(
             loading: () =>
                 const StateLoadingView(message: 'Cargando accesos...'),
@@ -229,92 +371,61 @@ class _AccessScreenState extends ConsumerState<AccessScreen> {
                   child: StateEmptyView(
                     icon: Icons.lock_person_outlined,
                     title: 'Sin usuarios autorizados',
-                    subtitle: 'Por defecto solo el propietario ejecuta comandos. Usa "Autorizar" para otorgar acceso permanente.',
+                    subtitle:
+                        'Por defecto solo el propietario ejecuta comandos. Usa "Autorizar" para otorgar acceso permanente.',
                   ),
                 );
               }
 
-              return Column(
-                children: chats.map((chat) {
-                  return Card(
-                    margin: const EdgeInsets.only(bottom: 12),
-                    child: Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Icon(
-                                chat.isGroup
-                                    ? Icons.groups_rounded
-                                    : Icons.person_rounded,
-                                color: theme.colorScheme.primary,
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      chat.displayName,
-                                      style: theme.textTheme.titleMedium
-                                          ?.copyWith(
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                    ),
-                                    Text(
-                                      '${chat.users.length} usuario(s) con acceso',
-                                      style: theme.textTheme.bodySmall
-                                          ?.copyWith(
-                                            color: theme
-                                                .colorScheme
-                                                .onSurfaceVariant,
-                                          ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              TextButton.icon(
-                                onPressed: () => _clearChat(chat),
-                                icon: Icon(
-                                  Icons.delete_sweep_outlined,
-                                  color: theme.colorScheme.error,
-                                ),
-                                label: Text(
-                                  'Quitar todos',
-                                  style: TextStyle(
-                                    color: theme.colorScheme.error,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const Divider(height: 20),
-                          ...chat.users.map((u) {
-                            return ListTile(
-                              contentPadding: EdgeInsets.zero,
-                              leading: const CircleAvatar(
-                                child: Icon(Icons.person_outline_rounded),
-                              ),
-                              title: Text(u.displayName),
-                              subtitle: const Text('Acceso permanente'),
-                              trailing: IconButton(
-                                tooltip: 'Eliminar acceso',
-                                onPressed: () => _removeUser(chat.chatJid, u),
-                                icon: Icon(
-                                  Icons.person_remove_outlined,
-                                  color: theme.colorScheme.error,
-                                ),
-                              ),
-                            );
-                          }),
-                        ],
+              final filtered = _filtered(chats);
+              if (filtered.isEmpty) {
+                return const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 36),
+                  child: StateEmptyView(
+                    icon: Icons.search_off_rounded,
+                    title: 'Sin coincidencias',
+                    subtitle:
+                        'No se encontraron chats con el filtro o búsqueda actual.',
+                  ),
+                );
+              }
+
+              final privados = filtered.where((c) => !c.isGroup).toList();
+              final grupos = filtered.where((c) => c.isGroup).toList();
+              final children = <Widget>[];
+              if (privados.isNotEmpty) {
+                children.add(
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(
+                      'Chats privados (${privados.length})',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
-                  );
-                }).toList(),
-              );
+                  ),
+                );
+                children.addAll(
+                  privados.map((chat) => _buildChatCard(theme, chat)),
+                );
+              }
+              if (grupos.isNotEmpty) {
+                children.add(
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8, bottom: 8),
+                    child: Text(
+                      'Chats grupales (${grupos.length})',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                );
+                children.addAll(
+                  grupos.map((chat) => _buildChatCard(theme, chat)),
+                );
+              }
+              return Column(children: children);
             },
           ),
         ],

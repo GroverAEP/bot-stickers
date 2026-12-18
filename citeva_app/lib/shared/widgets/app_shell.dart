@@ -18,6 +18,8 @@ class AppShell extends ConsumerWidget {
     final auth = ref.watch(authConfigProvider);
     final wsAsync = ref.watch(wsConnectionStateProvider);
     final wsState = wsAsync.asData?.value ?? WsConnectionState.disconnected;
+    // Precarga los destinos (id + nombre + tipo) desde que se abre el panel.
+    ref.watch(chatsProvider);
 
     final destinations = [
       NavigationDestination(
