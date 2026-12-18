@@ -228,6 +228,10 @@ function ia(p) {
     `• *${p}fish* ó *${p}fa*\n` +
     `  Nota de voz con Fish Audio.\n` +
     `  _Uso: ${p}fish <texto>, ${p}fish buscar <nombre> (elige con número o botón), ${p}fish voz <id|número>._\n\n` +
+    `• *${p}vozgrupo* ó *${p}vozfish*\n` +
+    `  Cambia la voz de Fish Audio para este grupo de forma sencilla.\n` +
+    `  _Uso: ${p}vozgrupo (muestra voces), ${p}vozgrupo <nombre> (busca), ${p}vozgrupo <número>, ${p}vozgrupo ver, ${p}vozgrupo reset._\n` +
+    `  _Las voces elegidas también quedan cargadas en Ajustes → Fish Audio._\n\n` +
     `• *${p}traducir* ó *${p}tr*\n` +
     `  Traduce texto entre español e inglés.\n` +
     `  _Uso: ${p}tr <texto>, ${p}tr en <texto>, ${p}tr es <texto>._`
