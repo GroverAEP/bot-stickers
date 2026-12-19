@@ -407,47 +407,45 @@ class _AccessScreenState extends ConsumerState<AccessScreen> {
                   ),
                 ),
               ),
-            if (chat.isGroup) ...[
-              const Divider(height: 24),
-              Row(
-                children: [
-                  Icon(
-                    Icons.record_voice_over_rounded,
-                    color: theme.colorScheme.primary,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Voz de Fish Audio',
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
+            const Divider(height: 24),
+            Row(
+              children: [
+                Icon(
+                  Icons.record_voice_over_rounded,
+                  color: theme.colorScheme.primary,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Voz de Fish Audio',
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
                         ),
-                        const SizedBox(height: 2),
-                        Text(
-                          chat.fishVoice.isEmpty
-                              ? 'Voz por defecto'
-                              : chat.fishVoiceTitle.isNotEmpty
-                                  ? '${chat.fishVoiceTitle} · ${chat.fishVoice}'
-                                  : chat.fishVoice,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        chat.fishVoice.isEmpty
+                            ? 'Voz por defecto'
+                            : chat.fishVoiceTitle.isNotEmpty
+                                ? '${chat.fishVoiceTitle} · ${chat.fishVoice}'
+                                : chat.fishVoice,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
-                  OutlinedButton.icon(
-                    onPressed: () => _showFishVoicePicker(chat),
-                    icon: const Icon(Icons.tune_rounded, size: 18),
-                    label: const Text('Cambiar voz'),
-                  ),
-                ],
-              ),
-            ],
+                ),
+                OutlinedButton.icon(
+                  onPressed: () => _showFishVoicePicker(chat),
+                  icon: const Icon(Icons.tune_rounded, size: 18),
+                  label: const Text('Cambiar voz'),
+                ),
+              ],
+            ),
           ],
         ),
       ),
