@@ -55,9 +55,9 @@ fs.mkdirSync(MEDIA_DIR, { recursive: true })
 const VERSION_PKG = (() => {
   try {
     const pkg = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8'))
-    return pkg.version || '2.2.0'
+    return pkg.version || '1.0.0'
   } catch {
-    return '2.2.0'
+    return '1.0.0'
   }
 })()
 

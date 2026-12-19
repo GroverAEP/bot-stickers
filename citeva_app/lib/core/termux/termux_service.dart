@@ -179,9 +179,9 @@ fi
 mkdir -p "\$(dirname "\$TARGET")"
 if [ ! -d "\$TARGET/.git" ]; then
   $gitCmd clone "$safeRepo" "\$TARGET"
-  cd "\$TARGET"
+  cd "\$TARGET" || exit 1
 else
-  cd "\$TARGET"
+  cd "\$TARGET" || exit 1
   $gitCmd pull --ff-only || true
 fi
 if [ ! -d "node_modules" ]; then
@@ -192,6 +192,7 @@ command -v termux-wake-lock >/dev/null 2>&1 && termux-wake-lock || true
 pkill -f "^node index\\.js" >/dev/null 2>&1 || true
 if [ -f citeva.pid ]; then kill "\$(cat citeva.pid)" >/dev/null 2>&1 || true; rm -f citeva.pid; fi
 echo "=== Iniciando Citeva Bot en 127.0.0.1:$safePort ==="
+cd "\$TARGET" || exit 1
 PORT=$safePort CITEVA_API_PORT=$safePort CITEVA_API_HEADLESS=1 npm run start
 ''';
     await runScript(script: script, background: false, sessionAction: '0');
@@ -254,6 +255,7 @@ $ollamaBlock
 pkill -f "^node index\\.js" >/dev/null 2>&1 || true
 pkill -f "npm run start" >/dev/null 2>&1 || true
 if [ -f citeva.pid ]; then kill "\$(cat citeva.pid)" >/dev/null 2>&1 || true; rm -f citeva.pid; fi
+cd "\$TARGET" || exit 1
 PORT=$safePort CITEVA_API_PORT=$safePort CITEVA_API_HEADLESS=1 nohup npm run start > citeva-termux.log 2>&1 &
 echo \$! > citeva.pid
 sleep 1
@@ -366,6 +368,7 @@ pkill -f "^node index\\.js" >/dev/null 2>&1 || true
 pkill -f "npm run start" >/dev/null 2>&1 || true
 if [ -f .citeva.pid ]; then kill "\$(cat .citeva.pid)" >/dev/null 2>&1 || true; rm -f .citeva.pid; fi
 npm run reset > citeva-reset.log 2>&1 || true
+cd "\$TARGET" || exit 1
 PORT=$safePort CITEVA_API_PORT=$safePort CITEVA_API_HEADLESS=1 nohup npm run start > citeva-termux.log 2>&1 &
 echo \$! > .citeva.pid
 sleep 1

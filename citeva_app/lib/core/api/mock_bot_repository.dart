@@ -191,7 +191,7 @@ class MockBotRepository implements BotRepository {
     await Future<void>.delayed(const Duration(milliseconds: 220));
     return HealthInfo(
       ok: true,
-      version: '2.4.0-demo',
+      version: '1.0.0-demo',
       uptimeSeconds: 14520,
       prefix: _globalSettings.prefijo,
       number: '+51928250746',
@@ -206,7 +206,7 @@ class MockBotRepository implements BotRepository {
       connectionState: _connectionState,
       number: _qrMode ? '' : '+51928250746',
       uptimeSeconds: 14520,
-      version: '2.4.0-demo',
+      version: '1.0.0-demo',
       prefix: _globalSettings.prefijo,
       activeCommands: kDefaultCitevaCommands.length,
       messagesProcessed: 318,
