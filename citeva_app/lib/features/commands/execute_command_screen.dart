@@ -12,6 +12,7 @@ import '../../shared/models/chat_info.dart';
 import '../../shared/models/command_def.dart';
 import '../../shared/models/command_result.dart';
 import '../../shared/widgets/confirm_dialogs.dart';
+import '../../shared/widgets/pagination_bar.dart';
 import '../../shared/widgets/state_views.dart';
 
 class ExecuteCommandScreen extends ConsumerStatefulWidget {
@@ -36,6 +37,7 @@ class _ExecuteCommandScreenState extends ConsumerState<ExecuteCommandScreen> {
   final TextEditingController _argsCtrl = TextEditingController();
   final TextEditingController _packLinkCtrl = TextEditingController();
   final TextEditingController _chatSearchCtrl = TextEditingController();
+  int _chatPage = 0;
   final List<String> _packLinks = [];
 
   PlatformFile? _pickedFile;
@@ -248,7 +250,6 @@ class _ExecuteCommandScreenState extends ConsumerState<ExecuteCommandScreen> {
     if (!confirmed || !mounted) return;
 
     final messenger = ScaffoldMessenger.of(context);
-    final router = GoRouter.of(context);
     final notifier = ref.read(resultsProvider.notifier);
     final errorColor = Theme.of(context).colorScheme.error;
 
@@ -325,26 +326,17 @@ class _ExecuteCommandScreenState extends ConsumerState<ExecuteCommandScreen> {
                 ),
               ],
             ),
-            action: SnackBarAction(
-              label: 'Ver resultados',
-              textColor: Colors.white,
-              onPressed: () => router.go('/results'),
-            ),
           ),
         );
       } else {
         messenger.showSnackBar(
-          SnackBar(
-            content: const Row(
+          const SnackBar(
+            content: Row(
               children: [
                 Icon(Icons.check_circle_rounded, color: Colors.white),
                 SizedBox(width: 10),
                 Expanded(child: Text('Comando ejecutado')),
               ],
-            ),
-            action: SnackBarAction(
-              label: 'Ver resultados',
-              onPressed: () => router.go('/results'),
             ),
           ),
         );
@@ -380,252 +372,280 @@ class _ExecuteCommandScreenState extends ConsumerState<ExecuteCommandScreen> {
               onRetry: () => ref.invalidate(chatsProvider),
             )
           : Builder(
-        builder: (context) {
-          final chatsFiltrados = _chatsDelTipo(chats);
-          final activeChat = _chatActivo(chats, chatsFiltrados);
+              builder: (context) {
+                final chatsFiltrados = _chatsDelTipo(chats);
+                final pageSize = ref.watch(pageSizeProvider);
+                final totalPages = chatsFiltrados.isEmpty
+                    ? 1
+                    : (chatsFiltrados.length + pageSize - 1) ~/ pageSize;
+                final page = _chatPage.clamp(0, totalPages - 1);
+                final chatsPagina = chatsFiltrados
+                    .skip(page * pageSize)
+                    .take(pageSize)
+                    .toList();
+                final activeChat = _chatActivo(chats, chatsPagina);
 
-          return ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              // Selector de comando
-              DropdownButtonFormField<String>(
-                initialValue: _selectedCommand.name,
-                decoration: const InputDecoration(
-                  labelText: 'Comando',
-                  prefixIcon: Icon(Icons.terminal_rounded),
-                ),
-                items: allCommands
-                    .map(
-                      (c) => DropdownMenuItem(
-                        value: c.name,
-                        child: Text('$prefix${c.name} — ${c.area.label}'),
+                return ListView(
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    // Selector de comando
+                    DropdownButtonFormField<String>(
+                      initialValue: _selectedCommand.name,
+                      decoration: const InputDecoration(
+                        labelText: 'Comando',
+                        prefixIcon: Icon(Icons.terminal_rounded),
                       ),
-                    )
-                    .toList(),
-                onChanged: (val) {
-                  if (val == null) return;
-                  final found = allCommands.firstWhere((c) => c.name == val);
-                  setState(() {
-                    _selectedCommand = found;
-                    _validationError = null;
-                  });
-                },
-              ),
-              const SizedBox(height: 10),
-              // Ayuda contextual del comando
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        _selectedCommand.description,
-                        style: theme.textTheme.bodyMedium,
+                      items: allCommands
+                          .map(
+                            (c) => DropdownMenuItem(
+                              value: c.name,
+                              child: Text('$prefix${c.name} — ${c.area.label}'),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: (val) {
+                        if (val == null) return;
+                        final found = allCommands.firstWhere(
+                          (c) => c.name == val,
+                        );
+                        setState(() {
+                          _selectedCommand = found;
+                          _validationError = null;
+                        });
+                      },
+                    ),
+                    const SizedBox(height: 10),
+                    // Ayuda contextual del comando
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              _selectedCommand.description,
+                              style: theme.textTheme.bodyMedium,
+                            ),
+                            const SizedBox(height: 6),
+                            if (_selectedCommand.parameters.isNotEmpty)
+                              Text(
+                                'Parámetros: ${_selectedCommand.parameters}',
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            Text(
+                              'Ejemplo: ${_selectedCommand.example}',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: theme.colorScheme.tertiary,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                      const SizedBox(height: 6),
-                      if (_selectedCommand.parameters.isNotEmpty)
-                        Text(
-                          'Parámetros: ${_selectedCommand.parameters}',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(height: 16),
+                    // Chat destino
+                    if (chats.isEmpty)
+                      const Card(
+                        child: Padding(
+                          padding: EdgeInsets.all(14),
+                          child: Text(
+                            'No hay chats disponibles todavía. Vincula WhatsApp o espera a que el bot reciba mensajes.',
                           ),
                         ),
-                      Text(
-                        'Ejemplo: ${_selectedCommand.example}',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.tertiary,
+                      )
+                    else
+                      Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Icon(
+                                    Icons.chat_bubble_outline_rounded,
+                                    color: theme.colorScheme.primary,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    'Chat destino',
+                                    style: theme.textTheme.titleSmall?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 10),
+                              TextField(
+                                controller: _chatSearchCtrl,
+                                onChanged: (_) => setState(() => _chatPage = 0),
+                                decoration: InputDecoration(
+                                  labelText: 'Buscar grupo',
+                                  hintText: 'Escribe el nombre...',
+                                  prefixIcon: const Icon(Icons.search_rounded),
+                                  suffixIcon: _chatSearchCtrl.text.isEmpty
+                                      ? null
+                                      : IconButton(
+                                          tooltip: 'Limpiar búsqueda',
+                                          onPressed: () {
+                                            _chatSearchCtrl.clear();
+                                            setState(() => _chatPage = 0);
+                                          },
+                                          icon: const Icon(Icons.clear_rounded),
+                                        ),
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              if (chatsFiltrados.isEmpty)
+                                Text(
+                                  _chatSearchCtrl.text.trim().isEmpty
+                                      ? 'No hay grupos disponibles.'
+                                      : 'No se encontraron grupos con ese nombre.',
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                  ),
+                                )
+                              else ...[
+                                ...chatsPagina.map(
+                                  (c) => ListTile(
+                                    dense: true,
+                                    contentPadding: EdgeInsets.zero,
+                                    leading: Icon(
+                                      Icons.groups_rounded,
+                                      color: c.jid == activeChat
+                                          ? theme.colorScheme.primary
+                                          : theme.colorScheme.onSurfaceVariant,
+                                    ),
+                                    title: Text(
+                                      c.displayName,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    selected: c.jid == activeChat,
+                                    trailing: c.jid == activeChat
+                                        ? Icon(
+                                            Icons.check_circle_rounded,
+                                            color: theme.colorScheme.primary,
+                                          )
+                                        : null,
+                                    onTap: () => setState(
+                                      () => _selectedChatJid = c.jid,
+                                    ),
+                                  ),
+                                ),
+                                if (totalPages > 1)
+                                  PaginationBar(
+                                    page: page,
+                                    totalPages: totalPages,
+                                    totalItems: chatsFiltrados.length,
+                                    pageSize: pageSize,
+                                    onPageChanged: (value) =>
+                                        setState(() => _chatPage = value),
+                                  ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                    const SizedBox(height: 16),
+                    // Constructor de enlaces para .packn / .packa o campo de argumentos
+                    if (_selectedCommand.isPackBuilder)
+                      _buildPackLinksSection(theme)
+                    else
+                      _buildStandardArgsSection(theme),
+                    const SizedBox(height: 16),
+                    // Adjuntos multimedia
+                    _buildMediaSection(theme),
+                    if (_validationError != null &&
+                        !_validationError!.isValid) ...[
+                      const SizedBox(height: 14),
+                      Card(
+                        color: theme.colorScheme.errorContainer.withValues(
+                          alpha: 0.4,
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Icon(
+                                    Icons.error_outline_rounded,
+                                    color: theme.colorScheme.error,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      _validationError!.errorMessage ??
+                                          'Argumentos inválidos',
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              if (_validationError!.helpHint != null) ...[
+                                const SizedBox(height: 6),
+                                Text(
+                                  _validationError!.helpHint!,
+                                  style: theme.textTheme.bodySmall,
+                                ),
+                              ],
+                            ],
+                          ),
                         ),
                       ),
                     ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              // Chat destino
-              if (chats.isEmpty)
-                const Card(
-                  child: Padding(
-                    padding: EdgeInsets.all(14),
-                    child: Text(
-                      'No hay chats disponibles todavía. Vincula WhatsApp o espera a que el bot reciba mensajes.',
-                    ),
-                  ),
-                )
-              else
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
+                    const SizedBox(height: 18),
+                    // Vista previa del comando
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Icon(
-                              Icons.chat_bubble_outline_rounded,
-                              color: theme.colorScheme.primary,
-                            ),
-                            const SizedBox(width: 8),
                             Text(
-                              'Chat destino',
-                              style: theme.textTheme.titleSmall?.copyWith(
+                              'Vista previa',
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            SelectableText(
+                              commandPreview,
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                fontFamily: 'monospace',
+                                color: theme.colorScheme.primary,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 10),
-                        TextField(
-                          controller: _chatSearchCtrl,
-                          onChanged: (_) => setState(() {}),
-                          decoration: InputDecoration(
-                            labelText: 'Buscar grupo',
-                            hintText: 'Escribe el nombre...',
-                            prefixIcon: const Icon(Icons.search_rounded),
-                            suffixIcon: _chatSearchCtrl.text.isEmpty
-                                ? null
-                                : IconButton(
-                                    tooltip: 'Limpiar búsqueda',
-                                    onPressed: () {
-                                      _chatSearchCtrl.clear();
-                                      setState(() {});
-                                    },
-                                    icon: const Icon(Icons.clear_rounded),
-                                  ),
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        if (chatsFiltrados.isEmpty)
-                          Text(
-                            _chatSearchCtrl.text.trim().isEmpty
-                                ? 'No hay grupos disponibles.'
-                                : 'No se encontraron grupos con ese nombre.',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
-                            ),
-                          )
-                        else
-                          DropdownButtonFormField<String>(
-                            key: ValueKey(activeChat),
-                            initialValue: activeChat,
-                            isExpanded: true,
-                            decoration: const InputDecoration(
-                              labelText: 'Seleccionar chat',
-                              prefixIcon: Icon(Icons.forum_rounded),
-                            ),
-                            items: chatsFiltrados
-                                .map(
-                                  (c) => DropdownMenuItem(
-                                    value: c.jid,
-                                    child: Text(
-                                      '👥 ${c.displayName}',
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                )
-                                .toList(),
-                            onChanged: (val) =>
-                                setState(() => _selectedChatJid = val),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              const SizedBox(height: 16),
-              // Constructor de enlaces para .packn / .packa o campo de argumentos
-              if (_selectedCommand.isPackBuilder)
-                _buildPackLinksSection(theme)
-              else
-                _buildStandardArgsSection(theme),
-              const SizedBox(height: 16),
-              // Adjuntos multimedia
-              _buildMediaSection(theme),
-              if (_validationError != null && !_validationError!.isValid) ...[
-                const SizedBox(height: 14),
-                Card(
-                  color: theme.colorScheme.errorContainer.withValues(
-                    alpha: 0.4,
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Icon(
-                              Icons.error_outline_rounded,
-                              color: theme.colorScheme.error,
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                _validationError!.errorMessage ??
-                                    'Argumentos inválidos',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        if (_validationError!.helpHint != null) ...[
-                          const SizedBox(height: 6),
-                          Text(
-                            _validationError!.helpHint!,
-                            style: theme.textTheme.bodySmall,
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-              const SizedBox(height: 18),
-              // Vista previa del comando
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Vista previa',
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
                       ),
-                      const SizedBox(height: 6),
-                      SelectableText(
-                        commandPreview,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontFamily: 'monospace',
-                          color: theme.colorScheme.primary,
-                          fontWeight: FontWeight.w700,
-                        ),
+                    ),
+                    const SizedBox(height: 20),
+                    FilledButton.icon(
+                      onPressed: _submitting
+                          ? null
+                          : () => _submit(chats, prefix, activeChat),
+                      icon: _submitting
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.send_rounded),
+                      label: Text(
+                        _submitting ? 'Enviando...' : 'Ejecutar comando',
                       ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 20),
-              FilledButton.icon(
-                onPressed: _submitting
-                    ? null
-                    : () => _submit(chats, prefix, activeChat),
-                icon: _submitting
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.send_rounded),
-                label: Text(_submitting ? 'Enviando...' : 'Ejecutar comando'),
-              ),
-            ],
-          );
-        },
-      ),
+                    ),
+                  ],
+                );
+              },
+            ),
     );
   }
 

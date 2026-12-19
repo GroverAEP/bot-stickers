@@ -214,12 +214,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 labelText: 'Modelo de Fish Audio',
               ),
               items: modelos
-                  .map(
-                    (m) => DropdownMenuItem(
-                      value: m,
-                      child: Text(m),
-                    ),
-                  )
+                  .map((m) => DropdownMenuItem(value: m, child: Text(m)))
                   .toList(),
               onChanged: _fishBusy
                   ? null
@@ -273,9 +268,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       });
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(AppErrorMapper.map(e).message)),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(AppErrorMapper.map(e).message)));
     }
   }
 
@@ -290,7 +284,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     }
     if (zipPath == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Selecciona un archivo ZIP con el modelo.')),
+        const SnackBar(
+          content: Text('Selecciona un archivo ZIP con el modelo.'),
+        ),
       );
       return;
     }
@@ -323,7 +319,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       _rvcProgress = 0;
     });
     try {
-      await ref.read(rvcModelsProvider.notifier).upload(
+      await ref
+          .read(rvcModelsProvider.notifier)
+          .upload(
             filePath: zipPath,
             filename: _rvcZipName ?? 'modelo.zip',
             nombre: normalizado,
@@ -348,9 +346,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(AppErrorMapper.map(e).message)),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(AppErrorMapper.map(e).message)));
     } finally {
       if (mounted) {
         setState(() {
@@ -380,9 +377,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(AppErrorMapper.map(e).message)),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(AppErrorMapper.map(e).message)));
     } finally {
       if (mounted) setState(() => _rvcBusy = false);
     }
@@ -444,8 +440,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ),
                 const SizedBox(width: 8),
                 FilledButton.icon(
-                  onPressed:
-                      _rvcBusy ? null : () => _installRvcModel(models),
+                  onPressed: _rvcBusy ? null : () => _installRvcModel(models),
                   icon: _rvcBusy
                       ? const SizedBox(
                           width: 16,
@@ -479,8 +474,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 (m) => ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: CircleAvatar(
-                    backgroundColor:
-                        theme.colorScheme.primaryContainer.withValues(alpha: 0.5),
+                    backgroundColor: theme.colorScheme.primaryContainer
+                        .withValues(alpha: 0.5),
                     child: Icon(
                       Icons.record_voice_over_rounded,
                       color: theme.colorScheme.primary,
@@ -528,8 +523,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ? null
                       : IconButton(
                           tooltip: 'Eliminar modelo',
-                          onPressed:
-                              _rvcBusy ? null : () => _deleteRvcModel(m),
+                          onPressed: _rvcBusy ? null : () => _deleteRvcModel(m),
                           icon: Icon(
                             Icons.delete_outline_rounded,
                             color: theme.colorScheme.error,
@@ -558,8 +552,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   width: double.infinity,
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: theme.colorScheme.surfaceContainerHighest
-                        .withValues(alpha: 0.5),
+                    color: theme.colorScheme.surfaceContainerHighest.withValues(
+                      alpha: 0.5,
+                    ),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: const SelectableText(
@@ -748,9 +743,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       await ref.read(botRepositoryProvider).stopBot();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Bot detenido. Puerto $port liberado.'),
-        ),
+        SnackBar(content: Text('Bot detenido. Puerto $port liberado.')),
       );
       // Al detenerse el servidor se vuelve al inicio, donde se puede
       // arrancar de nuevo el bot en el puerto configurado.
@@ -843,6 +836,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final rvcAsync = ref.watch(rvcModelsProvider);
     final themeMode = ref.watch(themeModeProvider);
     final locale = ref.watch(localeProvider);
+    final pageSize = ref.watch(pageSizeProvider);
     final theme = Theme.of(context);
 
     final chats = chatsAsync.asData?.value ?? const <ChatInfo>[];
@@ -906,6 +900,32 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 .setLocaleCode(val.first),
                           ),
                         ],
+                      ),
+                      const SizedBox(height: 10),
+                      DropdownButtonFormField<int>(
+                        key: ValueKey('page-size-$pageSize'),
+                        initialValue: pageSize,
+                        decoration: const InputDecoration(
+                          labelText: 'Elementos por página (paginación)',
+                          helperText: 'Se aplica en Accesos y en la búsqueda del chat destino.',
+                          prefixIcon: Icon(Icons.view_agenda_outlined),
+                        ),
+                        items:
+                            ({5, 10, 15, 20, 25, 50, 100, pageSize}.toList()
+                                  ..sort())
+                                .map(
+                                  (v) => DropdownMenuItem(
+                                    value: v,
+                                    child: Text('$v por página'),
+                                  ),
+                                )
+                                .toList(),
+                        onChanged: (value) {
+                          if (value == null) return;
+                          ref
+                              .read(pageSizeProvider.notifier)
+                              .setPageSize(value);
+                        },
                       ),
                     ],
                   ),
@@ -1231,8 +1251,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         Align(
                           alignment: Alignment.centerRight,
                           child: TextButton(
-                            onPressed: () =>
-                                ref.invalidate(fishConfigProvider(_selectedChatId)),
+                            onPressed: () => ref.invalidate(
+                              fishConfigProvider(_selectedChatId),
+                            ),
                             child: const Text('Reintentar'),
                           ),
                         ),
@@ -1617,8 +1638,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           style: OutlinedButton.styleFrom(
                             foregroundColor: theme.colorScheme.error,
                             side: BorderSide(
-                              color: theme.colorScheme.error
-                                  .withValues(alpha: 0.55),
+                              color: theme.colorScheme.error.withValues(
+                                alpha: 0.55,
+                              ),
                             ),
                           ),
                           onPressed: _actionBusy ? null : _stopBot,

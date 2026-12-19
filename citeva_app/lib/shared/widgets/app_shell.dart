@@ -3,14 +3,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+
 import '../../core/state/app_providers.dart';
 import '../../core/ws/ws_service.dart';
 
 class AppShell extends ConsumerStatefulWidget {
-  const AppShell({
-    super.key,
-    required this.navigationShell,
-  });
+  const AppShell({super.key, required this.navigationShell});
 
   final StatefulNavigationShell navigationShell;
 
@@ -88,11 +86,6 @@ class _AppShellState extends ConsumerState<AppShell> {
         label: strings.navCommands,
       ),
       NavigationDestination(
-        icon: const Icon(Icons.perm_media_outlined),
-        selectedIcon: const Icon(Icons.perm_media),
-        label: strings.navResults,
-      ),
-      NavigationDestination(
         icon: const Icon(Icons.verified_user_outlined),
         selectedIcon: const Icon(Icons.verified_user),
         label: strings.navAccess,
@@ -109,7 +102,8 @@ class _AppShellState extends ConsumerState<AppShell> {
       ),
     ];
 
-    final showReconnectingBanner = !auth.demoMode &&
+    final showReconnectingBanner =
+        !auth.demoMode &&
         (wsState == WsConnectionState.reconnecting ||
             wsState == WsConnectionState.connecting);
 
@@ -195,8 +189,9 @@ class _AppShellState extends ConsumerState<AppShell> {
                     leading: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 12),
                       child: CircleAvatar(
-                        backgroundColor:
-                            Theme.of(context).colorScheme.primaryContainer,
+                        backgroundColor: Theme.of(context)
+                            .colorScheme
+                            .primaryContainer,
                         child: Icon(
                           Icons.auto_awesome,
                           color: Theme.of(context).colorScheme.primary,
@@ -225,7 +220,8 @@ class _AppShellState extends ConsumerState<AppShell> {
           body: SafeArea(child: bodyWithBanners),
           bottomNavigationBar: NavigationBar(
             selectedIndex: widget.navigationShell.currentIndex,
-            onDestinationSelected: (idx) => widget.navigationShell.goBranch(idx),
+            onDestinationSelected: (idx) =>
+                widget.navigationShell.goBranch(idx),
             destinations: destinations,
           ),
         );

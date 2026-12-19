@@ -41,6 +41,7 @@ class AppStorage {
   static const String _keyGithubToken = 'citeva_github_token';
   static const String _keyGithubUser = 'citeva_github_user';
   static const String _keyCachedChats = 'citeva_cached_chats_v2';
+  static const String _keyPageSize = 'citeva_page_size';
 
   static const String _keyTokenPrefs = 'citeva_api_token_linux';
   static const String _keyGithubTokenPrefs = 'citeva_github_token_linux';
@@ -206,6 +207,14 @@ class AppStorage {
 
   Future<void> setLocaleCode(String code) async {
     await _prefs.setString(_keyLocale, code);
+  }
+
+  int getPageSize() {
+    return (_prefs.getInt(_keyPageSize) ?? 5).clamp(1, 100);
+  }
+
+  Future<void> setPageSize(int value) async {
+    await _prefs.setInt(_keyPageSize, value.clamp(1, 100));
   }
 
   String getTermuxFolder() {

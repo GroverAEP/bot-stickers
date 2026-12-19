@@ -15,7 +15,6 @@ class AppStrings {
 
   String get navDashboard => isEnglish ? 'Dashboard' : 'Panel';
   String get navCommands => isEnglish ? 'Commands' : 'Comandos';
-  String get navResults => isEnglish ? 'Results' : 'Resultados';
   String get navAccess => isEnglish ? 'Access' : 'Accesos';
   String get navSettings => isEnglish ? 'Settings' : 'Ajustes';
   String get navLogs => 'Logs';

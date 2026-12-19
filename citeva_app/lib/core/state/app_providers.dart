@@ -107,6 +107,21 @@ final localeProvider = NotifierProvider<LocaleNotifier, Locale>(
   LocaleNotifier.new,
 );
 
+class PageSizeNotifier extends Notifier<int> {
+  @override
+  int build() => ref.watch(appStorageProvider).getPageSize();
+
+  Future<void> setPageSize(int value) async {
+    final safe = value.clamp(1, 100);
+    state = safe;
+    await ref.read(appStorageProvider).setPageSize(safe);
+  }
+}
+
+final pageSizeProvider = NotifierProvider<PageSizeNotifier, int>(
+  PageSizeNotifier.new,
+);
+
 final appStringsProvider = Provider<AppStrings>(
   (ref) => AppStrings(ref.watch(localeProvider)),
 );
@@ -463,8 +478,9 @@ class ChatsNotifier extends AsyncNotifier<List<ChatInfo>> {
   }
 }
 
-final chatsProvider =
-    AsyncNotifierProvider<ChatsNotifier, List<ChatInfo>>(ChatsNotifier.new);
+final chatsProvider = AsyncNotifierProvider<ChatsNotifier, List<ChatInfo>>(
+  ChatsNotifier.new,
+);
 
 class ResultsNotifier extends AsyncNotifier<List<CommandResult>> {
   StreamSubscription<WsEvent>? _wsSub;
@@ -667,7 +683,9 @@ class RvcModelsNotifier extends AsyncNotifier<List<RvcModel>> {
     bool sobrescribir = false,
     void Function(int, int)? onProgress,
   }) async {
-    final model = await ref.read(botRepositoryProvider).uploadRvcModel(
+    final model = await ref
+        .read(botRepositoryProvider)
+        .uploadRvcModel(
           filePath: filePath,
           filename: filename,
           nombre: nombre,
@@ -686,8 +704,8 @@ class RvcModelsNotifier extends AsyncNotifier<List<RvcModel>> {
 
 final rvcModelsProvider =
     AsyncNotifierProvider<RvcModelsNotifier, List<RvcModel>>(
-  RvcModelsNotifier.new,
-);
+      RvcModelsNotifier.new,
+    );
 
 class LogsNotifier extends AsyncNotifier<List<LogEntry>> {
   StreamSubscription<WsEvent>? _wsSub;

@@ -7,6 +7,7 @@ import '../../shared/models/access_entry.dart';
 import '../../shared/models/chat_info.dart';
 import '../../shared/models/fish_config.dart';
 import '../../shared/widgets/confirm_dialogs.dart';
+import '../../shared/widgets/pagination_bar.dart';
 import '../../shared/widgets/state_views.dart';
 
 enum _AccessFilter { todos, privados, grupos }
@@ -21,6 +22,7 @@ class AccessScreen extends ConsumerStatefulWidget {
 class _AccessScreenState extends ConsumerState<AccessScreen> {
   final TextEditingController _searchCtrl = TextEditingController();
   _AccessFilter _filter = _AccessFilter.todos;
+  int _page = 0;
 
   @override
   void dispose() {
@@ -63,9 +65,8 @@ class _AccessScreenState extends ConsumerState<AccessScreen> {
                     alignment: Alignment.centerLeft,
                     child: Text(
                       'Chat: ${chat.displayName}',
-                      style: Theme.of(ctx).textTheme.bodyMedium?.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
+                      style: Theme.of(ctx).textTheme.bodyMedium
+                          ?.copyWith(fontWeight: FontWeight.w600),
                     ),
                   )
                 else ...[
@@ -212,8 +213,8 @@ class _AccessScreenState extends ConsumerState<AccessScreen> {
       useSafeArea: true,
       builder: (_) => Consumer(
         builder: (ctx, ref, _) {
-          final list = ref.watch(accessProvider).asData?.value ??
-              const <ChatAccess>[];
+          final list =
+              ref.watch(accessProvider).asData?.value ?? const <ChatAccess>[];
           var actual = chat;
           for (final item in list) {
             if (item.chatJid == chat.chatJid) {
@@ -271,9 +272,7 @@ class _AccessScreenState extends ConsumerState<AccessScreen> {
                                   (u) => ListTile(
                                     contentPadding: EdgeInsets.zero,
                                     leading: const CircleAvatar(
-                                      child: Icon(
-                                        Icons.person_outline_rounded,
-                                      ),
+                                      child: Icon(Icons.person_outline_rounded),
                                     ),
                                     title: Text(u.displayName),
                                     subtitle: const Text('Acceso permanente'),
@@ -329,9 +328,7 @@ class _AccessScreenState extends ConsumerState<AccessScreen> {
             Row(
               children: [
                 Icon(
-                  chat.isGroup
-                      ? Icons.groups_rounded
-                      : Icons.person_rounded,
+                  chat.isGroup ? Icons.groups_rounded : Icons.person_rounded,
                   color: theme.colorScheme.primary,
                 ),
                 const SizedBox(width: 10),
@@ -372,17 +369,15 @@ class _AccessScreenState extends ConsumerState<AccessScreen> {
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: CircleAvatar(
-                  backgroundColor:
-                      theme.colorScheme.primaryContainer.withValues(alpha: 0.5),
+                  backgroundColor: theme.colorScheme.primaryContainer
+                      .withValues(alpha: 0.5),
                   child: Icon(
                     Icons.manage_accounts_rounded,
                     color: theme.colorScheme.primary,
                   ),
                 ),
                 title: const Text('Administrar usuarios del grupo'),
-                subtitle: Text(
-                  '${chat.users.length} usuario(s) autorizado(s)',
-                ),
+                subtitle: Text('${chat.users.length} usuario(s) autorizado(s)'),
                 trailing: OutlinedButton(
                   onPressed: () => _showManageUsers(chat),
                   child: const Text('Administrar'),
@@ -430,8 +425,8 @@ class _AccessScreenState extends ConsumerState<AccessScreen> {
                         chat.fishVoice.isEmpty
                             ? 'Voz por defecto'
                             : chat.fishVoiceTitle.isNotEmpty
-                                ? '${chat.fishVoiceTitle} · ${chat.fishVoice}'
-                                : chat.fishVoice,
+                            ? '${chat.fishVoiceTitle} · ${chat.fishVoice}'
+                            : chat.fishVoice,
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
@@ -455,6 +450,7 @@ class _AccessScreenState extends ConsumerState<AccessScreen> {
   @override
   Widget build(BuildContext context) {
     final accessAsync = ref.watch(accessProvider);
+    final pageSize = ref.watch(pageSizeProvider);
     final theme = Theme.of(context);
 
     return Scaffold(
@@ -501,7 +497,7 @@ class _AccessScreenState extends ConsumerState<AccessScreen> {
           const SizedBox(height: 16),
           TextField(
             controller: _searchCtrl,
-            onChanged: (_) => setState(() {}),
+            onChanged: (_) => setState(() => _page = 0),
             decoration: InputDecoration(
               labelText: 'Buscar chat',
               hintText: 'Nombre o ID del chat...',
@@ -512,7 +508,7 @@ class _AccessScreenState extends ConsumerState<AccessScreen> {
                       tooltip: 'Limpiar búsqueda',
                       onPressed: () {
                         _searchCtrl.clear();
-                        setState(() {});
+                        setState(() => _page = 0);
                       },
                       icon: const Icon(Icons.clear_rounded),
                     ),
@@ -540,7 +536,10 @@ class _AccessScreenState extends ConsumerState<AccessScreen> {
             selected: {_filter},
             onSelectionChanged: (selection) {
               if (selection.isNotEmpty) {
-                setState(() => _filter = selection.first);
+                setState(() {
+                  _filter = selection.first;
+                  _page = 0;
+                });
               }
             },
           ),
@@ -559,8 +558,7 @@ class _AccessScreenState extends ConsumerState<AccessScreen> {
                   child: StateEmptyView(
                     icon: Icons.lock_person_outlined,
                     title: 'Sin usuarios autorizados',
-                    subtitle:
-                        'Por defecto solo el propietario ejecuta comandos. Usa "Autorizar" para otorgar acceso permanente.',
+                    subtitle: 'Por defecto solo el propietario ejecuta comandos. Usa "Autorizar" para otorgar acceso permanente.',
                   ),
                 );
               }
@@ -572,21 +570,28 @@ class _AccessScreenState extends ConsumerState<AccessScreen> {
                   child: StateEmptyView(
                     icon: Icons.search_off_rounded,
                     title: 'Sin coincidencias',
-                    subtitle:
-                        'No se encontraron chats con el filtro o búsqueda actual.',
+                    subtitle: 'No se encontraron chats con el filtro o búsqueda actual.',
                   ),
                 );
               }
 
-              final privados = filtered.where((c) => !c.isGroup).toList();
-              final grupos = filtered.where((c) => c.isGroup).toList();
+              final totalPages = (filtered.length + pageSize - 1) ~/ pageSize;
+              final page = _page.clamp(0, totalPages - 1);
+              final visible = filtered
+                  .skip(page * pageSize)
+                  .take(pageSize)
+                  .toList();
+              final totalPrivados = filtered.where((c) => !c.isGroup).length;
+              final totalGrupos = filtered.length - totalPrivados;
+              final privados = visible.where((c) => !c.isGroup).toList();
+              final grupos = visible.where((c) => c.isGroup).toList();
               final children = <Widget>[];
               if (privados.isNotEmpty) {
                 children.add(
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8),
                     child: Text(
-                      'Chats privados (${privados.length})',
+                      'Chats privados ($totalPrivados)',
                       style: theme.textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.w700,
                       ),
@@ -602,7 +607,7 @@ class _AccessScreenState extends ConsumerState<AccessScreen> {
                   Padding(
                     padding: const EdgeInsets.only(top: 8, bottom: 8),
                     child: Text(
-                      'Chats grupales (${grupos.length})',
+                      'Chats grupales ($totalGrupos)',
                       style: theme.textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.w700,
                       ),
@@ -613,7 +618,28 @@ class _AccessScreenState extends ConsumerState<AccessScreen> {
                   grupos.map((chat) => _buildChatCard(theme, chat)),
                 );
               }
-              return Column(children: children);
+              final showPager = totalPages > 1;
+              return Column(
+                children: [
+                  if (showPager)
+                    PaginationBar(
+                      page: page,
+                      totalPages: totalPages,
+                      totalItems: filtered.length,
+                      pageSize: pageSize,
+                      onPageChanged: (value) => setState(() => _page = value),
+                    ),
+                  ...children,
+                  if (showPager)
+                    PaginationBar(
+                      page: page,
+                      totalPages: totalPages,
+                      totalItems: filtered.length,
+                      pageSize: pageSize,
+                      onPageChanged: (value) => setState(() => _page = value),
+                    ),
+                ],
+              );
             },
           ),
         ],
@@ -621,7 +647,6 @@ class _AccessScreenState extends ConsumerState<AccessScreen> {
     );
   }
 }
-
 
 class _FishVoicePickerSheet extends ConsumerStatefulWidget {
   const _FishVoicePickerSheet({required this.chat});
@@ -695,9 +720,8 @@ class _FishVoicePickerSheetState extends ConsumerState<_FishVoicePickerSheet> {
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(AppErrorMapper.map(e).message)),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(AppErrorMapper.map(e).message)));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -715,9 +739,8 @@ class _FishVoicePickerSheetState extends ConsumerState<_FishVoicePickerSheet> {
       ref.invalidate(fishConfigProvider(widget.chat.chatJid));
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(AppErrorMapper.map(e).message)),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(AppErrorMapper.map(e).message)));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -833,12 +856,7 @@ class _FishVoicePickerSheetState extends ConsumerState<_FishVoicePickerSheet> {
                       ),
                     ),
                     const SizedBox(height: 4),
-                    ...favoritas.map(
-                      (v) => _vozTile(
-                        v,
-                        cargada: true,
-                      ),
-                    ),
+                    ...favoritas.map((v) => _vozTile(v, cargada: true)),
                     const Divider(height: 22),
                   ],
                   Row(

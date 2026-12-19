@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+
 import 'core/state/app_providers.dart';
 import 'core/theme/app_theme.dart';
 import 'features/access/access_screen.dart';
@@ -12,7 +13,6 @@ import 'features/commands/execute_command_screen.dart';
 import 'features/dashboard/dashboard_screen.dart';
 import 'features/logs/diagnostics_screen.dart';
 import 'features/logs/logs_screen.dart';
-import 'features/results/results_screen.dart';
 import 'features/settings/settings_screen.dart';
 import 'features/termux/termux_control_screen.dart';
 import 'shared/models/command_def.dart';
@@ -25,22 +25,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     navigatorKey: _rootNavigatorKey,
     initialLocation: '/splash',
     routes: [
-      GoRoute(
-        path: '/splash',
-        builder: (_, _) => const SplashScreen(),
-      ),
+      GoRoute(path: '/splash', builder: (_, _) => const SplashScreen()),
       GoRoute(
         path: '/github-login',
         builder: (_, _) => const GitHubLoginScreen(),
       ),
-      GoRoute(
-        path: '/termux',
-        builder: (_, _) => const TermuxControlScreen(),
-      ),
-      GoRoute(
-        path: '/connect',
-        builder: (_, _) => const TermuxControlScreen(),
-      ),
+      GoRoute(path: '/termux', builder: (_, _) => const TermuxControlScreen()),
+      GoRoute(path: '/connect', builder: (_, _) => const TermuxControlScreen()),
       GoRoute(
         path: '/diagnostics',
         parentNavigatorKey: _rootNavigatorKey,
@@ -88,18 +79,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           ),
           StatefulShellBranch(
             routes: [
-              GoRoute(
-                path: '/results',
-                builder: (_, _) => const ResultsScreen(),
-              ),
-            ],
-          ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: '/access',
-                builder: (_, _) => const AccessScreen(),
-              ),
+              GoRoute(path: '/access', builder: (_, _) => const AccessScreen()),
             ],
           ),
           StatefulShellBranch(
@@ -112,10 +92,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           ),
           StatefulShellBranch(
             routes: [
-              GoRoute(
-                path: '/logs',
-                builder: (_, _) => const LogsScreen(),
-              ),
+              GoRoute(path: '/logs', builder: (_, _) => const LogsScreen()),
             ],
           ),
         ],
@@ -140,10 +117,7 @@ class CitevaApp extends ConsumerWidget {
       darkTheme: AppTheme.dark,
       themeMode: themeMode,
       locale: locale,
-      supportedLocales: const [
-        Locale('es'),
-        Locale('en'),
-      ],
+      supportedLocales: const [Locale('es'), Locale('en')],
       localizationsDelegates: const [
         GlobalMaterialLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,
