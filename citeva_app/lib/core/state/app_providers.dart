@@ -392,6 +392,14 @@ final commandsCatalogProvider = FutureProvider<List<CommandDef>>((ref) async {
   return ref.watch(botRepositoryProvider).getCommands();
 });
 
+bool _mismaLista<T>(List<T> a, List<T> b) {
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
+}
+
 class ChatsNotifier extends AsyncNotifier<List<ChatInfo>> {
   bool _disposed = false;
   StreamSubscription<WsEvent>? _wsSub;
@@ -428,6 +436,8 @@ class ChatsNotifier extends AsyncNotifier<List<ChatInfo>> {
       if (_disposed) return;
       await storage.setCachedChats(fresh);
       if (_disposed) return;
+      final previous = state.asData?.value;
+      if (previous != null && _mismaLista(previous, fresh)) return;
       state = AsyncData(fresh);
     } catch (e, st) {
       if (_disposed) return;
@@ -443,6 +453,8 @@ class ChatsNotifier extends AsyncNotifier<List<ChatInfo>> {
       if (_disposed) return;
       await storage.setCachedChats(fresh);
       if (_disposed) return;
+      final previous = state.asData?.value;
+      if (previous != null && _mismaLista(previous, fresh)) return;
       state = AsyncData(fresh);
     } catch (e, st) {
       if (_disposed) return;
@@ -593,10 +605,14 @@ class AccessNotifier extends AsyncNotifier<List<ChatAccess>> {
   }
 
   Future<void> refresh() async {
-    state = const AsyncLoading();
-    state = await AsyncValue.guard(
-      () => ref.read(botRepositoryProvider).getAccess(),
-    );
+    final previous = state.asData?.value;
+    try {
+      final next = await ref.read(botRepositoryProvider).getAccess();
+      if (previous != null && _mismaLista(previous, next)) return;
+      state = AsyncData(next);
+    } catch (e, st) {
+      if (previous == null) state = AsyncError(e, st);
+    }
   }
 
   Future<void> addUser({required String chat, required String jid}) async {

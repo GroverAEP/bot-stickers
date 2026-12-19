@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
@@ -10,10 +11,16 @@ import '../../shared/models/github_user.dart';
 
 class AppStorage {
   AppStorage({required this._prefs, FlutterSecureStorage? secureStorage})
-    : _secureStorage = secureStorage ?? const FlutterSecureStorage();
+    : _secureStorage = secureStorage ?? const FlutterSecureStorage(),
+      _usarSecureStorage = secureStorage != null || !Platform.isLinux;
 
   final SharedPreferences _prefs;
   final FlutterSecureStorage _secureStorage;
+
+  // En Linux sin keyring (libsecret) FlutterSecureStorage imprime errores de
+  // GLib en cada lectura. Usamos SharedPreferences como respaldo y cacheamos
+  // el token para no consultar el almacenamiento en cada petición HTTP.
+  final bool _usarSecureStorage;
 
   static const String _keyBaseUrl = 'citeva_base_url';
   static const String _keyToken = 'citeva_api_token';
@@ -35,8 +42,17 @@ class AppStorage {
   static const String _keyGithubUser = 'citeva_github_user';
   static const String _keyCachedChats = 'citeva_cached_chats_v2';
 
+  static const String _keyTokenPrefs = 'citeva_api_token_linux';
+  static const String _keyGithubTokenPrefs = 'citeva_github_token_linux';
+
   String? _memoryTokenFallback;
   String? _memoryGithubTokenFallback;
+  String? _cachedToken;
+  String? _cachedGithubToken;
+  bool _tokenLoaded = false;
+  bool _githubTokenLoaded = false;
+  Future<String>? _tokenLoadFuture;
+  Future<String>? _githubTokenLoadFuture;
 
   static String get envGitHubClientId {
     const fromDefine = String.fromEnvironment('GITHUB_CLIENT_ID');
@@ -100,20 +116,44 @@ class AppStorage {
     return clean;
   }
 
-  Future<String> getToken() async {
-    try {
-      final token = await _secureStorage.read(key: _keyToken);
-      if (token != null) return token;
-    } catch (_) {
-      if (_memoryTokenFallback != null) return _memoryTokenFallback!;
+  Future<String> getToken() {
+    if (_tokenLoaded) {
+      return Future.value(_cachedToken ?? envDefaultToken);
     }
-    return envDefaultToken;
+    return _tokenLoadFuture ??= _loadToken();
+  }
+
+  Future<String> _loadToken() async {
+    try {
+      final token = _usarSecureStorage
+          ? await _secureStorage.read(key: _keyToken)
+          : _prefs.getString(_keyTokenPrefs);
+      _cachedToken = token;
+    } catch (_) {
+      _cachedToken = _memoryTokenFallback;
+    } finally {
+      _tokenLoaded = true;
+      _tokenLoadFuture = null;
+    }
+    if (_cachedToken != null) return _cachedToken!;
+    return _memoryTokenFallback ?? envDefaultToken;
   }
 
   Future<void> setToken(String token) async {
     final clean = token.trim();
     _memoryTokenFallback = clean;
+    _cachedToken = clean.isEmpty ? null : clean;
+    _tokenLoaded = true;
+    _tokenLoadFuture = null;
     try {
+      if (!_usarSecureStorage) {
+        if (clean.isEmpty) {
+          await _prefs.remove(_keyTokenPrefs);
+        } else {
+          await _prefs.setString(_keyTokenPrefs, clean);
+        }
+        return;
+      }
       if (clean.isEmpty) {
         await _secureStorage.delete(key: _keyToken);
       } else {
@@ -276,22 +316,44 @@ class AppStorage {
     await _prefs.setBool(_keyEnableChangeVoice, value);
   }
 
-  Future<String> getGitHubToken() async {
-    try {
-      final token = await _secureStorage.read(key: _keyGithubToken);
-      if (token != null) return token;
-    } catch (_) {
-      if (_memoryGithubTokenFallback != null) {
-        return _memoryGithubTokenFallback!;
-      }
+  Future<String> getGitHubToken() {
+    if (_githubTokenLoaded) {
+      return Future.value(_cachedGithubToken ?? '');
     }
-    return '';
+    return _githubTokenLoadFuture ??= _loadGitHubToken();
+  }
+
+  Future<String> _loadGitHubToken() async {
+    try {
+      final token = _usarSecureStorage
+          ? await _secureStorage.read(key: _keyGithubToken)
+          : _prefs.getString(_keyGithubTokenPrefs);
+      _cachedGithubToken = token;
+    } catch (_) {
+      _cachedGithubToken = _memoryGithubTokenFallback;
+    } finally {
+      _githubTokenLoaded = true;
+      _githubTokenLoadFuture = null;
+    }
+    if (_cachedGithubToken != null) return _cachedGithubToken!;
+    return _memoryGithubTokenFallback ?? '';
   }
 
   Future<void> setGitHubToken(String token) async {
     final clean = token.trim();
     _memoryGithubTokenFallback = clean;
+    _cachedGithubToken = clean.isEmpty ? null : clean;
+    _githubTokenLoaded = true;
+    _githubTokenLoadFuture = null;
     try {
+      if (!_usarSecureStorage) {
+        if (clean.isEmpty) {
+          await _prefs.remove(_keyGithubTokenPrefs);
+        } else {
+          await _prefs.setString(_keyGithubTokenPrefs, clean);
+        }
+        return;
+      }
       if (clean.isEmpty) {
         await _secureStorage.delete(key: _keyGithubToken);
       } else {

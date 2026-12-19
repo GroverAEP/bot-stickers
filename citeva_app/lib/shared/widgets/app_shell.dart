@@ -1,10 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/state/app_providers.dart';
 import '../../core/ws/ws_service.dart';
 
-class AppShell extends ConsumerWidget {
+class AppShell extends ConsumerStatefulWidget {
   const AppShell({
     super.key,
     required this.navigationShell,
@@ -13,7 +15,60 @@ class AppShell extends ConsumerWidget {
   final StatefulNavigationShell navigationShell;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<AppShell> createState() => _AppShellState();
+}
+
+class _AppShellState extends ConsumerState<AppShell> {
+  Timer? _serverCheckTimer;
+  bool _redirectingHome = false;
+
+  @override
+  void dispose() {
+    _serverCheckTimer?.cancel();
+    super.dispose();
+  }
+
+  void _programarRevisionServidor() {
+    if (_redirectingHome) return;
+    _serverCheckTimer?.cancel();
+    _serverCheckTimer = Timer(
+      const Duration(milliseconds: 1500),
+      _revisarServidor,
+    );
+  }
+
+  Future<void> _revisarServidor() async {
+    if (!mounted || _redirectingHome) return;
+    if (ref.read(authConfigProvider).demoMode) return;
+    try {
+      final health = await ref.read(botRepositoryProvider).getHealth();
+      if (!mounted || _redirectingHome) return;
+      if (!health.ok) _volverAlInicio();
+    } catch (_) {
+      if (mounted) _volverAlInicio();
+    }
+  }
+
+  void _volverAlInicio() {
+    if (!mounted || _redirectingHome) return;
+    _redirectingHome = true;
+    context.go('/termux');
+    Future<void>.delayed(const Duration(seconds: 2), () {
+      if (mounted) _redirectingHome = false;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen(wsConnectionStateProvider, (previous, next) {
+      final prev = previous?.asData?.value;
+      final current = next.asData?.value;
+      if (prev == WsConnectionState.connected &&
+          (current == WsConnectionState.reconnecting ||
+              current == WsConnectionState.disconnected)) {
+        _programarRevisionServidor();
+      }
+    });
     final strings = ref.watch(appStringsProvider);
     final auth = ref.watch(authConfigProvider);
     final wsAsync = ref.watch(wsConnectionStateProvider);
@@ -123,7 +178,7 @@ class AppShell extends ConsumerWidget {
                   ),
                 ),
               ),
-            Expanded(child: navigationShell),
+            Expanded(child: widget.navigationShell),
           ],
         );
 
@@ -133,9 +188,9 @@ class AppShell extends ConsumerWidget {
               child: Row(
                 children: [
                   NavigationRail(
-                    selectedIndex: navigationShell.currentIndex,
+                    selectedIndex: widget.navigationShell.currentIndex,
                     onDestinationSelected: (idx) =>
-                        navigationShell.goBranch(idx),
+                        widget.navigationShell.goBranch(idx),
                     labelType: NavigationRailLabelType.all,
                     leading: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 12),
@@ -169,8 +224,8 @@ class AppShell extends ConsumerWidget {
         return Scaffold(
           body: SafeArea(child: bodyWithBanners),
           bottomNavigationBar: NavigationBar(
-            selectedIndex: navigationShell.currentIndex,
-            onDestinationSelected: (idx) => navigationShell.goBranch(idx),
+            selectedIndex: widget.navigationShell.currentIndex,
+            onDestinationSelected: (idx) => widget.navigationShell.goBranch(idx),
             destinations: destinations,
           ),
         );
