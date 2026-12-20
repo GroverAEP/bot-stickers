@@ -28,6 +28,11 @@ export function contextoActual() {
   return almacen.getStore() || null
 }
 
+/** Ejecuta una función dentro de un contexto de cancelación dado. */
+export function ejecutarEnContexto(contexto, fn) {
+  return almacen.run(contexto, fn)
+}
+
 /** Crea el contexto de una ejecución: chat, comando, señal de cancelación. */
 export function crearContexto({ jid = '', comando = '', msg = null } = {}) {
   const control = new AbortController()

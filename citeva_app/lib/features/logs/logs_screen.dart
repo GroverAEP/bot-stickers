@@ -1,14 +1,19 @@
 import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
+
 import '../../core/state/app_providers.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/app_error.dart';
+import '../../shared/models/chat_info.dart';
+import '../../shared/models/command_result.dart';
 import '../../shared/models/log_entry.dart';
+import '../../shared/widgets/confirm_dialogs.dart';
 import '../../shared/widgets/state_views.dart';
 
 class LogsScreen extends ConsumerStatefulWidget {
@@ -46,6 +51,163 @@ class _LogsScreenState extends ConsumerState<LogsScreen> {
     );
   }
 
+  String _chatLabel(String jid, List<ChatInfo> chats) {
+    for (final chat in chats) {
+      if (chat.jid == jid) return chat.displayName;
+    }
+    return ChatInfo(
+      jid: jid,
+      name: '',
+      isGroup: jid.endsWith('@g.us'),
+    ).displayName;
+  }
+
+  Future<void> _cancelExecution(CommandResult item) async {
+    final etiqueta =
+        '.${item.command}${item.args.isNotEmpty ? ' ${item.args.join(' ')}' : ''}';
+    final confirmed = await showConfirmDialog(
+      context,
+      title: 'Cancelar ejecución',
+      message:
+          '¿Cancelar la petición de "$etiqueta"? Si está en proceso, se detendrá y se liberará la cola.',
+      confirmLabel: 'Cancelar petición',
+      destructive: true,
+    );
+    if (!confirmed || !mounted) return;
+    try {
+      await ref.read(botRepositoryProvider).cancelCommand(item.id);
+      await ref.read(resultsProvider.notifier).refresh();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            item.status == CommandRunStatus.running
+                ? 'Petición en ejecución cancelada.'
+                : 'Petición en cola cancelada.',
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(AppErrorMapper.map(e).message)));
+    }
+  }
+
+  Widget _buildActivePanel(
+    BuildContext context,
+    List<CommandResult> active,
+    List<ChatInfo> chats,
+    String prefix,
+  ) {
+    final theme = Theme.of(context);
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHighest.withValues(
+          alpha: 0.55,
+        ),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: theme.colorScheme.primary.withValues(alpha: 0.28),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.pending_actions_rounded,
+                size: 19,
+                color: theme.colorScheme.primary,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Peticiones en curso (${active.length})',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Actualizar peticiones',
+                visualDensity: VisualDensity.compact,
+                onPressed: () => ref.read(resultsProvider.notifier).refresh(),
+                icon: const Icon(Icons.refresh_rounded, size: 19),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 168),
+            child: ListView.separated(
+              shrinkWrap: true,
+              padding: EdgeInsets.zero,
+              itemCount: active.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 6),
+              itemBuilder: (context, index) {
+                final item = active[index];
+                final line =
+                    '$prefix${item.command}${item.args.isNotEmpty ? ' ${item.args.join(' ')}' : ''}';
+                return Container(
+                  padding: const EdgeInsets.fromLTRB(10, 7, 4, 7),
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.surface,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: theme.colorScheme.outline.withValues(alpha: 0.45),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              line,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                fontFamily: 'monospace',
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '${_chatLabel(item.chat, chats)} • ${item.status.labelEs}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Cancelar petición',
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () => _cancelExecution(item),
+                        icon: Icon(
+                          Icons.cancel_rounded,
+                          color: theme.colorScheme.error,
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _exportLogs(List<LogEntry> entries) async {
     final text = entries.map((e) => e.toExportLine()).join('\n');
     final dir = await getTemporaryDirectory();
@@ -54,16 +216,19 @@ class _LogsScreenState extends ConsumerState<LogsScreen> {
     );
     await file.writeAsString(text);
     await SharePlus.instance.share(
-      ShareParams(
-        files: [XFile(file.path)],
-        text: 'Logs de Citeva Bot',
-      ),
+      ShareParams(files: [XFile(file.path)], text: 'Logs de Citeva Bot'),
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final logsAsync = ref.watch(logsProvider);
+    final results =
+        ref.watch(resultsProvider).asData?.value ?? const <CommandResult>[];
+    final chats = ref.watch(chatsProvider).asData?.value ?? const <ChatInfo>[];
+    final prefix =
+        ref.watch(dashboardStatusProvider).asData?.value.prefix ?? '.';
+    final active = results.where((r) => !r.status.isTerminal).toList();
     final theme = Theme.of(context);
 
     return Scaffold(
@@ -128,8 +293,9 @@ class _LogsScreenState extends ConsumerState<LogsScreen> {
                                       label: Text(lvl.tag),
                                       selected: _levelFilter == lvl,
                                       onSelected: (_) => setState(
-                                        () => _levelFilter =
-                                            _levelFilter == lvl ? null : lvl,
+                                        () => _levelFilter = _levelFilter == lvl
+                                            ? null
+                                            : lvl,
                                       ),
                                     ),
                                   ),
@@ -157,7 +323,11 @@ class _LogsScreenState extends ConsumerState<LogsScreen> {
                   ],
                 ),
               ),
-              const Divider(height: 1),
+              if (active.isNotEmpty) ...[
+                _buildActivePanel(context, active, chats, prefix),
+                const Divider(height: 1),
+              ] else
+                const Divider(height: 1),
               Expanded(
                 child: filtered.isEmpty
                     ? const StateEmptyView(
@@ -179,12 +349,18 @@ class _LogsScreenState extends ConsumerState<LogsScreen> {
                             LogLevel.process => CitevaColors.success,
                             LogLevel.info => CitevaColors.info,
                           };
-                          final hh =
-                              log.timestamp.hour.toString().padLeft(2, '0');
-                          final mm =
-                              log.timestamp.minute.toString().padLeft(2, '0');
-                          final ss =
-                              log.timestamp.second.toString().padLeft(2, '0');
+                          final hh = log.timestamp.hour.toString().padLeft(
+                            2,
+                            '0',
+                          );
+                          final mm = log.timestamp.minute.toString().padLeft(
+                            2,
+                            '0',
+                          );
+                          final ss = log.timestamp.second.toString().padLeft(
+                            2,
+                            '0',
+                          );
 
                           return Container(
                             padding: const EdgeInsets.all(10),
@@ -192,8 +368,9 @@ class _LogsScreenState extends ConsumerState<LogsScreen> {
                               color: theme.colorScheme.surface,
                               borderRadius: BorderRadius.circular(10),
                               border: Border.all(
-                                color: theme.colorScheme.outline
-                                    .withValues(alpha: 0.45),
+                                color: theme.colorScheme.outline.withValues(
+                                  alpha: 0.45,
+                                ),
                               ),
                             ),
                             child: Row(
@@ -234,11 +411,12 @@ class _LogsScreenState extends ConsumerState<LogsScreen> {
                                       const SizedBox(height: 3),
                                       Text(
                                         '$hh:$mm:$ss${log.source != null ? ' • ${log.source}' : ''}',
-                                        style:
-                                            theme.textTheme.labelSmall?.copyWith(
-                                          color: theme
-                                              .colorScheme.onSurfaceVariant,
-                                        ),
+                                        style: theme.textTheme.labelSmall
+                                            ?.copyWith(
+                                              color: theme
+                                                  .colorScheme
+                                                  .onSurfaceVariant,
+                                            ),
                                       ),
                                     ],
                                   ),

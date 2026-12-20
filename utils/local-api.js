@@ -6,6 +6,7 @@ import path from 'node:path'
 import { execFileSync, execSync } from 'node:child_process'
 import { downloadMediaMessage, prepareWAMessageMedia } from '@whiskeysockets/baileys'
 import config from '../config.js'
+import { crearContexto, ejecutarEnContexto } from './cola.js'
 import {
   agregarUsuarioPermitido,
   eliminarUsuarioPermitido,
@@ -901,8 +902,12 @@ export function crearServidorLocal({
     try {
       await run()
     } finally {
-      appCommandActive = null
-      drenarColaComandos()
+      // Solo libera la cola si este trabajo sigue siendo el activo; si fue
+      // cancelado, la cancelación ya liberó el turno para el siguiente.
+      if (appCommandActive === job) {
+        appCommandActive = null
+        drenarColaComandos()
+      }
     }
   }
 
@@ -910,11 +915,32 @@ export function crearServidorLocal({
     const idx = appCommandQueue.findIndex((job) => job.entry.id === id)
     if (idx < 0) return false
     const [job] = appCommandQueue.splice(idx, 1)
+    job.cancelado = true
     job.entry.status = 'error'
     job.entry.message = 'Comando cancelado por el usuario.'
     pushLog('warn', `Comando ${job.fullText} cancelado en espera (WAIT)`, 'local-api')
     broadcast('command.result', job.entry)
     return true
+  }
+
+  function cancelarComandoActivo(id) {
+    const job = appCommandActive
+    if (!job || job.entry.id !== id) return false
+    job.cancelado = true
+    job.entry.status = 'error'
+    job.entry.message = 'Comando cancelado por el usuario.'
+    try {
+      job.contexto?.control?.abort()
+    } catch {}
+    pushLog('warn', `Comando ${job.fullText} cancelado en ejecución (PROCESS)`, 'local-api')
+    broadcast('command.result', job.entry)
+    appCommandActive = null
+    drenarColaComandos()
+    return true
+  }
+
+  function cancelarComando(id) {
+    return cancelarComandoEnEspera(id) || cancelarComandoActivo(id)
   }
 
   async function executeLocalCommand({ chat, command, args = [], mediaIds = [] }) {
@@ -947,9 +973,12 @@ export function crearServidorLocal({
     pushLog('wait', `WAIT: comando ${fullText} en espera`, 'local-api')
     broadcast('command.result', entry)
 
+    const contexto = crearContexto({ jid: chat, comando: cleanCmd })
     const job = {
       entry,
       fullText,
+      contexto,
+      cancelado: false,
       run: async () => {
         const capturedTexts = []
         const capturedMedia = []
@@ -1044,7 +1073,12 @@ export function crearServidorLocal({
             }
           }
 
-          await mod.ejecutar(wrappedSock, triggerMsg)
+          await ejecutarEnContexto(contexto, () => mod.ejecutar(wrappedSock, triggerMsg))
+          if (job.cancelado || contexto.signal.aborted) {
+            entry.status = 'error'
+            entry.message = 'Comando cancelado por el usuario.'
+            return
+          }
           state.commandsExecuted += 1
           touchHourly('command')
 
@@ -1054,12 +1088,18 @@ export function crearServidorLocal({
           entry.media = capturedMedia
           pushLog('info', `App ejecutó ${fullText} en ${chat}`, 'local-api')
         } catch (err) {
+          if (job.cancelado || contexto.signal.aborted || err?.cancelado) {
+            entry.status = 'error'
+            entry.message = 'Comando cancelado por el usuario.'
+            return
+          }
           state.recentErrors += 1
           entry.status = 'error'
           entry.message = err?.message || String(err)
           pushLog('error', `Error en ${fullText}: ${entry.message}`, 'local-api')
           if (esErrorRateLimit(err)) onRateLimit?.(err)
         }
+        if (job.cancelado || contexto.signal.aborted) return
         broadcast('command.result', entry)
       }
     }
@@ -1394,8 +1434,8 @@ export function crearServidorLocal({
 
       if (req.method === 'POST' && pathname === '/api/commands/cancel') {
         const body = await readJsonBody(req)
-        const ok = cancelarComandoEnEspera(String(body.id || ''))
-        if (!ok) return sendJson(res, 404, { error: 'Comando en espera no encontrado' })
+        const ok = cancelarComando(String(body.id || ''))
+        if (!ok) return sendJson(res, 404, { error: 'Comando no encontrado o ya finalizado' })
         return sendJson(res, 200, { ok: true })
       }
 

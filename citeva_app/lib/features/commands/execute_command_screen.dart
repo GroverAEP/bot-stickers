@@ -14,6 +14,7 @@ import '../../shared/models/command_result.dart';
 import '../../shared/widgets/confirm_dialogs.dart';
 import '../../shared/widgets/pagination_bar.dart';
 import '../../shared/widgets/state_views.dart';
+import 'command_result_dialog.dart';
 
 class ExecuteCommandScreen extends ConsumerStatefulWidget {
   const ExecuteCommandScreen({
@@ -78,18 +79,27 @@ class _ExecuteCommandScreenState extends ConsumerState<ExecuteCommandScreen> {
 
   List<ChatInfo> _chatsDelTipo(List<ChatInfo> chats) {
     final query = _chatSearchCtrl.text.trim().toLowerCase();
+    if (query.isEmpty) return const [];
     return chats.where((chat) {
       if (!chat.isGroup) return false;
-      if (query.isEmpty) return true;
       return chat.displayName.toLowerCase().contains(query);
     }).toList();
   }
 
-  String? _chatActivo(List<ChatInfo> chats, List<ChatInfo> filtrados) {
-    if (filtrados.isEmpty) return null;
-    final seleccionado = filtrados.where((c) => c.jid == _selectedChatJid);
-    if (seleccionado.isNotEmpty) return seleccionado.first.jid;
-    return filtrados.first.jid;
+  String? _chatActivo(List<ChatInfo> chats) {
+    final seleccionado = _selectedChatJid;
+    if (seleccionado == null) return null;
+    final match = chats.where((c) => c.jid == seleccionado);
+    return match.isEmpty ? null : seleccionado;
+  }
+
+  ChatInfo? _chatSeleccionado(List<ChatInfo> chats) {
+    final id = _selectedChatJid;
+    if (id == null) return null;
+    for (final chat in chats) {
+      if (chat.jid == id) return chat;
+    }
+    return null;
   }
 
   List<String> _buildArgsList() {
@@ -253,6 +263,7 @@ class _ExecuteCommandScreenState extends ConsumerState<ExecuteCommandScreen> {
     final notifier = ref.read(resultsProvider.notifier);
     final colorScheme = Theme.of(context).colorScheme;
     final errorColor = colorScheme.error;
+    final rootNavigator = Navigator.of(context, rootNavigator: true);
 
     setState(() => _submitting = true);
     try {
@@ -309,7 +320,14 @@ class _ExecuteCommandScreenState extends ConsumerState<ExecuteCommandScreen> {
       }
 
       messenger.hideCurrentSnackBar();
-      if (completed.status == CommandRunStatus.error) {
+      if (rootNavigator.mounted) {
+        await showCommandResultDialog(
+          rootNavigator.context,
+          result: completed,
+          chatName: chatName,
+          prefix: prefix,
+        );
+      } else if (completed.status == CommandRunStatus.error) {
         final detalle = completed.message?.trim() ?? '';
         messenger.showSnackBar(
           SnackBar(
@@ -388,7 +406,9 @@ class _ExecuteCommandScreenState extends ConsumerState<ExecuteCommandScreen> {
                     .skip(page * pageSize)
                     .take(pageSize)
                     .toList();
-                final activeChat = _chatActivo(chats, chatsPagina);
+                final activeChat = _chatActivo(chats);
+                final selectedChat = _chatSeleccionado(chats);
+                final searchQuery = _chatSearchCtrl.text.trim();
 
                 return ListView(
                   padding: const EdgeInsets.all(16),
@@ -487,7 +507,67 @@ class _ExecuteCommandScreenState extends ConsumerState<ExecuteCommandScreen> {
                                 ],
                               ),
                               const SizedBox(height: 10),
+                              if (selectedChat != null) ...[
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 10,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: theme.colorScheme.primaryContainer
+                                        .withValues(alpha: 0.45),
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(
+                                      color: theme.colorScheme.primary
+                                          .withValues(alpha: 0.35),
+                                    ),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        Icons.groups_rounded,
+                                        color: theme.colorScheme.primary,
+                                        size: 22,
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              'Grupo seleccionado',
+                                              style: theme.textTheme.labelSmall
+                                                  ?.copyWith(
+                                                    color: theme
+                                                        .colorScheme
+                                                        .primary,
+                                                    fontWeight: FontWeight.w700,
+                                                  ),
+                                            ),
+                                            Text(
+                                              selectedChat.displayName,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: theme.textTheme.bodyMedium
+                                                  ?.copyWith(
+                                                    fontWeight: FontWeight.w700,
+                                                  ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      Icon(
+                                        Icons.check_circle_rounded,
+                                        color: theme.colorScheme.primary,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                              ],
                               TextField(
+                                key: const Key('execute_chat_search'),
                                 controller: _chatSearchCtrl,
                                 onChanged: (_) => setState(() => _chatPage = 0),
                                 decoration: InputDecoration(
@@ -506,52 +586,67 @@ class _ExecuteCommandScreenState extends ConsumerState<ExecuteCommandScreen> {
                                         ),
                                 ),
                               ),
-                              const SizedBox(height: 10),
-                              if (chatsFiltrados.isEmpty)
+                              if (searchQuery.isNotEmpty) ...[
+                                const SizedBox(height: 10),
+                                if (chatsFiltrados.isEmpty)
+                                  Text(
+                                    'No se encontraron grupos con ese nombre.',
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: theme.colorScheme.onSurfaceVariant,
+                                    ),
+                                  )
+                                else ...[
+                                  ...chatsPagina.map((c) {
+                                    final selected = c.jid == activeChat;
+                                    return ListTile(
+                                      dense: true,
+                                      contentPadding: EdgeInsets.zero,
+                                      leading: Icon(
+                                        Icons.groups_rounded,
+                                        color: selected
+                                            ? theme.colorScheme.primary
+                                            : theme
+                                                  .colorScheme
+                                                  .onSurfaceVariant,
+                                      ),
+                                      title: Text(
+                                        c.displayName,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      selected: selected,
+                                      trailing: selected
+                                          ? Icon(
+                                              Icons.check_circle_rounded,
+                                              color: theme.colorScheme.primary,
+                                            )
+                                          : null,
+                                      onTap: () {
+                                        _chatSearchCtrl.clear();
+                                        setState(() {
+                                          _selectedChatJid = c.jid;
+                                          _chatPage = 0;
+                                        });
+                                      },
+                                    );
+                                  }),
+                                  if (totalPages > 1)
+                                    PaginationBar(
+                                      page: page,
+                                      totalPages: totalPages,
+                                      totalItems: chatsFiltrados.length,
+                                      pageSize: pageSize,
+                                      onPageChanged: (value) =>
+                                          setState(() => _chatPage = value),
+                                    ),
+                                ],
+                              ] else if (selectedChat == null) ...[
+                                const SizedBox(height: 8),
                                 Text(
-                                  _chatSearchCtrl.text.trim().isEmpty
-                                      ? 'No hay grupos disponibles.'
-                                      : 'No se encontraron grupos con ese nombre.',
+                                  'Escribe el nombre de un grupo para buscar y seleccionarlo.',
                                   style: theme.textTheme.bodySmall?.copyWith(
                                     color: theme.colorScheme.onSurfaceVariant,
                                   ),
-                                )
-                              else ...[
-                                ...chatsPagina.map(
-                                  (c) => ListTile(
-                                    dense: true,
-                                    contentPadding: EdgeInsets.zero,
-                                    leading: Icon(
-                                      Icons.groups_rounded,
-                                      color: c.jid == activeChat
-                                          ? theme.colorScheme.primary
-                                          : theme.colorScheme.onSurfaceVariant,
-                                    ),
-                                    title: Text(
-                                      c.displayName,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                    selected: c.jid == activeChat,
-                                    trailing: c.jid == activeChat
-                                        ? Icon(
-                                            Icons.check_circle_rounded,
-                                            color: theme.colorScheme.primary,
-                                          )
-                                        : null,
-                                    onTap: () => setState(
-                                      () => _selectedChatJid = c.jid,
-                                    ),
-                                  ),
                                 ),
-                                if (totalPages > 1)
-                                  PaginationBar(
-                                    page: page,
-                                    totalPages: totalPages,
-                                    totalItems: chatsFiltrados.length,
-                                    pageSize: pageSize,
-                                    onPageChanged: (value) =>
-                                        setState(() => _chatPage = value),
-                                  ),
                               ],
                             ],
                           ),
