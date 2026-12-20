@@ -12,7 +12,28 @@ class DesktopBotService {
 
   static String get _npm => Platform.isWindows ? 'npm.cmd' : 'npm';
 
-  static Future<bool> _hasCommand(String command) async {
+  /// Convierte carpetas relativas o con `~` en una ruta usable por Process.
+  static String resolveFolderPath(String folderPath) {
+    var value = folderPath.trim().replaceAll('\\', '/');
+    final home =
+        Platform.environment['HOME'] ??
+        Platform.environment['USERPROFILE'] ??
+        '';
+    if (value == '~') value = home;
+    if (value.startsWith('~/')) value = '$home/${value.substring(2)}';
+    if (value.isEmpty) value = home;
+    if (Platform.isWindows) {
+      if (!RegExp(r'^[A-Za-z]:[\\/]').hasMatch(value) &&
+          !value.startsWith('/')) {
+        value = '$home\\$value';
+      }
+      return value.replaceAll('/', '\\');
+    }
+    if (!value.startsWith('/')) value = '$home/$value';
+    return value;
+  }
+
+  Future<bool> _hasCommand(String command) async {
     try {
       final result = await Process.run(Platform.isWindows ? 'where' : 'which', [
         command,
@@ -52,41 +73,183 @@ class DesktopBotService {
       throw PlatformException(code: 'MISSING_TOOLS', message: hint);
     }
 
-    final dir = Directory(folderPath);
+    final target = resolveFolderPath(folderPath);
+    final dir = Directory(target);
     await dir.create(recursive: true);
 
-    final gitDir = Directory('$folderPath${Platform.pathSeparator}.git');
+    final gitDir = Directory('$target${Platform.pathSeparator}.git');
     if (!await gitDir.exists()) {
-      await _run('git', ['clone', repoUrl, folderPath], folderPath);
+      await _run('git', ['clone', repoUrl, target], target);
     } else {
-      await _run('git', ['pull', '--ff-only'], folderPath, allowFailure: true);
+      await _run('git', ['pull', '--ff-only'], target, allowFailure: true);
     }
 
-    if (!await Directory('$folderPath${Platform.pathSeparator}node_modules')
+    if (!await Directory('$target${Platform.pathSeparator}node_modules')
         .exists()) {
       await _run(_npm, [
         'ci',
         '--ignore-scripts',
         '--omit=peer',
         '--omit=optional',
-      ], folderPath);
+      ], target);
     }
 
     if (includeHuggingFace) {
-      await _run(
-        _npm,
-        [
-          'install',
-          '@huggingface/transformers',
-          '--ignore-scripts',
-          '--omit=peer',
-        ],
-        folderPath,
-        allowFailure: true,
-      );
+      try {
+        await installHuggingFace(folderPath: target);
+      } catch (_) {}
+    }
+    if (includeOllama) {
+      try {
+        await installOllama(folderPath: target);
+      } catch (_) {}
+    }
+    if (includePlaywright) {
+      try {
+        await installPlaywright(folderPath: target);
+      } catch (_) {}
+    }
+    if (includeChangeVoice) {
+      try {
+        await installChangeVoice(folderPath: target);
+      } catch (_) {}
     }
 
-    await startBot(folderPath: folderPath, port: port);
+    await startBot(folderPath: target, port: port);
+  }
+
+  Future<void> installHuggingFace({required String folderPath}) async {
+    final target = resolveFolderPath(folderPath);
+    if (!await Directory(target).exists()) {
+      throw PlatformException(
+        code: 'FOLDER_NOT_FOUND',
+        message: 'La carpeta no existe: $target',
+      );
+    }
+    await _run(_npm, [
+      'install',
+      '@huggingface/transformers',
+      '--ignore-scripts',
+      '--omit=peer',
+    ], target);
+  }
+
+  Future<bool> _ollamaResponds({int timeoutMs = 900}) async {
+    final client = HttpClient()
+      ..connectionTimeout = Duration(milliseconds: timeoutMs);
+    try {
+      final request = await client
+          .getUrl(Uri.parse('http://127.0.0.1:11434/api/tags'))
+          .timeout(Duration(milliseconds: timeoutMs));
+      final response = await request.close().timeout(
+        Duration(milliseconds: timeoutMs),
+      );
+      await response.drain<void>();
+      return response.statusCode == 200;
+    } catch (_) {
+      return false;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  Future<void> _ensureOllamaRunning({String folderPath = ''}) async {
+    if (await _ollamaResponds()) return;
+    final env = Map<String, String>.from(Platform.environment);
+    env['OLLAMA_NUM_PARALLEL'] ??= '1';
+    env['OLLAMA_MAX_LOADED_MODELS'] ??= '1';
+    env['OLLAMA_HOST'] ??= '127.0.0.1:11434';
+    if (Platform.isWindows) {
+      await Process.start('ollama', ['serve'], mode: ProcessStartMode.detached);
+    } else {
+      await Process.start(
+        'ollama',
+        ['serve'],
+        workingDirectory: folderPath.isEmpty ? null : folderPath,
+        environment: env,
+        mode: ProcessStartMode.detached,
+      );
+    }
+    for (var i = 0; i < 50; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      if (await _ollamaResponds()) return;
+    }
+    throw PlatformException(
+      code: 'OLLAMA_START_FAILED',
+      message: 'Ollama no respondió en http://127.0.0.1:11434. Revisa que "ollama serve" pueda ejecutarse.',
+    );
+  }
+
+  Future<void> installOllama({
+    required String folderPath,
+    String? model,
+  }) async {
+    final target = resolveFolderPath(folderPath);
+    if (!await Directory(target).exists()) {
+      await Directory(target).create(recursive: true);
+    }
+    if (!await _hasCommand('ollama')) {
+      if (Platform.isWindows) {
+        throw PlatformException(
+          code: 'OLLAMA_NOT_INSTALLED',
+          message: 'Ollama no está instalado. Instálalo con: winget install Ollama.Ollama',
+        );
+      }
+      await _run(
+        'sh',
+        ['-c', 'curl -fsSL https://ollama.com/install.sh | sh'],
+        target,
+        allowFailure: true,
+      );
+      if (!await _hasCommand('ollama')) {
+        throw PlatformException(
+          code: 'OLLAMA_NOT_INSTALLED',
+          message: 'No se pudo instalar Ollama automáticamente. Instálalo desde https://ollama.com/download y vuelve a intentarlo.',
+        );
+      }
+    }
+    await _ensureOllamaRunning(folderPath: target);
+    final limpio = model?.trim() ?? '';
+    if (limpio.isNotEmpty) {
+      await _run('ollama', ['pull', limpio], target);
+    }
+  }
+
+  Future<void> installPlaywright({required String folderPath}) async {
+    final target = resolveFolderPath(folderPath);
+    if (!await Directory(target).exists()) {
+      throw PlatformException(
+        code: 'FOLDER_NOT_FOUND',
+        message: 'La carpeta no existe: $target',
+      );
+    }
+    final python = Platform.isWindows ? 'python' : 'python3';
+    await _run(
+      python,
+      ['-m', 'pip', 'install', '-r', 'requirements-anime.txt'],
+      target,
+      allowFailure: true,
+    );
+    await _run(python, ['-m', 'playwright', 'install', 'chromium'], target);
+  }
+
+  Future<void> installChangeVoice({required String folderPath}) async {
+    final target = resolveFolderPath(folderPath);
+    final script = File(
+      '$target${Platform.pathSeparator}changevoice${Platform.pathSeparator}setup.sh',
+    );
+    if (!await script.exists()) {
+      throw PlatformException(
+        code: 'SETUP_NOT_FOUND',
+        message: 'No se encontró changevoice/setup.sh en $target',
+      );
+    }
+    await _run(
+      Platform.isWindows ? 'bash' : 'bash',
+      ['changevoice/setup.sh'],
+      target,
+      environment: {'TORCH_CPU': '1'},
+    );
   }
 
   Future<void> startBot({
@@ -94,19 +257,20 @@ class DesktopBotService {
     int port = 3000,
     bool autoGitPull = true,
   }) async {
-    final dir = Directory(folderPath);
+    final target = resolveFolderPath(folderPath);
+    final dir = Directory(target);
     if (!await dir.exists()) {
       throw PlatformException(
         code: 'FOLDER_NOT_FOUND',
-        message: 'La carpeta no existe: $folderPath',
+        message: 'La carpeta no existe: $target',
       );
     }
-    final gitDir = Directory('$folderPath${Platform.pathSeparator}.git');
+    final gitDir = Directory('$target${Platform.pathSeparator}.git');
     if (autoGitPull && await gitDir.exists()) {
-      await _run('git', ['pull', '--ff-only'], folderPath, allowFailure: true);
+      await _run('git', ['pull', '--ff-only'], target, allowFailure: true);
     }
 
-    await stopBot(folderPath);
+    await stopBot(target);
 
     final env = Map<String, String>.from(Platform.environment);
     env['PORT'] = '$port';
@@ -116,11 +280,11 @@ class DesktopBotService {
     final process = await Process.start(
       _npm,
       ['run', 'start'],
-      workingDirectory: folderPath,
+      workingDirectory: target,
       environment: env,
       mode: ProcessStartMode.detached,
     );
-    await File('$folderPath${Platform.pathSeparator}.citeva.pid')
+    await File('$target${Platform.pathSeparator}.citeva.pid')
         .writeAsString('${process.pid}');
   }
 
@@ -129,13 +293,15 @@ class DesktopBotService {
     required String folderPath,
     int port = 3000,
   }) async {
-    await stopBot(folderPath);
-    await _run(_npm, ['run', 'reset'], folderPath, allowFailure: true);
-    await startBot(folderPath: folderPath, port: port, autoGitPull: false);
+    final target = resolveFolderPath(folderPath);
+    await stopBot(target);
+    await _run(_npm, ['run', 'reset'], target, allowFailure: true);
+    await startBot(folderPath: target, port: port, autoGitPull: false);
   }
 
   Future<void> stopBot(String folderPath) async {
-    final pidFile = File('$folderPath${Platform.pathSeparator}.citeva.pid');
+    final target = resolveFolderPath(folderPath);
+    final pidFile = File('$target${Platform.pathSeparator}.citeva.pid');
     if (!await pidFile.exists()) return;
     final pid = int.tryParse((await pidFile.readAsString()).trim());
     if (pid != null) {
@@ -154,12 +320,13 @@ class DesktopBotService {
   }
 
   Future<void> openFolder(String folderPath) async {
+    final target = resolveFolderPath(folderPath);
     if (Platform.isWindows) {
-      await Process.start('explorer', [folderPath]);
+      await Process.start('explorer', [target]);
     } else if (Platform.isMacOS) {
-      await Process.start('open', [folderPath]);
+      await Process.start('open', [target]);
     } else {
-      await Process.start('xdg-open', [folderPath]);
+      await Process.start('xdg-open', [target]);
     }
   }
 
@@ -168,11 +335,15 @@ class DesktopBotService {
     List<String> args,
     String workingDirectory, {
     bool allowFailure = false,
+    Map<String, String>? environment,
   }) async {
     final result = await Process.run(
       executable,
       args,
       workingDirectory: workingDirectory,
+      environment: environment == null
+          ? null
+          : {...Platform.environment, ...environment},
       runInShell: Platform.isWindows,
     );
     if (result.exitCode != 0 && !allowFailure) {

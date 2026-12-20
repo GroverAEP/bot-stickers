@@ -168,17 +168,13 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              width: 76,
-              height: 76,
-              decoration: BoxDecoration(
-                color: theme.colorScheme.primaryContainer,
-                borderRadius: BorderRadius.circular(22),
-              ),
-              child: Icon(
-                Icons.auto_awesome_rounded,
-                size: 40,
-                color: theme.colorScheme.primary,
+            ClipRRect(
+              borderRadius: BorderRadius.circular(20),
+              child: Image.asset(
+                'assets/Logo.png',
+                width: 92,
+                height: 92,
+                fit: BoxFit.cover,
               ),
             ),
             const SizedBox(height: 18),

@@ -347,6 +347,7 @@ if [ ! -f changevoice/setup.sh ]; then
   echo "No se encontró changevoice/setup.sh en el repositorio."
   exit 1
 fi
+pkg install -y python python-pip ffmpeg || true
 TORCH_CPU=1 bash changevoice/setup.sh
 echo "=== Cambiador de voz listo. Coloca tus modelos .pth/.index en changevoice/modelos/<voz>/ ==="
 ''';

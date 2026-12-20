@@ -3,10 +3,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/platform/desktop_bot_service.dart';
+import '../../core/platform/platform_info.dart';
 import '../../core/state/app_providers.dart';
 import '../../core/storage/app_storage.dart';
 import '../../core/utils/app_error.dart';
 import '../../shared/models/bot_settings.dart';
+import '../../shared/models/bot_status.dart';
 import '../../shared/models/chat_info.dart';
 import '../../shared/models/fish_config.dart';
 import '../../shared/models/rvc_model.dart';
@@ -25,6 +28,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   BotSettings? _draft;
   bool _saving = false;
   bool _actionBusy = false;
+  bool _ollamaBusy = false;
 
   late final TextEditingController _prefixCtrl;
   late final TextEditingController _maxSecCtrl;
@@ -764,6 +768,79 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     }
   }
 
+  Future<void> _toggleOllamaFromSettings(bool currentlyRunning) async {
+    if (_ollamaBusy) return;
+    setState(() => _ollamaBusy = true);
+    try {
+      final repo = ref.read(botRepositoryProvider);
+      if (currentlyRunning) {
+        await repo.stopOllama();
+      } else {
+        await repo.startOllama();
+      }
+      await ref.read(dashboardStatusProvider.notifier).refresh();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            currentlyRunning
+                ? 'Servidor Ollama detenido.'
+                : 'Servidor Ollama iniciado.',
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(AppErrorMapper.map(e).message)));
+    } finally {
+      if (mounted) setState(() => _ollamaBusy = false);
+    }
+  }
+
+  Future<void> _installOllamaComponent(String folderName, String model) async {
+    if (PlatformInfo.isDesktop) {
+      await DesktopBotService().installOllama(
+        folderPath: folderName,
+        model: model,
+      );
+    } else {
+      await ref
+          .read(termuxServiceProvider)
+          .installOllama(folderName: folderName, model: model);
+    }
+  }
+
+  Future<void> _installHuggingFaceComponent(String folderName) async {
+    if (PlatformInfo.isDesktop) {
+      await DesktopBotService().installHuggingFace(folderPath: folderName);
+    } else {
+      await ref
+          .read(termuxServiceProvider)
+          .installHuggingFace(folderName: folderName);
+    }
+  }
+
+  Future<void> _installPlaywrightComponent(String folderName) async {
+    if (PlatformInfo.isDesktop) {
+      await DesktopBotService().installPlaywright(folderPath: folderName);
+    } else {
+      await ref
+          .read(termuxServiceProvider)
+          .installPlaywright(folderName: folderName);
+    }
+  }
+
+  Future<void> _installChangeVoiceComponent(String folderName) async {
+    if (PlatformInfo.isDesktop) {
+      await DesktopBotService().installChangeVoice(folderPath: folderName);
+    } else {
+      await ref
+          .read(termuxServiceProvider)
+          .installChangeVoice(folderName: folderName);
+    }
+  }
+
   Future<void> _savePort() async {
     final parsed = int.tryParse(_portCtrl.text.trim());
     if (parsed == null || parsed < 1024 || parsed > 65535) {
@@ -821,7 +898,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Instalación enviada a Termux ($title). Revisa la terminal.',
+            PlatformInfo.isDesktop
+                ? 'Instalación completada ($title).'
+                : 'Instalación enviada a Termux ($title). Revisa la terminal.',
           ),
         ),
       );
@@ -841,6 +920,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final chatsAsync = ref.watch(chatsProvider);
     final fishAsync = ref.watch(fishConfigProvider(_selectedChatId));
     final rvcAsync = ref.watch(rvcModelsProvider);
+    final statusAsync = ref.watch(dashboardStatusProvider);
     final themeMode = ref.watch(themeModeProvider);
     final locale = ref.watch(localeProvider);
     final pageSize = ref.watch(pageSizeProvider);
@@ -862,6 +942,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             _syncControllers(loaded);
           }
           final s = _draft!;
+          ExternalServiceInfo? ollamaService;
+          for (final svc
+              in statusAsync.asData?.value.services ??
+                  const <ExternalServiceInfo>[]) {
+            if (svc.name.toLowerCase() == 'ollama') {
+              ollamaService = svc;
+              break;
+            }
+          }
+          final ollamaRunning = ollamaService?.available ?? false;
 
           return ListView(
             padding: const EdgeInsets.all(16),
@@ -1165,6 +1255,97 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           'IA y Ollama (.ajustes ia)',
                           style: theme.textTheme.titleMedium?.copyWith(
                             fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.surfaceContainerHighest
+                                .withValues(alpha: 0.45),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Icon(
+                                    ollamaRunning
+                                        ? Icons.check_circle_rounded
+                                        : Icons.memory_rounded,
+                                    color: ollamaRunning
+                                        ? theme.colorScheme.primary
+                                        : theme.colorScheme.onSurfaceVariant,
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          ollamaRunning
+                                              ? 'Servidor Ollama activo'
+                                              : 'Servidor Ollama detenido',
+                                          style: theme.textTheme.titleSmall
+                                              ?.copyWith(
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          ollamaService?.detail
+                                                      ?.trim()
+                                                      .isNotEmpty ==
+                                                  true
+                                              ? ollamaService!.detail!
+                                              : 'Configura la URL y el modelo; luego inicia o detén el servidor.',
+                                          style: theme.textTheme.bodySmall
+                                              ?.copyWith(
+                                                color: theme
+                                                    .colorScheme
+                                                    .onSurfaceVariant,
+                                              ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 10),
+                              SizedBox(
+                                width: double.infinity,
+                                child: OutlinedButton.icon(
+                                  onPressed: _ollamaBusy
+                                      ? null
+                                      : () => _toggleOllamaFromSettings(
+                                          ollamaRunning,
+                                        ),
+                                  icon: _ollamaBusy
+                                      ? const SizedBox(
+                                          width: 16,
+                                          height: 16,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                          ),
+                                        )
+                                      : Icon(
+                                          ollamaRunning
+                                              ? Icons.stop_circle_outlined
+                                              : Icons.play_circle_outline,
+                                        ),
+                                  label: Text(
+                                    _ollamaBusy
+                                        ? 'Procesando...'
+                                        : ollamaRunning
+                                        ? 'Detener Ollama'
+                                        : 'Iniciar Ollama',
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                         const SizedBox(height: 12),
@@ -1511,17 +1692,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                       title: 'Instalar Ollama',
                                       message: 'Descargará Ollama y el modelo configurado en Termux. Puede tardar varios minutos y consumir bastante almacenamiento.',
                                       confirmLabel: 'Instalar Ollama',
-                                      action: () => ref
-                                          .read(termuxServiceProvider)
-                                          .installOllama(
-                                            folderName: folderName,
-                                            model:
-                                                _ollamaModeloCtrl.text
-                                                    .trim()
-                                                    .isEmpty
-                                                ? 'llama3.2:1b'
-                                                : _ollamaModeloCtrl.text.trim(),
-                                          ),
+                                      action: () => _installOllamaComponent(
+                                        folderName,
+                                        _ollamaModeloCtrl.text.trim().isEmpty
+                                            ? 'llama3.2:1b'
+                                            : _ollamaModeloCtrl.text.trim(),
+                                      ),
                                       onSuccess: () =>
                                           storage.setEnableOllama(true),
                                     ),
@@ -1550,10 +1726,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                       title: 'Instalar Hugging Face ONNX',
                                       message: 'Instalará @huggingface/transformers y sharp en la carpeta del bot dentro de Termux. Puede tardar varios minutos.',
                                       confirmLabel: 'Instalar',
-                                      action: () => ref
-                                          .read(termuxServiceProvider)
-                                          .installHuggingFace(
-                                            folderName: folderName,
+                                      action: () =>
+                                          _installHuggingFaceComponent(
+                                            folderName,
                                           ),
                                       onSuccess: () =>
                                           storage.setEnableHuggingFace(true),
@@ -1581,11 +1756,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                       title: 'Instalar Playwright + Chromium',
                                       message: 'Instalará playwright y el navegador Chromium dentro de Termux. Puede tardar bastante en descargarse.',
                                       confirmLabel: 'Instalar',
-                                      action: () => ref
-                                          .read(termuxServiceProvider)
-                                          .installPlaywright(
-                                            folderName: folderName,
-                                          ),
+                                      action: () => _installPlaywrightComponent(
+                                        folderName,
+                                      ),
                                       onSuccess: () =>
                                           storage.setEnablePlaywright(true),
                                     ),
@@ -1614,10 +1787,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                       title: 'Instalar cambiador de voz',
                                       message: 'Instalará PyTorch, Demucs y RVC en changevoice/.venv dentro de Termux. Puede consumir varios GB y tardar bastante. Después coloca tus modelos .pth/.index en changevoice/modelos/<voz>/.',
                                       confirmLabel: 'Instalar',
-                                      action: () => ref
-                                          .read(termuxServiceProvider)
-                                          .installChangeVoice(
-                                            folderName: folderName,
+                                      action: () =>
+                                          _installChangeVoiceComponent(
+                                            folderName,
                                           ),
                                       onSuccess: () =>
                                           storage.setEnableChangeVoice(true),
