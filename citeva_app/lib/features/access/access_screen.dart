@@ -322,27 +322,40 @@ class _AccessScreenState extends ConsumerState<AccessScreen> {
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
-                Icon(
-                  chat.isGroup ? Icons.groups_rounded : Icons.person_rounded,
-                  color: theme.colorScheme.primary,
+                Container(
+                  width: 40,
+                  height: 40,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.primary.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(
+                    chat.isGroup ? Icons.groups_rounded : Icons.person_rounded,
+                    size: 21,
+                    color: theme.colorScheme.primary,
+                  ),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
                         chat.displayName,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.titleMedium?.copyWith(
                           fontWeight: FontWeight.w700,
                         ),
                       ),
+                      const SizedBox(height: 2),
                       Text(
                         '${chat.users.length} usuario(s) con acceso',
                         style: theme.textTheme.bodySmall?.copyWith(
@@ -354,21 +367,24 @@ class _AccessScreenState extends ConsumerState<AccessScreen> {
                 ),
                 IconButton(
                   tooltip: 'Quitar todos los accesos',
-                  onPressed: () => _clearChat(chat),
-                  icon: Icon(
-                    Icons.delete_sweep_outlined,
-                    color: theme.colorScheme.error,
+                  style: IconButton.styleFrom(
+                    backgroundColor: theme.colorScheme.error.withValues(
+                      alpha: 0.08,
+                    ),
+                    foregroundColor: theme.colorScheme.error,
                   ),
+                  onPressed: () => _clearChat(chat),
+                  icon: const Icon(Icons.delete_sweep_outlined),
                 ),
               ],
             ),
-            const Divider(height: 20),
+            const Divider(height: 24),
             if (chat.isGroup)
               ListTile(
-                contentPadding: EdgeInsets.zero,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 4),
                 leading: CircleAvatar(
                   backgroundColor: theme.colorScheme.primaryContainer
-                      .withValues(alpha: 0.5),
+                      .withValues(alpha: 0.65),
                   child: Icon(
                     Icons.manage_accounts_rounded,
                     color: theme.colorScheme.primary,
@@ -384,19 +400,27 @@ class _AccessScreenState extends ConsumerState<AccessScreen> {
             else
               ...chat.users.map(
                 (u) => ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const CircleAvatar(
-                    child: Icon(Icons.person_outline_rounded),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                  leading: CircleAvatar(
+                    backgroundColor: theme.colorScheme.primaryContainer
+                        .withValues(alpha: 0.5),
+                    child: Icon(
+                      Icons.person_outline_rounded,
+                      color: theme.colorScheme.primary,
+                    ),
                   ),
                   title: Text(u.displayName),
                   subtitle: const Text('Acceso permanente'),
                   trailing: IconButton(
                     tooltip: 'Eliminar acceso',
-                    onPressed: () => _removeUser(chat.chatJid, u),
-                    icon: Icon(
-                      Icons.person_remove_outlined,
-                      color: theme.colorScheme.error,
+                    style: IconButton.styleFrom(
+                      backgroundColor: theme.colorScheme.error.withValues(
+                        alpha: 0.08,
+                      ),
+                      foregroundColor: theme.colorScheme.error,
                     ),
+                    onPressed: () => _removeUser(chat.chatJid, u),
+                    icon: const Icon(Icons.person_remove_outlined),
                   ),
                 ),
               ),
@@ -406,9 +430,21 @@ class _AccessScreenState extends ConsumerState<AccessScreen> {
                 final compact = constraints.maxWidth < 430;
                 final info = Row(
                   children: [
-                    Icon(
-                      Icons.record_voice_over_rounded,
-                      color: theme.colorScheme.primary,
+                    Container(
+                      width: 38,
+                      height: 38,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.tertiary.withValues(
+                          alpha: 0.12,
+                        ),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(
+                        Icons.record_voice_over_rounded,
+                        size: 20,
+                        color: theme.colorScheme.tertiary,
+                      ),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
@@ -445,7 +481,7 @@ class _AccessScreenState extends ConsumerState<AccessScreen> {
                 if (compact) {
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [info, const SizedBox(height: 8), cambiar],
+                    children: [info, const SizedBox(height: 10), cambiar],
                   );
                 }
                 return Row(
@@ -488,26 +524,40 @@ class _AccessScreenState extends ConsumerState<AccessScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
         children: [
-          Card(
-            color: theme.colorScheme.primaryContainer.withValues(alpha: 0.35),
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.primaryContainer.withValues(alpha: 0.35),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(
+                color: theme.colorScheme.primary.withValues(alpha: 0.18),
+              ),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 30,
+                  height: 30,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.primary.withValues(alpha: 0.14),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
                     Icons.info_outline_rounded,
+                    size: 17,
                     color: theme.colorScheme.primary,
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      'El propietario siempre puede usar todos los comandos. Un usuario autorizado con .add_user puede usar el bot en su chat privado incluso cuando soloMiChat está en true. El acceso es permanente hasta que se retire con .delete_user.',
-                      style: theme.textTheme.bodySmall,
-                    ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'El propietario siempre puede usar todos los comandos. Un usuario autorizado con .add_user puede usar el bot en su chat privado incluso cuando soloMiChat está en true. El acceso es permanente hasta que se retire con .delete_user.',
+                    style: theme.textTheme.bodySmall?.copyWith(height: 1.5),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 16),

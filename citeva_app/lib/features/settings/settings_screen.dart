@@ -148,20 +148,46 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              'Fish Audio (voz / TTS)',
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'API keys activas: ${cfg.keysCount}/${cfg.maxKeys}',
-              style: theme.textTheme.bodySmall,
+            Row(
+              children: [
+                Container(
+                  width: 34,
+                  height: 34,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.tertiary.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(
+                    Icons.record_voice_over_rounded,
+                    size: 19,
+                    color: theme.colorScheme.tertiary,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Fish Audio (voz / TTS)',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'API keys activas: ${cfg.keysCount}/${cfg.maxKeys}',
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
             if (cfg.keys.isNotEmpty) ...[
               const SizedBox(height: 4),
@@ -398,17 +424,27 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Widget _buildRvcCard(ThemeData theme, List<RvcModel> models) {
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
-                Icon(
-                  Icons.graphic_eq_rounded,
-                  color: theme.colorScheme.primary,
+                Container(
+                  width: 34,
+                  height: 34,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.primary.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(
+                    Icons.graphic_eq_rounded,
+                    size: 19,
+                    color: theme.colorScheme.primary,
+                  ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     'Modelos RVC para .cambiarvoz',
@@ -419,7 +455,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ),
               ],
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 8),
             Text(
               'Agrega un modelo con nombre y un ZIP. El ZIP debe incluir un archivo .pth (obligatorio) y opcionalmente un .index. Puede estar dentro de una carpeta.',
               style: theme.textTheme.bodySmall?.copyWith(
@@ -482,64 +518,86 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               )
             else
               ...models.map(
-                (m) => ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: CircleAvatar(
-                    backgroundColor: theme.colorScheme.primaryContainer
-                        .withValues(alpha: 0.5),
-                    child: Icon(
-                      Icons.record_voice_over_rounded,
-                      color: theme.colorScheme.primary,
+                (m) => Container(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.surfaceContainerHigh.withValues(
+                      alpha: theme.brightness == Brightness.dark ? 0.5 : 0.35,
+                    ),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: theme.colorScheme.outline.withValues(alpha: 0.4),
                     ),
                   ),
-                  title: Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          m.etiqueta,
-                          overflow: TextOverflow.ellipsis,
-                        ),
+                  child: ListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 6),
+                    leading: CircleAvatar(
+                      backgroundColor: theme.colorScheme.primaryContainer
+                          .withValues(alpha: 0.65),
+                      child: Icon(
+                        Icons.record_voice_over_rounded,
+                        size: 20,
+                        color: theme.colorScheme.primary,
                       ),
-                      if (m.predeterminado) ...[
-                        const SizedBox(width: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: theme.colorScheme.primaryContainer,
-                            borderRadius: BorderRadius.circular(8),
-                          ),
+                    ),
+                    title: Row(
+                      children: [
+                        Flexible(
                           child: Text(
-                            'predeterminado',
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: theme.colorScheme.onPrimaryContainer,
+                            m.etiqueta,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
                         ),
-                      ],
-                    ],
-                  ),
-                  subtitle: Text(
-                    [
-                      'nombre: ${m.nombre}',
-                      if (m.archivo.isNotEmpty) m.archivo,
-                      if (m.tieneIndice) m.indice else 'sin .index',
-                      if (m.tamanoLegible.isNotEmpty) m.tamanoLegible,
-                    ].join(' · '),
-                    style: theme.textTheme.bodySmall,
-                  ),
-                  trailing: m.predeterminado
-                      ? null
-                      : IconButton(
-                          tooltip: 'Eliminar modelo',
-                          onPressed: _rvcBusy ? null : () => _deleteRvcModel(m),
-                          icon: Icon(
-                            Icons.delete_outline_rounded,
-                            color: theme.colorScheme.error,
+                        if (m.predeterminado) ...[
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: theme.colorScheme.primaryContainer,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              'predeterminado',
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: theme.colorScheme.onPrimaryContainer,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
                           ),
-                        ),
+                        ],
+                      ],
+                    ),
+                    subtitle: Text(
+                      [
+                        'nombre: ${m.nombre}',
+                        if (m.archivo.isNotEmpty) m.archivo,
+                        if (m.tieneIndice) m.indice else 'sin .index',
+                        if (m.tamanoLegible.isNotEmpty) m.tamanoLegible,
+                      ].join(' · '),
+                      style: theme.textTheme.bodySmall,
+                    ),
+                    trailing: m.predeterminado
+                        ? null
+                        : IconButton(
+                            tooltip: 'Eliminar modelo',
+                            style: IconButton.styleFrom(
+                              backgroundColor: theme.colorScheme.error
+                                  .withValues(alpha: 0.08),
+                              foregroundColor: theme.colorScheme.error,
+                            ),
+                            onPressed: _rvcBusy
+                                ? null
+                                : () => _deleteRvcModel(m),
+                            icon: const Icon(Icons.delete_outline_rounded),
+                          ),
+                  ),
                 ),
               ),
             const SizedBox(height: 4),
@@ -959,7 +1017,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               // Preferencias locales de la app
               Card(
                 child: Padding(
-                  padding: const EdgeInsets.all(14),
+                  padding: const EdgeInsets.all(16),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -1033,7 +1091,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               // Selector Global vs Grupo
               Card(
                 child: Padding(
-                  padding: const EdgeInsets.all(14),
+                  padding: const EdgeInsets.all(16),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -1081,7 +1139,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               if (_selectedChatId == null) ...[
                 Card(
                   child: Padding(
-                    padding: const EdgeInsets.all(14),
+                    padding: const EdgeInsets.all(16),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -1138,7 +1196,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 const SizedBox(height: 16),
                 Card(
                   child: Padding(
-                    padding: const EdgeInsets.all(14),
+                    padding: const EdgeInsets.all(16),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -1247,7 +1305,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 const SizedBox(height: 16),
                 Card(
                   child: Padding(
-                    padding: const EdgeInsets.all(14),
+                    padding: const EdgeInsets.all(16),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -1435,7 +1493,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ),
                 error: (err, _) => Card(
                   child: Padding(
-                    padding: const EdgeInsets.all(14),
+                    padding: const EdgeInsets.all(16),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -1467,7 +1525,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ),
                 error: (err, _) => Card(
                   child: Padding(
-                    padding: const EdgeInsets.all(14),
+                    padding: const EdgeInsets.all(16),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -1491,7 +1549,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               // Ajustes de .kick / encuestas (global o por grupo)
               Card(
                 child: Padding(
-                  padding: const EdgeInsets.all(14),
+                  padding: const EdgeInsets.all(16),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -1566,16 +1624,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ),
               ),
               const SizedBox(height: 16),
-              FilledButton.icon(
-                onPressed: _saving ? null : _saveSettings,
-                icon: _saving
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.save_rounded),
-                label: Text(_saving ? 'Guardando...' : 'Guardar ajustes'),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: _saving ? null : _saveSettings,
+                  icon: _saving
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.save_rounded),
+                  label: Text(_saving ? 'Guardando...' : 'Guardar ajustes'),
+                ),
               ),
               const SizedBox(height: 24),
               // Motor local y componentes pesados opcionales
@@ -1590,7 +1651,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
                   return Card(
                     child: Padding(
-                      padding: const EdgeInsets.all(14),
+                      padding: const EdgeInsets.all(16),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -1810,7 +1871,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               Card(
                 color: theme.colorScheme.errorContainer.withValues(alpha: 0.25),
                 child: Padding(
-                  padding: const EdgeInsets.all(14),
+                  padding: const EdgeInsets.all(16),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [

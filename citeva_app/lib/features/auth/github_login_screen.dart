@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+
 import '../../core/auth/github_auth_service.dart';
 import '../../core/state/app_providers.dart';
 import '../../core/storage/app_storage.dart';
@@ -52,10 +53,9 @@ class _GitHubLoginScreenState extends ConsumerState<GitHubLoginScreen> {
       _error = null;
     });
     try {
-      await ref.read(githubSessionProvider.notifier).signInWithToken(
-            token: _tokenCtrl.text,
-            repoUrl: _repoCtrl.text,
-          );
+      await ref
+          .read(githubSessionProvider.notifier)
+          .signInWithToken(token: _tokenCtrl.text, repoUrl: _repoCtrl.text);
       if (!mounted) return;
       context.go('/termux');
     } catch (e) {
@@ -69,7 +69,9 @@ class _GitHubLoginScreenState extends ConsumerState<GitHubLoginScreen> {
   Future<void> _startDeviceFlow() async {
     final clientId = _clientIdCtrl.text.trim();
     if (clientId.isEmpty) {
-      setState(() => _error = 'Ingresa el Client ID de tu OAuth App de GitHub.');
+      setState(
+        () => _error = 'Ingresa el Client ID de tu OAuth App de GitHub.',
+      );
       return;
     }
 
@@ -92,10 +94,9 @@ class _GitHubLoginScreenState extends ConsumerState<GitHubLoginScreen> {
         isCancelled: () => _cancelledDeviceFlow || !mounted,
       );
 
-      await ref.read(githubSessionProvider.notifier).signInWithToken(
-            token: accessToken,
-            repoUrl: _repoCtrl.text,
-          );
+      await ref
+          .read(githubSessionProvider.notifier)
+          .signInWithToken(token: accessToken, repoUrl: _repoCtrl.text);
       if (!mounted) return;
       context.go('/termux');
     } catch (e) {
@@ -110,9 +111,7 @@ class _GitHubLoginScreenState extends ConsumerState<GitHubLoginScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Acceso con GitHub'),
-      ),
+      appBar: AppBar(title: const Text('Acceso con GitHub')),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -173,7 +172,8 @@ class _GitHubLoginScreenState extends ConsumerState<GitHubLoginScreen> {
                       },
                       decoration: const InputDecoration(
                         labelText: 'Repositorio GitHub (carpeta git pull)',
-                        hintText: 'https://github.com/GroverAEP/bot-stickers.git',
+                        hintText:
+                            'https://github.com/GroverAEP/bot-stickers.git',
                         prefixIcon: Icon(Icons.source_outlined),
                       ),
                     ),
@@ -195,9 +195,9 @@ class _GitHubLoginScreenState extends ConsumerState<GitHubLoginScreen> {
                       onSelectionChanged: _loading
                           ? null
                           : (s) => setState(() {
-                                _authMethod = s.first;
-                                _error = null;
-                              }),
+                              _authMethod = s.first;
+                              _error = null;
+                            }),
                     ),
                     const SizedBox(height: 16),
                     if (_authMethod == 0) ...[
@@ -215,9 +215,8 @@ class _GitHubLoginScreenState extends ConsumerState<GitHubLoginScreen> {
                           hintText: 'ghp_... o github_pat_...',
                           prefixIcon: const Icon(Icons.lock_outline_rounded),
                           suffixIcon: IconButton(
-                            onPressed: () => setState(
-                              () => _obscureToken = !_obscureToken,
-                            ),
+                            onPressed: () =>
+                                setState(() => _obscureToken = !_obscureToken),
                             icon: Icon(
                               _obscureToken
                                   ? Icons.visibility_outlined
@@ -240,7 +239,9 @@ class _GitHubLoginScreenState extends ConsumerState<GitHubLoginScreen> {
                             ? const SizedBox(
                                 width: 18,
                                 height: 18,
-                                child: CircularProgressIndicator(strokeWidth: 2),
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
                               )
                             : const Icon(Icons.login_rounded),
                         label: Text(
@@ -261,10 +262,11 @@ class _GitHubLoginScreenState extends ConsumerState<GitHubLoginScreen> {
                       const SizedBox(height: 12),
                       if (_deviceCode != null) ...[
                         Card(
-                          color: theme.colorScheme.primaryContainer
-                              .withValues(alpha: 0.35),
+                          color: theme.colorScheme.primaryContainer.withValues(
+                            alpha: 0.35,
+                          ),
                           child: Padding(
-                            padding: const EdgeInsets.all(14),
+                            padding: const EdgeInsets.all(16),
                             child: Column(
                               children: [
                                 Text(
@@ -280,10 +282,10 @@ class _GitHubLoginScreenState extends ConsumerState<GitHubLoginScreen> {
                                       _deviceCode!.userCode,
                                       style: theme.textTheme.headlineSmall
                                           ?.copyWith(
-                                        fontFamily: 'monospace',
-                                        fontWeight: FontWeight.w800,
-                                        letterSpacing: 2.5,
-                                      ),
+                                            fontFamily: 'monospace',
+                                            fontWeight: FontWeight.w800,
+                                            letterSpacing: 2.5,
+                                          ),
                                     ),
                                     IconButton(
                                       tooltip: 'Copiar código',
@@ -293,8 +295,9 @@ class _GitHubLoginScreenState extends ConsumerState<GitHubLoginScreen> {
                                             text: _deviceCode!.userCode,
                                           ),
                                         );
-                                        ScaffoldMessenger.of(context)
-                                            .showSnackBar(
+                                        ScaffoldMessenger.of(
+                                          context,
+                                        ).showSnackBar(
                                           const SnackBar(
                                             content: Text('Código copiado.'),
                                           ),
@@ -326,10 +329,11 @@ class _GitHubLoginScreenState extends ConsumerState<GitHubLoginScreen> {
                     if (_error != null) ...[
                       const SizedBox(height: 16),
                       Card(
-                        color: theme.colorScheme.errorContainer
-                            .withValues(alpha: 0.45),
+                        color: theme.colorScheme.errorContainer.withValues(
+                          alpha: 0.45,
+                        ),
                         child: Padding(
-                          padding: const EdgeInsets.all(14),
+                          padding: const EdgeInsets.all(16),
                           child: Row(
                             children: [
                               Icon(

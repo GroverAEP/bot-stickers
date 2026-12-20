@@ -15,6 +15,7 @@ import '../../core/utils/app_error.dart';
 import '../../core/utils/time_parser.dart';
 import '../../shared/models/access_entry.dart';
 import '../../shared/models/bot_status.dart';
+import '../../shared/widgets/app_reveal.dart';
 import '../../shared/widgets/confirm_dialogs.dart';
 import '../../shared/widgets/state_views.dart';
 
@@ -222,25 +223,35 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               return ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
-                  _ConnectionHeaderCard(
-                    status: status,
-                    resettingSession: _resettingSession,
-                    onResetSession: _resetSession,
+                  AppReveal(
+                    child: _ConnectionHeaderCard(
+                      status: status,
+                      resettingSession: _resettingSession,
+                      onResetSession: _resetSession,
+                    ),
                   ),
                   if (!status.isConnected) ...[
                     const SizedBox(height: 16),
-                    _QrPairingCard(
-                      qrData: status.qrData,
-                      pairingCode: status.pairingCode,
-                      loading: _refreshingQr,
-                      onRefreshQr: _refreshQr,
-                      onRequestPairCode: (phone) => ref
-                          .read(dashboardStatusProvider.notifier)
-                          .requestPairingCode(phone),
+                    AppReveal(
+                      child: _QrPairingCard(
+                        qrData: status.qrData,
+                        pairingCode: status.pairingCode,
+                        loading: _refreshingQr,
+                        onRefreshQr: _refreshQr,
+                        onRequestPairCode: (phone) => ref
+                            .read(dashboardStatusProvider.notifier)
+                            .requestPairingCode(phone),
+                      ),
                     ),
                   ],
                   const SizedBox(height: 16),
-                  _MetricsGrid(status: status, columns: isWide ? 4 : 2),
+                  AppReveal(
+                    duration: const Duration(milliseconds: 500),
+                    child: _MetricsGrid(
+                      status: status,
+                      columns: isWide ? 4 : 2,
+                    ),
+                  ),
                   const SizedBox(height: 16),
                   if (isWide)
                     Row(
@@ -248,32 +259,47 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       children: [
                         Expanded(
                           flex: 3,
-                          child: _ActivityChartCard(
-                            points: status.hourlyActivity,
+                          child: AppReveal(
+                            duration: const Duration(milliseconds: 560),
+                            child: _ActivityChartCard(
+                              points: status.hourlyActivity,
+                            ),
                           ),
                         ),
                         const SizedBox(width: 16),
                         Expanded(
                           flex: 2,
-                          child: _ServicesCard(
-                            services: status.services,
-                            onToggleOllama: (running) =>
-                                _toggleOllama(context, running),
+                          child: AppReveal(
+                            duration: const Duration(milliseconds: 620),
+                            child: _ServicesCard(
+                              services: status.services,
+                              onToggleOllama: (running) =>
+                                  _toggleOllama(context, running),
+                            ),
                           ),
                         ),
                       ],
                     )
                   else ...[
-                    _ActivityChartCard(points: status.hourlyActivity),
+                    AppReveal(
+                      duration: const Duration(milliseconds: 560),
+                      child: _ActivityChartCard(points: status.hourlyActivity),
+                    ),
                     const SizedBox(height: 16),
-                    _ServicesCard(
-                      services: status.services,
-                      onToggleOllama: (running) =>
-                          _toggleOllama(context, running),
+                    AppReveal(
+                      duration: const Duration(milliseconds: 620),
+                      child: _ServicesCard(
+                        services: status.services,
+                        onToggleOllama: (running) =>
+                            _toggleOllama(context, running),
+                      ),
                     ),
                   ],
                   const SizedBox(height: 16),
-                  _AccessSummaryCard(accessAsync: accessAsync),
+                  AppReveal(
+                    duration: const Duration(milliseconds: 680),
+                    child: _AccessSummaryCard(accessAsync: accessAsync),
+                  ),
                 ],
               );
             },
@@ -298,105 +324,204 @@ class _ConnectionHeaderCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final metaTiles = [
+      _StatMeta(
+        icon: Icons.schedule_rounded,
+        label: 'Uptime',
+        value: TimeParser.formatUptime(status.uptimeSeconds),
+      ),
+      _StatMeta(
+        icon: Icons.terminal_rounded,
+        label: 'Comandos activos',
+        value: '${status.activeCommands}',
+      ),
+      _StatMeta(
+        icon: Icons.memory_rounded,
+        label: 'CPU / RAM',
+        value:
+            '${status.cpuPercent.toStringAsFixed(1)}% • ${status.ramMb.toStringAsFixed(0)} MB',
+      ),
+      _StatMeta(
+        icon: Icons.storage_rounded,
+        label: 'Disco libre',
+        value:
+            '${status.diskFreeGb.toStringAsFixed(1)} GB (${(100 - status.diskUsedPercent).toStringAsFixed(0)}%)',
+      ),
+    ];
+
     return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Wrap(
-              spacing: 12,
-              runSpacing: 10,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              alignment: WrapAlignment.spaceBetween,
-              children: [
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(12),
-                      child: Image.asset(
-                        'assets/Logo.png',
-                        width: 44,
-                        height: 44,
-                        fit: BoxFit.cover,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Flexible(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            status.number.isEmpty
-                                ? 'WhatsApp sin vincular'
-                                : status.number,
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: isDark
+                ? [const Color(0xFF122B23), theme.colorScheme.surface]
+                : [const Color(0xFFE4F8EE), theme.colorScheme.surface],
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Wrap(
+                spacing: 12,
+                runSpacing: 12,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                alignment: WrapAlignment.spaceBetween,
+                children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(2),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(14),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.18),
+                              blurRadius: 12,
+                              offset: const Offset(0, 4),
                             ),
+                          ],
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(12),
+                          child: Image.asset(
+                            'assets/Logo.png',
+                            width: 44,
+                            height: 44,
+                            fit: BoxFit.cover,
                           ),
-                          Text(
-                            'Versión ${status.version} • Prefijo "${status.prefix}"',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
+                      const SizedBox(width: 12),
+                      Flexible(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              status.number.isEmpty
+                                  ? 'WhatsApp sin vincular'
+                                  : status.number,
+                              style: theme.textTheme.titleLarge?.copyWith(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'Versión ${status.version} • Prefijo "${status.prefix}"',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  ConnectionStatusChip(state: status.connectionState),
+                ],
+              ),
+              if (status.errorMessage != null &&
+                  status.errorMessage!.trim().isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.errorContainer.withValues(
+                      alpha: 0.45,
                     ),
-                  ],
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: theme.colorScheme.error.withValues(alpha: 0.3),
+                    ),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        Icons.error_outline_rounded,
+                        size: 18,
+                        color: theme.colorScheme.error,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          status.errorMessage!,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.error,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-                ConnectionStatusChip(state: status.connectionState),
               ],
-            ),
-            if (status.errorMessage != null &&
-                status.errorMessage!.trim().isNotEmpty) ...[
-              const SizedBox(height: 12),
-              Text(
-                status.errorMessage!,
-                style: TextStyle(color: theme.colorScheme.error),
+              const SizedBox(height: 14),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: resettingSession ? null : onResetSession,
+                  style: OutlinedButton.styleFrom(
+                    backgroundColor: theme.colorScheme.surface.withValues(
+                      alpha: isDark ? 0.35 : 0.65,
+                    ),
+                  ),
+                  icon: const Icon(Icons.restart_alt_rounded),
+                  label: Text(
+                    resettingSession
+                        ? 'Reseteando sesión...'
+                        : 'Resetear sesión de WhatsApp',
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final cols = constraints.maxWidth >= 560 ? 4 : 2;
+                  const gap = 10.0;
+                  final tileWidth =
+                      (constraints.maxWidth - gap * (cols - 1)) / cols;
+                  return Wrap(
+                    spacing: gap,
+                    runSpacing: gap,
+                    children: metaTiles
+                        .map(
+                          (tile) => SizedBox(
+                            width: tileWidth,
+                            child: Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: theme.colorScheme.surface.withValues(
+                                  alpha: isDark ? 0.5 : 0.72,
+                                ),
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: theme.colorScheme.outline.withValues(
+                                    alpha: 0.45,
+                                  ),
+                                ),
+                              ),
+                              child: tile,
+                            ),
+                          ),
+                        )
+                        .toList(),
+                  );
+                },
               ),
             ],
-            const SizedBox(height: 12),
-            OutlinedButton.icon(
-              onPressed: resettingSession ? null : onResetSession,
-              icon: const Icon(Icons.restart_alt_rounded),
-              label: Text(
-                resettingSession
-                    ? 'Reseteando sesión...'
-                    : 'Resetear sesión de WhatsApp',
-              ),
-            ),
-            const SizedBox(height: 16),
-            Wrap(
-              spacing: 20,
-              runSpacing: 10,
-              children: [
-                _StatMeta(
-                  icon: Icons.schedule_rounded,
-                  label: 'Uptime',
-                  value: TimeParser.formatUptime(status.uptimeSeconds),
-                ),
-                _StatMeta(
-                  icon: Icons.terminal_rounded,
-                  label: 'Comandos activos',
-                  value: '${status.activeCommands}',
-                ),
-                _StatMeta(
-                  icon: Icons.memory_rounded,
-                  label: 'CPU / RAM',
-                  value:
-                      '${status.cpuPercent.toStringAsFixed(1)}% • ${status.ramMb.toStringAsFixed(0)} MB',
-                ),
-                _StatMeta(
-                  icon: Icons.storage_rounded,
-                  label: 'Disco libre',
-                  value:
-                      '${status.diskFreeGb.toStringAsFixed(1)} GB (${(100 - status.diskUsedPercent).toStringAsFixed(0)}%)',
-                ),
-              ],
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -417,30 +542,34 @@ class _StatMeta extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Row(
-      mainAxisSize: MainAxisSize.min,
+    return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 16, color: theme.colorScheme.primary),
-        const SizedBox(width: 6),
-        Flexible(
-          child: Text.rich(
-            TextSpan(
-              children: [
-                TextSpan(
-                  text: '$label: ',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
+        Row(
+          children: [
+            Icon(icon, size: 15, color: theme.colorScheme.primary),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
                 ),
-                TextSpan(
-                  text: value,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ],
+              ),
             ),
+          ],
+        ),
+        const SizedBox(height: 5),
+        Text(
+          value,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.titleSmall?.copyWith(
+            fontWeight: FontWeight.w700,
+            height: 1.25,
           ),
         ),
       ],
@@ -520,8 +649,21 @@ class _QrPairingCardState extends State<_QrPairingCard> {
           children: [
             Row(
               children: [
-                const Icon(Icons.phonelink_lock_rounded),
-                const SizedBox(width: 8),
+                Container(
+                  width: 34,
+                  height: 34,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.primary.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(
+                    Icons.phonelink_lock_rounded,
+                    size: 19,
+                    color: theme.colorScheme.primary,
+                  ),
+                ),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     'Vincular sesión de WhatsApp',
@@ -532,7 +674,7 @@ class _QrPairingCardState extends State<_QrPairingCard> {
                 ),
               ],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
             SegmentedButton<int>(
               segments: const [
                 ButtonSegment(
@@ -561,7 +703,17 @@ class _QrPairingCardState extends State<_QrPairingCard> {
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
                     color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: theme.colorScheme.outline.withValues(alpha: 0.35),
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.16),
+                        blurRadius: 18,
+                        offset: const Offset(0, 6),
+                      ),
+                    ],
                   ),
                   child: decodedBytes != null
                       ? Image.memory(
@@ -772,7 +924,7 @@ class _MetricsGrid extends StatelessWidget {
         crossAxisCount: columns,
         crossAxisSpacing: 12,
         mainAxisSpacing: 12,
-        childAspectRatio: columns == 4 ? 1.7 : 1.9,
+        childAspectRatio: columns == 4 ? 1.75 : 1.5,
       ),
       itemBuilder: (context, index) {
         final (label, value, icon, color) = items[index];
@@ -785,24 +937,45 @@ class _MetricsGrid extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Flexible(
-                      child: Text(
-                        label,
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(
+                          label,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
-                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                    Icon(icon, size: 18, color: color),
+                    const SizedBox(width: 6),
+                    Container(
+                      width: 30,
+                      height: 30,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: color.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: color.withValues(alpha: 0.22),
+                        ),
+                      ),
+                      child: Icon(icon, size: 17, color: color),
+                    ),
                   ],
                 ),
                 Text(
                   value,
                   style: theme.textTheme.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
+                    fontSize: 26,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.6,
+                    height: 1.05,
                   ),
                 ),
               ],
@@ -824,14 +997,27 @@ class _ActivityChartCard extends StatelessWidget {
     final theme = Theme.of(context);
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(18),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
-                Icon(Icons.bar_chart_rounded, color: theme.colorScheme.primary),
-                const SizedBox(width: 8),
+                Container(
+                  width: 34,
+                  height: 34,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.primary.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(
+                    Icons.bar_chart_rounded,
+                    size: 19,
+                    color: theme.colorScheme.primary,
+                  ),
+                ),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     'Actividad por hora',
@@ -842,12 +1028,20 @@ class _ActivityChartCard extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 4),
-            Text(
-              'Mensajes recibidos (cian) vs comandos ejecutados (esmeralda)',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 14,
+              runSpacing: 6,
+              children: [
+                _LegendDot(
+                  color: CitevaColors.brandCyan,
+                  label: 'Mensajes recibidos',
+                ),
+                _LegendDot(
+                  color: CitevaColors.brandEmerald,
+                  label: 'Comandos ejecutados',
+                ),
+              ],
             ),
             const SizedBox(height: 16),
             if (points.isEmpty)
@@ -866,7 +1060,9 @@ class _ActivityChartCard extends StatelessWidget {
                       show: true,
                       drawVerticalLine: false,
                       getDrawingHorizontalLine: (value) => FlLine(
-                        color: theme.colorScheme.outline.withValues(alpha: 0.3),
+                        color: theme.colorScheme.outline.withValues(
+                          alpha: 0.22,
+                        ),
                         strokeWidth: 1,
                       ),
                     ),
@@ -947,19 +1143,30 @@ class _ServicesCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(18),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
-                Icon(
-                  Icons.extension_outlined,
-                  color: theme.colorScheme.secondary,
+                Container(
+                  width: 34,
+                  height: 34,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.secondary.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(
+                    Icons.extension_outlined,
+                    size: 19,
+                    color: theme.colorScheme.secondary,
+                  ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     'Servicios externos',
@@ -970,23 +1177,49 @@ class _ServicesCard extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
             if (services.isEmpty)
               const Text('No hay información de servicios expuesta.')
             else
               ...services.map(
-                (svc) => Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 6),
+                (svc) => Container(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: isDark
+                        ? theme.colorScheme.surfaceContainerHigh.withValues(
+                            alpha: 0.55,
+                          )
+                        : theme.colorScheme.surfaceContainerLow,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: theme.colorScheme.outline.withValues(alpha: 0.45),
+                    ),
+                  ),
                   child: Row(
                     children: [
-                      Icon(
-                        svc.available
-                            ? Icons.check_circle_rounded
-                            : Icons.cancel_rounded,
-                        size: 18,
-                        color: svc.available
-                            ? CitevaColors.success
-                            : CitevaColors.error,
+                      Container(
+                        width: 8,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          color: svc.available
+                              ? CitevaColors.success
+                              : CitevaColors.error,
+                          shape: BoxShape.circle,
+                          boxShadow: [
+                            BoxShadow(
+                              color:
+                                  (svc.available
+                                          ? CitevaColors.success
+                                          : CitevaColors.error)
+                                      .withValues(alpha: 0.5),
+                              blurRadius: 6,
+                            ),
+                          ],
+                        ),
                       ),
                       const SizedBox(width: 10),
                       Expanded(
@@ -996,7 +1229,7 @@ class _ServicesCard extends StatelessWidget {
                             Text(
                               svc.name,
                               style: theme.textTheme.bodyMedium?.copyWith(
-                                fontWeight: FontWeight.w600,
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
                             if (svc.detail != null && svc.detail!.isNotEmpty)
@@ -1012,6 +1245,10 @@ class _ServicesCard extends StatelessWidget {
                       if (svc.name.toLowerCase() == 'ollama' &&
                           onToggleOllama != null)
                         TextButton(
+                          style: TextButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                          ),
                           onPressed: () => onToggleOllama!(svc.available),
                           child: Text(svc.available ? 'Detener' : 'Iniciar'),
                         ),
@@ -1037,17 +1274,27 @@ class _AccessSummaryCard extends StatelessWidget {
 
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(18),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
-                Icon(
-                  Icons.verified_user_outlined,
-                  color: theme.colorScheme.primary,
+                Container(
+                  width: 34,
+                  height: 34,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.primary.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(
+                    Icons.verified_user_outlined,
+                    size: 19,
+                    color: theme.colorScheme.primary,
+                  ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     'Accesos activos por chat',
@@ -1057,12 +1304,17 @@ class _AccessSummaryCard extends StatelessWidget {
                   ),
                 ),
                 TextButton(
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    minimumSize: const Size(0, 40),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
                   onPressed: () => context.go('/access'),
                   child: const Text('Administrar'),
                 ),
               ],
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 12),
             accessAsync.when(
               loading: () => const LinearProgressIndicator(),
               error: (err, _) => Text(
@@ -1080,16 +1332,45 @@ class _AccessSummaryCard extends StatelessWidget {
                 }
                 return Column(
                   children: chats.map((chat) {
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 6),
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 9,
+                      ),
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.surfaceContainerHigh
+                            .withValues(
+                              alpha: theme.brightness == Brightness.dark
+                                  ? 0.55
+                                  : 0.35,
+                            ),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: theme.colorScheme.outline.withValues(
+                            alpha: 0.4,
+                          ),
+                        ),
+                      ),
                       child: Row(
                         children: [
-                          Icon(
-                            chat.isGroup
-                                ? Icons.groups_rounded
-                                : Icons.person_rounded,
-                            size: 18,
-                            color: theme.colorScheme.onSurfaceVariant,
+                          Container(
+                            width: 32,
+                            height: 32,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: theme.colorScheme.primary.withValues(
+                                alpha: 0.12,
+                              ),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Icon(
+                              chat.isGroup
+                                  ? Icons.groups_rounded
+                                  : Icons.person_rounded,
+                              size: 17,
+                              color: theme.colorScheme.primary,
+                            ),
                           ),
                           const SizedBox(width: 10),
                           Expanded(
@@ -1129,6 +1410,36 @@ class _AccessSummaryCard extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _LegendDot extends StatelessWidget {
+  const _LegendDot({required this.color, required this.label});
+
+  final Color color;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 8,
+          height: 8,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 6),
+        Text(
+          label,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+      ],
     );
   }
 }

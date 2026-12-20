@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../shared/models/bot_status.dart';
 import '../../shared/models/command_result.dart';
 
@@ -9,17 +10,39 @@ class StateLoadingView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const CircularProgressIndicator(),
-            const SizedBox(height: 16),
+            Container(
+              width: 56,
+              height: 56,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: theme.colorScheme.primaryContainer.withValues(
+                  alpha: 0.55,
+                ),
+                borderRadius: BorderRadius.circular(18),
+              ),
+              child: SizedBox(
+                width: 24,
+                height: 24,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.6,
+                  color: theme.colorScheme.primary,
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
             Text(
               message,
-              style: Theme.of(context).textTheme.bodyMedium,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+                fontWeight: FontWeight.w500,
+              ),
               textAlign: TextAlign.center,
             ),
           ],
@@ -54,11 +77,27 @@ class StateEmptyView extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 52, color: theme.colorScheme.onSurfaceVariant),
-              const SizedBox(height: 14),
+              Container(
+                width: 72,
+                height: 72,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.primaryContainer.withValues(
+                    alpha: 0.5,
+                  ),
+                  borderRadius: BorderRadius.circular(22),
+                  border: Border.all(
+                    color: theme.colorScheme.primary.withValues(alpha: 0.18),
+                  ),
+                ),
+                child: Icon(icon, size: 32, color: theme.colorScheme.primary),
+              ),
+              const SizedBox(height: 16),
               Text(
                 title,
-                style: theme.textTheme.titleMedium,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
                 textAlign: TextAlign.center,
               ),
               if (subtitle != null) ...[
@@ -71,10 +110,7 @@ class StateEmptyView extends StatelessWidget {
                   textAlign: TextAlign.center,
                 ),
               ],
-              if (action != null) ...[
-                const SizedBox(height: 16),
-                action!,
-              ],
+              if (action != null) ...[const SizedBox(height: 18), action!],
             ],
           ),
         ),
@@ -84,11 +120,7 @@ class StateEmptyView extends StatelessWidget {
 }
 
 class StateErrorView extends StatelessWidget {
-  const StateErrorView({
-    super.key,
-    required this.message,
-    this.onRetry,
-  });
+  const StateErrorView({super.key, required this.message, this.onRetry});
 
   final String message;
   final VoidCallback? onRetry;
@@ -103,19 +135,32 @@ class StateErrorView extends StatelessWidget {
           constraints: const BoxConstraints(maxWidth: 420),
           child: Card(
             child: Padding(
-              padding: const EdgeInsets.all(20),
+              padding: const EdgeInsets.all(22),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(
-                    Icons.error_outline_rounded,
-                    size: 46,
-                    color: theme.colorScheme.error,
+                  Container(
+                    width: 60,
+                    height: 60,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.errorContainer.withValues(
+                        alpha: 0.7,
+                      ),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      Icons.error_outline_rounded,
+                      size: 30,
+                      color: theme.colorScheme.error,
+                    ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 14),
                   Text(
                     'Ocurrió un problema',
-                    style: theme.textTheme.titleMedium,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                   const SizedBox(height: 8),
                   Text(
@@ -126,10 +171,10 @@ class StateErrorView extends StatelessWidget {
                     textAlign: TextAlign.center,
                   ),
                   if (onRetry != null) ...[
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 18),
                     FilledButton.icon(
                       onPressed: onRetry,
-                      icon: const Icon(Icons.refresh),
+                      icon: const Icon(Icons.refresh_rounded),
                       label: const Text('Reintentar'),
                     ),
                   ],
@@ -152,41 +197,42 @@ class ConnectionStatusChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final (Color color, IconData icon) = switch (state) {
       WhatsAppConnectionState.connected => (
-          const Color(0xFF22C55E),
-          Icons.check_circle_rounded,
-        ),
+        const Color(0xFF22C55E),
+        Icons.check_circle_rounded,
+      ),
       WhatsAppConnectionState.awaitingQr => (
-          const Color(0xFFF59E0B),
-          Icons.qr_code_2_rounded,
-        ),
+        const Color(0xFFF59E0B),
+        Icons.qr_code_2_rounded,
+      ),
       WhatsAppConnectionState.error => (
-          const Color(0xFFEF4444),
-          Icons.error_rounded,
-        ),
+        const Color(0xFFEF4444),
+        Icons.error_rounded,
+      ),
       WhatsAppConnectionState.disconnected => (
-          const Color(0xFF94A3B8),
-          Icons.cloud_off_rounded,
-        ),
+        const Color(0xFF94A3B8),
+        Icons.cloud_off_rounded,
+      ),
     };
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.16),
+        color: color.withValues(alpha: 0.14),
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: color.withValues(alpha: 0.5)),
+        border: Border.all(color: color.withValues(alpha: 0.42)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 16, color: color),
+          Icon(icon, size: 15, color: color),
           const SizedBox(width: 6),
           Text(
             state.labelEs,
             style: TextStyle(
               color: color,
-              fontWeight: FontWeight.w600,
-              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              fontSize: 12.5,
+              letterSpacing: 0.1,
             ),
           ),
         ],
@@ -202,26 +248,44 @@ class CommandStatusBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = switch (status) {
-      CommandRunStatus.success => const Color(0xFF22C55E),
-      CommandRunStatus.error => const Color(0xFFEF4444),
-      CommandRunStatus.running => const Color(0xFF22C55E),
-      CommandRunStatus.queued => const Color(0xFFF59E0B),
+    final (color, icon) = switch (status) {
+      CommandRunStatus.success => (
+        const Color(0xFF22C55E),
+        Icons.check_circle_rounded,
+      ),
+      CommandRunStatus.error => (const Color(0xFFEF4444), Icons.error_rounded),
+      CommandRunStatus.running => (
+        const Color(0xFF22C55E),
+        Icons.autorenew_rounded,
+      ),
+      CommandRunStatus.queued => (
+        const Color(0xFFF59E0B),
+        Icons.schedule_rounded,
+      ),
     };
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(8),
+        color: color.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
       ),
-      child: Text(
-        status.labelEs,
-        style: TextStyle(
-          color: color,
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-        ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 13, color: color),
+          const SizedBox(width: 5),
+          Text(
+            status.labelEs,
+            style: TextStyle(
+              color: color,
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.1,
+            ),
+          ),
+        ],
       ),
     );
   }

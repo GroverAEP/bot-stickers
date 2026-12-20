@@ -251,7 +251,8 @@ class _ExecuteCommandScreenState extends ConsumerState<ExecuteCommandScreen> {
 
     final messenger = ScaffoldMessenger.of(context);
     final notifier = ref.read(resultsProvider.notifier);
-    final errorColor = Theme.of(context).colorScheme.error;
+    final colorScheme = Theme.of(context).colorScheme;
+    final errorColor = colorScheme.error;
 
     setState(() => _submitting = true);
     try {
@@ -315,13 +316,14 @@ class _ExecuteCommandScreenState extends ConsumerState<ExecuteCommandScreen> {
             backgroundColor: errorColor,
             content: Row(
               children: [
-                const Icon(Icons.error_outline_rounded, color: Colors.white),
+                Icon(Icons.error_outline_rounded, color: colorScheme.onError),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     detalle.isNotEmpty
                         ? 'Error: $detalle'
                         : 'Error al ejecutar el comando',
+                    style: TextStyle(color: colorScheme.onError),
                   ),
                 ),
               ],
@@ -330,12 +332,15 @@ class _ExecuteCommandScreenState extends ConsumerState<ExecuteCommandScreen> {
         );
       } else {
         messenger.showSnackBar(
-          const SnackBar(
+          SnackBar(
             content: Row(
               children: [
-                Icon(Icons.check_circle_rounded, color: Colors.white),
-                SizedBox(width: 10),
-                Expanded(child: Text('Comando ejecutado')),
+                Icon(
+                  Icons.check_circle_rounded,
+                  color: colorScheme.onInverseSurface,
+                ),
+                const SizedBox(width: 10),
+                const Expanded(child: Text('Comando ejecutado')),
               ],
             ),
           ),
@@ -422,7 +427,7 @@ class _ExecuteCommandScreenState extends ConsumerState<ExecuteCommandScreen> {
                     // Ayuda contextual del comando
                     Card(
                       child: Padding(
-                        padding: const EdgeInsets.all(14),
+                        padding: const EdgeInsets.all(16),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -462,7 +467,7 @@ class _ExecuteCommandScreenState extends ConsumerState<ExecuteCommandScreen> {
                     else
                       Card(
                         child: Padding(
-                          padding: const EdgeInsets.all(14),
+                          padding: const EdgeInsets.all(16),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
@@ -569,7 +574,7 @@ class _ExecuteCommandScreenState extends ConsumerState<ExecuteCommandScreen> {
                           alpha: 0.4,
                         ),
                         child: Padding(
-                          padding: const EdgeInsets.all(14),
+                          padding: const EdgeInsets.all(16),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
@@ -607,7 +612,7 @@ class _ExecuteCommandScreenState extends ConsumerState<ExecuteCommandScreen> {
                     // Vista previa del comando
                     Card(
                       child: Padding(
-                        padding: const EdgeInsets.all(14),
+                        padding: const EdgeInsets.all(16),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -722,7 +727,7 @@ class _ExecuteCommandScreenState extends ConsumerState<ExecuteCommandScreen> {
   Widget _buildPackLinksSection(ThemeData theme) {
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -802,7 +807,7 @@ class _ExecuteCommandScreenState extends ConsumerState<ExecuteCommandScreen> {
 
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

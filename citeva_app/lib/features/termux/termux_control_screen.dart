@@ -578,7 +578,7 @@ class _TermuxControlScreenState extends ConsumerState<TermuxControlScreen> {
                   alpha: 0.35,
                 ),
                 child: Padding(
-                  padding: const EdgeInsets.all(14),
+                  padding: const EdgeInsets.all(16),
                   child: Row(
                     children: [
                       const SizedBox(
@@ -598,7 +598,7 @@ class _TermuxControlScreenState extends ConsumerState<TermuxControlScreen> {
               Card(
                 color: theme.colorScheme.errorContainer.withValues(alpha: 0.4),
                 child: Padding(
-                  padding: const EdgeInsets.all(14),
+                  padding: const EdgeInsets.all(16),
                   child: Text(_errorMessage!),
                 ),
               ),

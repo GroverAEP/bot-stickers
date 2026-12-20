@@ -111,27 +111,45 @@ class _AppShellState extends ConsumerState<AppShell> {
       builder: (context, constraints) {
         final useRail = constraints.maxWidth >= 820;
 
+        final cs = Theme.of(context).colorScheme;
         Widget bodyWithBanners = Column(
           children: [
             if (auth.demoMode)
               Material(
-                color: Theme.of(context).colorScheme.secondaryContainer,
-                child: Padding(
+                color: cs.secondaryContainer,
+                child: Container(
+                  width: double.infinity,
                   padding: const EdgeInsets.symmetric(
                     horizontal: 16,
-                    vertical: 6,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    border: Border(
+                      bottom: BorderSide(
+                        color: cs.secondary.withValues(alpha: 0.25),
+                      ),
+                    ),
                   ),
                   child: Row(
                     children: [
-                      const Icon(Icons.science_outlined, size: 18),
+                      Icon(
+                        Icons.science_outlined,
+                        size: 18,
+                        color: cs.onSecondaryContainer,
+                      ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
                           strings.demoBanner,
-                          style: Theme.of(context).textTheme.labelMedium,
+                          style: Theme.of(context).textTheme.labelMedium
+                              ?.copyWith(color: cs.onSecondaryContainer),
                         ),
                       ),
                       TextButton(
+                        style: TextButton.styleFrom(
+                          foregroundColor: cs.onSecondaryContainer,
+                          visualDensity: VisualDensity.compact,
+                        ),
                         onPressed: () => context.go('/termux'),
                         child: const Text('Motor Termux'),
                       ),
@@ -141,11 +159,12 @@ class _AppShellState extends ConsumerState<AppShell> {
               ),
             if (showReconnectingBanner)
               Material(
-                color: const Color(0xFF92400E).withValues(alpha: 0.9),
-                child: Padding(
+                color: const Color(0xFFB45309),
+                child: Container(
+                  width: double.infinity,
                   padding: const EdgeInsets.symmetric(
                     horizontal: 16,
-                    vertical: 6,
+                    vertical: 8,
                   ),
                   child: Row(
                     children: [
@@ -163,8 +182,9 @@ class _AppShellState extends ConsumerState<AppShell> {
                           strings.reconnectingWs,
                           style: const TextStyle(
                             color: Colors.white,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w500,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: 0.1,
                           ),
                         ),
                       ),
@@ -177,38 +197,48 @@ class _AppShellState extends ConsumerState<AppShell> {
         );
 
         if (useRail) {
+          final railDecoration = BoxDecoration(
+            color: cs.surface,
+            border: Border(
+              right: BorderSide(color: cs.outline.withValues(alpha: 0.55)),
+            ),
+          );
           return Scaffold(
             body: SafeArea(
               child: Row(
                 children: [
-                  NavigationRail(
-                    selectedIndex: widget.navigationShell.currentIndex,
-                    onDestinationSelected: (idx) =>
-                        widget.navigationShell.goBranch(idx),
-                    labelType: NavigationRailLabelType.all,
-                    leading: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      child: CircleAvatar(
-                        backgroundColor: Theme.of(context)
-                            .colorScheme
-                            .primaryContainer,
-                        child: Icon(
-                          Icons.auto_awesome,
-                          color: Theme.of(context).colorScheme.primary,
+                  DecoratedBox(
+                    decoration: railDecoration,
+                    child: NavigationRail(
+                      selectedIndex: widget.navigationShell.currentIndex,
+                      onDestinationSelected: (idx) =>
+                          widget.navigationShell.goBranch(idx),
+                      labelType: NavigationRailLabelType.all,
+                      minWidth: 82,
+                      groupAlignment: -0.85,
+                      leading: Padding(
+                        padding: const EdgeInsets.only(top: 18, bottom: 12),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(14),
+                          child: Image.asset(
+                            'assets/Logo.png',
+                            width: 44,
+                            height: 44,
+                            fit: BoxFit.cover,
+                          ),
                         ),
                       ),
+                      destinations: destinations
+                          .map(
+                            (d) => NavigationRailDestination(
+                              icon: d.icon,
+                              selectedIcon: d.selectedIcon,
+                              label: Text(d.label),
+                            ),
+                          )
+                          .toList(),
                     ),
-                    destinations: destinations
-                        .map(
-                          (d) => NavigationRailDestination(
-                            icon: d.icon,
-                            selectedIcon: d.selectedIcon,
-                            label: Text(d.label),
-                          ),
-                        )
-                        .toList(),
                   ),
-                  const VerticalDivider(width: 1),
                   Expanded(child: bodyWithBanners),
                 ],
               ),
@@ -218,11 +248,26 @@ class _AppShellState extends ConsumerState<AppShell> {
 
         return Scaffold(
           body: SafeArea(child: bodyWithBanners),
-          bottomNavigationBar: NavigationBar(
-            selectedIndex: widget.navigationShell.currentIndex,
-            onDestinationSelected: (idx) =>
-                widget.navigationShell.goBranch(idx),
-            destinations: destinations,
+          bottomNavigationBar: DecoratedBox(
+            decoration: BoxDecoration(
+              color: cs.surface,
+              border: Border(
+                top: BorderSide(color: cs.outline.withValues(alpha: 0.55)),
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.16),
+                  blurRadius: 18,
+                  offset: const Offset(0, -4),
+                ),
+              ],
+            ),
+            child: NavigationBar(
+              selectedIndex: widget.navigationShell.currentIndex,
+              onDestinationSelected: (idx) =>
+                  widget.navigationShell.goBranch(idx),
+              destinations: destinations,
+            ),
           ),
         );
       },
