@@ -391,6 +391,7 @@ class _ExecuteCommandScreenState extends ConsumerState<ExecuteCommandScreen> {
                     // Selector de comando
                     DropdownButtonFormField<String>(
                       initialValue: _selectedCommand.name,
+                      isExpanded: true,
                       decoration: const InputDecoration(
                         labelText: 'Comando',
                         prefixIcon: Icon(Icons.terminal_rounded),
@@ -399,7 +400,10 @@ class _ExecuteCommandScreenState extends ConsumerState<ExecuteCommandScreen> {
                           .map(
                             (c) => DropdownMenuItem(
                               value: c.name,
-                              child: Text('$prefix${c.name} — ${c.area.label}'),
+                              child: Text(
+                                '$prefix${c.name} — ${c.area.label}',
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
                           )
                           .toList(),
@@ -802,24 +806,42 @@ class _ExecuteCommandScreenState extends ConsumerState<ExecuteCommandScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                const Icon(Icons.attach_file_rounded, size: 20),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    reqLabel,
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w600,
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final compact = constraints.maxWidth < 430;
+                final info = Row(
+                  children: [
+                    const Icon(Icons.attach_file_rounded, size: 20),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        reqLabel,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-                OutlinedButton.icon(
+                  ],
+                );
+                final adjuntar = OutlinedButton.icon(
                   onPressed: _uploading ? null : _pickAndUploadMedia,
                   icon: const Icon(Icons.upload_file_rounded, size: 18),
                   label: Text(_pickedFile == null ? 'Adjuntar' : 'Cambiar'),
-                ),
-              ],
+                );
+                if (compact) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [info, const SizedBox(height: 8), adjuntar],
+                  );
+                }
+                return Row(
+                  children: [
+                    Expanded(child: info),
+                    const SizedBox(width: 8),
+                    adjuntar,
+                  ],
+                );
+              },
             ),
             if (_pickedFile != null) ...[
               const SizedBox(height: 10),
@@ -849,16 +871,24 @@ class _ExecuteCommandScreenState extends ConsumerState<ExecuteCommandScreen> {
               ),
               const SizedBox(height: 6),
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    'Subiendo ${(_uploadProgress * 100).toStringAsFixed(0)}%',
-                    style: theme.textTheme.labelSmall,
-                  ),
-                  TextButton.icon(
-                    onPressed: _cancelUpload,
-                    icon: const Icon(Icons.cancel_outlined, size: 16),
-                    label: const Text('Cancelar subida'),
+                  Expanded(
+                    child: Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 8,
+                      runSpacing: 4,
+                      children: [
+                        Text(
+                          'Subiendo ${(_uploadProgress * 100).toStringAsFixed(0)}%',
+                          style: theme.textTheme.labelSmall,
+                        ),
+                        TextButton.icon(
+                          onPressed: _cancelUpload,
+                          icon: const Icon(Icons.cancel_outlined, size: 16),
+                          label: const Text('Cancelar subida'),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),

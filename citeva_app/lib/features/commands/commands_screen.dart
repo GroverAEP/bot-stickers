@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+
 import '../../core/state/app_providers.dart';
 import '../../core/utils/app_error.dart';
 import '../../shared/models/command_def.dart';
@@ -28,10 +29,7 @@ class _CommandsScreenState extends ConsumerState<CommandsScreen> {
   void _openExecute(CommandDef cmd, {String? rawInput}) {
     context.push(
       '/commands/run',
-      extra: {
-        'command': cmd,
-        'rawInput': rawInput,
-      },
+      extra: {'command': cmd, 'rawInput': rawInput},
     );
   }
 
@@ -44,21 +42,7 @@ class _CommandsScreenState extends ConsumerState<CommandsScreen> {
     final theme = Theme.of(context);
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Consola y Comandos'),
-        actions: [
-          FilterChip(
-            label: const Text('Favoritos'),
-            selected: _onlyFavorites,
-            onSelected: (val) => setState(() => _onlyFavorites = val),
-            avatar: Icon(
-              _onlyFavorites ? Icons.star_rounded : Icons.star_border_rounded,
-              size: 16,
-            ),
-          ),
-          const SizedBox(width: 12),
-        ],
-      ),
+      appBar: AppBar(title: const Text('Consola y Comandos')),
       body: commandsAsync.when(
         loading: () =>
             const StateLoadingView(message: 'Cargando catálogo de comandos...'),
@@ -69,12 +53,15 @@ class _CommandsScreenState extends ConsumerState<CommandsScreen> {
         data: (commands) {
           final filtered = commands.where((cmd) {
             if (_onlyFavorites && !favorites.contains(cmd.name)) return false;
-            if (_selectedArea != null && cmd.area != _selectedArea) return false;
+            if (_selectedArea != null && cmd.area != _selectedArea) {
+              return false;
+            }
             if (_searchQuery.trim().isNotEmpty) {
               final q = _searchQuery.trim().toLowerCase().replaceFirst('.', '');
               final matchesName = cmd.name.toLowerCase().contains(q);
-              final matchesAlias =
-                  cmd.aliases.any((a) => a.toLowerCase().contains(q));
+              final matchesAlias = cmd.aliases.any(
+                (a) => a.toLowerCase().contains(q),
+              );
               final matchesDesc = cmd.description.toLowerCase().contains(q);
               if (!matchesName && !matchesAlias && !matchesDesc) return false;
             }
@@ -123,12 +110,7 @@ class _CommandsScreenState extends ConsumerState<CommandsScreen> {
                           _consoleCtrl.text = '$prefix${cmd.name} ';
                           _openExecute(cmd, rawInput: _consoleCtrl.text);
                         },
-                        fieldViewBuilder: (
-                          ctx,
-                          textCtrl,
-                          focusNode,
-                          onSubmitted,
-                        ) {
+                        fieldViewBuilder: (ctx, textCtrl, focusNode, onSubmitted) {
                           return Row(
                             children: [
                               Expanded(
@@ -215,6 +197,21 @@ class _CommandsScreenState extends ConsumerState<CommandsScreen> {
                   children: [
                     Padding(
                       padding: const EdgeInsets.only(right: 8),
+                      child: FilterChip(
+                        label: const Text('Favoritos'),
+                        selected: _onlyFavorites,
+                        onSelected: (val) =>
+                            setState(() => _onlyFavorites = val),
+                        avatar: Icon(
+                          _onlyFavorites
+                              ? Icons.star_rounded
+                              : Icons.star_border_rounded,
+                          size: 16,
+                        ),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
                       child: ChoiceChip(
                         label: const Text('Todas'),
                         selected: _selectedArea == null,
@@ -228,8 +225,9 @@ class _CommandsScreenState extends ConsumerState<CommandsScreen> {
                           label: Text(area.label),
                           selected: _selectedArea == area,
                           onSelected: (_) => setState(
-                            () => _selectedArea =
-                                _selectedArea == area ? null : area,
+                            () => _selectedArea = _selectedArea == area
+                                ? null
+                                : area,
                           ),
                         ),
                       ),
@@ -261,87 +259,120 @@ class _CommandsScreenState extends ConsumerState<CommandsScreen> {
                     margin: const EdgeInsets.only(bottom: 10),
                     child: Padding(
                       padding: const EdgeInsets.all(14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final compact = constraints.maxWidth < 430;
+                          final ejecutar = FilledButton.tonalIcon(
+                            onPressed: () => _openExecute(cmd),
+                            icon: const Icon(
+                              Icons.play_arrow_rounded,
+                              size: 18,
+                            ),
+                            label: const Text('Ejecutar'),
+                          );
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 4,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: theme.colorScheme.primaryContainer,
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: Text(
-                                  '$prefix${cmd.name}',
-                                  style: TextStyle(
-                                    color: theme.colorScheme.primary,
-                                    fontWeight: FontWeight.w700,
+                              Row(
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 4,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: theme.colorScheme.primaryContainer,
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: Text(
+                                      '$prefix${cmd.name}',
+                                      style: TextStyle(
+                                        color: theme.colorScheme.primary,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
                                   ),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  cmd.area.label,
-                                  style: theme.textTheme.labelMedium?.copyWith(
-                                    color: theme.colorScheme.onSurfaceVariant,
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      cmd.area.label,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: theme.textTheme.labelMedium
+                                          ?.copyWith(
+                                            color: theme
+                                                .colorScheme
+                                                .onSurfaceVariant,
+                                          ),
+                                    ),
                                   ),
+                                  IconButton(
+                                    tooltip: isFav
+                                        ? 'Quitar de favoritos'
+                                        : 'Agregar a favoritos',
+                                    onPressed: () => ref
+                                        .read(favoriteCommandsProvider.notifier)
+                                        .toggleFavorite(cmd.name),
+                                    icon: Icon(
+                                      isFav
+                                          ? Icons.star_rounded
+                                          : Icons.star_border_rounded,
+                                      color: isFav
+                                          ? const Color(0xFFF59E0B)
+                                          : null,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              Text(cmd.description),
+                              const SizedBox(height: 8),
+                              Wrap(
+                                spacing: 12,
+                                runSpacing: 4,
+                                children: [
+                                  if (cmd.aliases.isNotEmpty)
+                                    Text(
+                                      'Alias: ${cmd.aliases.map((a) => '$prefix$a').join(', ')}',
+                                      style: theme.textTheme.bodySmall
+                                          ?.copyWith(
+                                            color: theme
+                                                .colorScheme
+                                                .onSurfaceVariant,
+                                          ),
+                                    ),
+                                  if (cmd.parameters.isNotEmpty)
+                                    Text(
+                                      'Parámetros: ${cmd.parameters}',
+                                      style: theme.textTheme.bodySmall
+                                          ?.copyWith(
+                                            color: theme
+                                                .colorScheme
+                                                .onSurfaceVariant,
+                                          ),
+                                    ),
+                                  Text(
+                                    'Ej: ${cmd.example}',
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: theme.colorScheme.tertiary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 10),
+                              if (compact)
+                                SizedBox(
+                                  width: double.infinity,
+                                  child: ejecutar,
+                                )
+                              else
+                                Align(
+                                  alignment: Alignment.centerRight,
+                                  child: ejecutar,
                                 ),
-                              ),
-                              IconButton(
-                                tooltip: isFav
-                                    ? 'Quitar de favoritos'
-                                    : 'Agregar a favoritos',
-                                onPressed: () => ref
-                                    .read(favoriteCommandsProvider.notifier)
-                                    .toggleFavorite(cmd.name),
-                                icon: Icon(
-                                  isFav
-                                      ? Icons.star_rounded
-                                      : Icons.star_border_rounded,
-                                  color: isFav ? const Color(0xFFF59E0B) : null,
-                                ),
-                              ),
-                              FilledButton.tonal(
-                                onPressed: () => _openExecute(cmd),
-                                child: const Text('Ejecutar'),
-                              ),
                             ],
-                          ),
-                          const SizedBox(height: 8),
-                          Text(cmd.description),
-                          const SizedBox(height: 8),
-                          Wrap(
-                            spacing: 12,
-                            runSpacing: 4,
-                            children: [
-                              if (cmd.aliases.isNotEmpty)
-                                Text(
-                                  'Alias: ${cmd.aliases.map((a) => '$prefix$a').join(', ')}',
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: theme.colorScheme.onSurfaceVariant,
-                                  ),
-                                ),
-                              if (cmd.parameters.isNotEmpty)
-                                Text(
-                                  'Parámetros: ${cmd.parameters}',
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: theme.colorScheme.onSurfaceVariant,
-                                  ),
-                                ),
-                              Text(
-                                'Ej: ${cmd.example}',
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: theme.colorScheme.tertiary,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
+                          );
+                        },
                       ),
                     ),
                   );

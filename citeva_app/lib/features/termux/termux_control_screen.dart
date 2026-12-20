@@ -256,6 +256,13 @@ class _TermuxControlScreenState extends ConsumerState<TermuxControlScreen> {
   }
 
   Future<void> _startInTermux({required bool installFirst}) async {
+    final folderError = AppStorage.validateTermuxFolder(_folderCtrl.text);
+    if (folderError != null) {
+      setState(() {
+        _errorMessage = 'Carpeta del bot inválida: $folderError';
+      });
+      return;
+    }
     await _saveTermuxPaths();
     final termux = ref.read(termuxServiceProvider);
     final storage = ref.read(appStorageProvider);
@@ -443,7 +450,10 @@ class _TermuxControlScreenState extends ConsumerState<TermuxControlScreen> {
   @override
   Widget build(BuildContext context) {
     final enableOllama = ref.watch(appStorageProvider).getEnableOllama();
-    final folderName = ref.watch(appStorageProvider).getTermuxFolder();
+    final storedFolder = ref.watch(appStorageProvider).getTermuxFolder();
+    final folderName = _folderCtrl.text.trim().isEmpty
+        ? storedFolder
+        : _folderCtrl.text.trim();
     final theme = Theme.of(context);
 
     return Scaffold(
@@ -500,7 +510,7 @@ class _TermuxControlScreenState extends ConsumerState<TermuxControlScreen> {
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                'Carpeta: ${AppStorage.displayTermuxFolder(folderName)}',
+                                'Carpeta: ${AppStorage.displayTermuxFolder(folderName)} · Puerto: $_currentPort',
                                 style: theme.textTheme.bodySmall?.copyWith(
                                   color: theme.colorScheme.primary,
                                   fontWeight: FontWeight.w600,
@@ -765,6 +775,12 @@ class _TermuxControlScreenState extends ConsumerState<TermuxControlScreen> {
                           ),
                         ),
                         const SizedBox(height: 10),
+                        Text(
+                          'npm run start se ejecutará dentro de esta carpeta y en el puerto indicado.',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
                         const SizedBox(height: 10),
                         SizedBox(
                           width: double.infinity,

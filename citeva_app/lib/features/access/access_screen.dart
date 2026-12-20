@@ -73,6 +73,7 @@ class _AccessScreenState extends ConsumerState<AccessScreen> {
                   if (chats.isNotEmpty)
                     DropdownButtonFormField<String>(
                       initialValue: selectedChat,
+                      isExpanded: true,
                       decoration: const InputDecoration(
                         labelText: 'Chat destino',
                       ),
@@ -351,15 +352,12 @@ class _AccessScreenState extends ConsumerState<AccessScreen> {
                     ],
                   ),
                 ),
-                TextButton.icon(
+                IconButton(
+                  tooltip: 'Quitar todos los accesos',
                   onPressed: () => _clearChat(chat),
                   icon: Icon(
                     Icons.delete_sweep_outlined,
                     color: theme.colorScheme.error,
-                  ),
-                  label: Text(
-                    'Quitar todos',
-                    style: TextStyle(color: theme.colorScheme.error),
                   ),
                 ),
               ],
@@ -403,43 +401,61 @@ class _AccessScreenState extends ConsumerState<AccessScreen> {
                 ),
               ),
             const Divider(height: 24),
-            Row(
-              children: [
-                Icon(
-                  Icons.record_voice_over_rounded,
-                  color: theme.colorScheme.primary,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Voz de Fish Audio',
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final compact = constraints.maxWidth < 430;
+                final info = Row(
+                  children: [
+                    Icon(
+                      Icons.record_voice_over_rounded,
+                      color: theme.colorScheme.primary,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Voz de Fish Audio',
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            chat.fishVoice.isEmpty
+                                ? 'Voz por defecto'
+                                : chat.fishVoiceTitle.isNotEmpty
+                                ? '${chat.fishVoiceTitle} · ${chat.fishVoice}'
+                                : chat.fishVoice,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        chat.fishVoice.isEmpty
-                            ? 'Voz por defecto'
-                            : chat.fishVoiceTitle.isNotEmpty
-                            ? '${chat.fishVoiceTitle} · ${chat.fishVoice}'
-                            : chat.fishVoice,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                OutlinedButton.icon(
+                    ),
+                  ],
+                );
+                final cambiar = OutlinedButton.icon(
                   onPressed: () => _showFishVoicePicker(chat),
                   icon: const Icon(Icons.tune_rounded, size: 18),
                   label: const Text('Cambiar voz'),
-                ),
-              ],
+                );
+                if (compact) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [info, const SizedBox(height: 8), cambiar],
+                  );
+                }
+                return Row(
+                  children: [
+                    Expanded(child: info),
+                    const SizedBox(width: 8),
+                    cambiar,
+                  ],
+                );
+              },
             ),
           ],
         ),
@@ -515,33 +531,38 @@ class _AccessScreenState extends ConsumerState<AccessScreen> {
             ),
           ),
           const SizedBox(height: 10),
-          SegmentedButton<_AccessFilter>(
-            segments: const [
-              ButtonSegment(
-                value: _AccessFilter.todos,
-                icon: Icon(Icons.all_inbox_rounded),
-                label: Text('Todos'),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              ChoiceChip(
+                avatar: const Icon(Icons.all_inbox_rounded, size: 18),
+                label: const Text('Todos'),
+                selected: _filter == _AccessFilter.todos,
+                onSelected: (_) => setState(() {
+                  _filter = _AccessFilter.todos;
+                  _page = 0;
+                }),
               ),
-              ButtonSegment(
-                value: _AccessFilter.privados,
-                icon: Icon(Icons.person_rounded),
-                label: Text('Privados'),
+              ChoiceChip(
+                avatar: const Icon(Icons.person_rounded, size: 18),
+                label: const Text('Privados'),
+                selected: _filter == _AccessFilter.privados,
+                onSelected: (_) => setState(() {
+                  _filter = _AccessFilter.privados;
+                  _page = 0;
+                }),
               ),
-              ButtonSegment(
-                value: _AccessFilter.grupos,
-                icon: Icon(Icons.groups_rounded),
-                label: Text('Grupos'),
+              ChoiceChip(
+                avatar: const Icon(Icons.groups_rounded, size: 18),
+                label: const Text('Grupos'),
+                selected: _filter == _AccessFilter.grupos,
+                onSelected: (_) => setState(() {
+                  _filter = _AccessFilter.grupos;
+                  _page = 0;
+                }),
               ),
             ],
-            selected: {_filter},
-            onSelectionChanged: (selection) {
-              if (selection.isNotEmpty) {
-                setState(() {
-                  _filter = selection.first;
-                  _page = 0;
-                });
-              }
-            },
           ),
           const SizedBox(height: 16),
           accessAsync.when(

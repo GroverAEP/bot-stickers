@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/state/app_providers.dart';
+import '../../core/storage/app_storage.dart';
 import '../../core/utils/app_error.dart';
 import '../../shared/models/bot_settings.dart';
 import '../../shared/models/chat_info.dart';
@@ -210,11 +211,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             DropdownButtonFormField<String>(
               key: ValueKey('fish-modelo-${cfg.modelo}'),
               initialValue: cfg.modelo,
+              isExpanded: true,
               decoration: const InputDecoration(
                 labelText: 'Modelo de Fish Audio',
               ),
               items: modelos
-                  .map((m) => DropdownMenuItem(value: m, child: Text(m)))
+                  .map(
+                    (m) => DropdownMenuItem(
+                      value: m,
+                      child: Text(m, overflow: TextOverflow.ellipsis),
+                    ),
+                  )
                   .toList(),
               onChanged: _fishBusy
                   ? null
@@ -905,6 +912,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       DropdownButtonFormField<int>(
                         key: ValueKey('page-size-$pageSize'),
                         initialValue: pageSize,
+                        isExpanded: true,
                         decoration: const InputDecoration(
                           labelText: 'Elementos por página (paginación)',
                           helperText: 'Se aplica en Accesos y en la búsqueda del chat destino.',
@@ -948,6 +956,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       const SizedBox(height: 10),
                       DropdownButtonFormField<String?>(
                         initialValue: _selectedChatId,
+                        isExpanded: true,
                         decoration: const InputDecoration(
                           labelText: 'Configurar para',
                           prefixIcon: Icon(Icons.public_rounded),
@@ -960,7 +969,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           ...groups.map(
                             (g) => DropdownMenuItem<String?>(
                               value: g.jid,
-                              child: Text('Grupo: ${g.displayName}'),
+                              child: Text(
+                                'Grupo: ${g.displayName}',
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
                           ),
                         ],
@@ -1049,6 +1061,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         const SizedBox(height: 12),
                         DropdownButtonFormField<String>(
                           initialValue: s.modoAspecto,
+                          isExpanded: true,
                           decoration: const InputDecoration(
                             labelText: 'modoAspecto',
                           ),
@@ -1412,25 +1425,59 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             style: theme.textTheme.bodySmall,
                           ),
                           const SizedBox(height: 12),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: TextField(
-                                  controller: _portCtrl,
-                                  keyboardType: TextInputType.number,
-                                  decoration: const InputDecoration(
-                                    labelText: 'Puerto del bot (1024-65535)',
-                                    hintText: '3000',
-                                  ),
+                          LayoutBuilder(
+                            builder: (context, constraints) {
+                              final compact = constraints.maxWidth < 430;
+                              final field = TextField(
+                                controller: _portCtrl,
+                                keyboardType: TextInputType.number,
+                                decoration: const InputDecoration(
+                                  labelText: 'Puerto del bot (1024-65535)',
+                                  hintText: '3000',
                                 ),
-                              ),
-                              const SizedBox(width: 10),
-                              FilledButton.tonalIcon(
+                              );
+                              final saveButton = FilledButton.tonalIcon(
                                 onPressed: _actionBusy ? null : _savePort,
                                 icon: const Icon(Icons.save_rounded),
                                 label: const Text('Guardar puerto'),
-                              ),
-                            ],
+                              );
+                              if (compact) {
+                                return Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    field,
+                                    const SizedBox(height: 8),
+                                    saveButton,
+                                  ],
+                                );
+                              }
+                              return Row(
+                                children: [
+                                  Expanded(child: field),
+                                  const SizedBox(width: 10),
+                                  saveButton,
+                                ],
+                              );
+                            },
+                          ),
+                          ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: const Icon(Icons.folder_rounded),
+                            title: const Text('Carpeta del bot'),
+                            subtitle: Text(
+                              AppStorage.displayTermuxFolder(folderName),
+                            ),
+                            trailing: TextButton(
+                              onPressed: () => context.go('/termux'),
+                              child: const Text('Configurar'),
+                            ),
+                          ),
+                          Text(
+                            'Al iniciar desde Termux se ejecuta npm run start en esa carpeta y con el puerto configurado.',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
                           ),
                           const SizedBox(height: 8),
                           SwitchListTile(
