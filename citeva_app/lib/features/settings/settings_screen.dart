@@ -15,6 +15,7 @@ import '../../shared/models/fish_config.dart';
 import '../../shared/models/rvc_model.dart';
 import '../../shared/widgets/confirm_dialogs.dart';
 import '../../shared/widgets/state_views.dart';
+import '../onboarding/citeva_tutorial.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -899,6 +900,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     }
   }
 
+  Future<void> _openTutorial() => showCitevaTutorial(context);
+
   Future<void> _savePort() async {
     final parsed = int.tryParse(_portCtrl.text.trim());
     if (parsed == null || parsed < 1024 || parsed > 65535) {
@@ -1014,6 +1017,79 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final compact = constraints.maxWidth < 430;
+                      final info = Row(
+                        children: [
+                          Container(
+                            width: 40,
+                            height: 40,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: theme.colorScheme.secondary.withValues(
+                                alpha: 0.13,
+                              ),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Icon(
+                              Icons.explore_rounded,
+                              size: 22,
+                              color: theme.colorScheme.secondary,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Guía rápida del panel',
+                                  style: theme.textTheme.titleSmall?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  'Descubre en un minuto qué puedes hacer en cada sección.',
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      );
+                      final button = FilledButton.tonalIcon(
+                        onPressed: _openTutorial,
+                        icon: const Icon(
+                          Icons.play_circle_outline_rounded,
+                          size: 19,
+                        ),
+                        label: const Text('Ver tutorial'),
+                      );
+                      if (compact) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [info, const SizedBox(height: 12), button],
+                        );
+                      }
+                      return Row(
+                        children: [
+                          Expanded(child: info),
+                          const SizedBox(width: 12),
+                          button,
+                        ],
+                      );
+                    },
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
               // Preferencias locales de la app
               Card(
                 child: Padding(

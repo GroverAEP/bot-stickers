@@ -65,6 +65,7 @@ void main() {
     SharedPreferences.setMockInitialValues({
       'citeva_demo_mode': true,
       'citeva_configured': true,
+      'citeva_onboarding_seen': true,
     });
     final prefs = await SharedPreferences.getInstance();
     final storage = _TestAppStorage(prefs: prefs);

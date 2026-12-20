@@ -42,6 +42,7 @@ class AppStorage {
   static const String _keyGithubUser = 'citeva_github_user';
   static const String _keyCachedChats = 'citeva_cached_chats_v2';
   static const String _keyPageSize = 'citeva_page_size';
+  static const String _keyOnboardingSeen = 'citeva_onboarding_seen';
 
   static const String _keyTokenPrefs = 'citeva_api_token_linux';
   static const String _keyGithubTokenPrefs = 'citeva_github_token_linux';
@@ -215,6 +216,14 @@ class AppStorage {
 
   Future<void> setPageSize(int value) async {
     await _prefs.setInt(_keyPageSize, value.clamp(1, 100));
+  }
+
+  bool hasSeenOnboarding() {
+    return _prefs.getBool(_keyOnboardingSeen) ?? false;
+  }
+
+  Future<void> setOnboardingSeen(bool value) async {
+    await _prefs.setBool(_keyOnboardingSeen, value);
   }
 
   String getTermuxFolder() {

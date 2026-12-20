@@ -18,6 +18,7 @@ import '../../shared/models/bot_status.dart';
 import '../../shared/widgets/app_reveal.dart';
 import '../../shared/widgets/confirm_dialogs.dart';
 import '../../shared/widgets/state_views.dart';
+import '../onboarding/citeva_tutorial.dart';
 
 const _countries = <({String flag, String dial, String name})>[
   (flag: '🇵🇪', dial: '+51', name: 'Perú'),
@@ -59,6 +60,18 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       const Duration(seconds: 5),
       (_) => _checkBotAlive(),
     );
+    _maybeShowTutorial();
+  }
+
+  Future<void> _maybeShowTutorial() async {
+    final storage = ref.read(appStorageProvider);
+    if (storage.hasSeenOnboarding()) return;
+    await Future<void>.delayed(const Duration(milliseconds: 650));
+    if (!mounted || _redirectingHome) return;
+    final route = ModalRoute.of(context);
+    if (route != null && !route.isCurrent) return;
+    await showCitevaTutorial(context);
+    await storage.setOnboardingSeen(true);
   }
 
   @override
