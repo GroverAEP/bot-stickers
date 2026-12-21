@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../shared/models/chat_info.dart';
 import '../../shared/models/github_user.dart';
+import '../license/license_service.dart';
 
 class AppStorage {
   AppStorage({required this._prefs, FlutterSecureStorage? secureStorage})
@@ -43,6 +44,7 @@ class AppStorage {
   static const String _keyCachedChats = 'citeva_cached_chats_v2';
   static const String _keyPageSize = 'citeva_page_size';
   static const String _keyOnboardingSeen = 'citeva_onboarding_seen';
+  static const String _keyLicenseKey = 'citeva_license_key';
 
   static const String _keyTokenPrefs = 'citeva_api_token_linux';
   static const String _keyGithubTokenPrefs = 'citeva_github_token_linux';
@@ -216,6 +218,22 @@ class AppStorage {
 
   Future<void> setPageSize(int value) async {
     await _prefs.setInt(_keyPageSize, value.clamp(1, 100));
+  }
+
+  String getLicenseKey() {
+    return _prefs.getString(_keyLicenseKey) ?? '';
+  }
+
+  Future<void> setLicenseKey(String key) async {
+    await _prefs.setString(_keyLicenseKey, key.trim());
+  }
+
+  bool hasValidLicense() {
+    return LicenseService.isValid(getLicenseKey());
+  }
+
+  Future<void> clearLicenseKey() async {
+    await _prefs.remove(_keyLicenseKey);
   }
 
   bool hasSeenOnboarding() {

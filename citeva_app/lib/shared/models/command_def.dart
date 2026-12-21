@@ -6,6 +6,7 @@ enum CommandArea {
   editing('Edición'),
   downloads('Descargas'),
   aiVoice('IA / Voz'),
+  utilidad('Utilidad'),
   games('Juegos'),
   access('Acceso'),
   info('Información');
@@ -35,6 +36,9 @@ enum CommandArea {
         lower.contains('grupo') ||
         lower.contains('access')) {
       return CommandArea.access;
+    }
+    if (lower.contains('utilidad')) {
+      return CommandArea.utilidad;
     }
     return CommandArea.info;
   }

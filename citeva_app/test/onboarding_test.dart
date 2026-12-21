@@ -14,6 +14,9 @@ class _TestAppStorage extends AppStorage {
 
   @override
   Future<void> setToken(String token) async {}
+
+  @override
+  bool hasValidLicense() => true;
 }
 
 Future<SharedPreferences> _bootDemo(

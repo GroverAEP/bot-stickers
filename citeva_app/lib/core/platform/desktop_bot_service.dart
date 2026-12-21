@@ -7,10 +7,17 @@ import 'platform_info.dart';
 /// Ejecuta la instalación y el arranque del bot directamente en Linux,
 /// Windows o macOS, usando la carpeta elegida como directorio de trabajo.
 class DesktopBotService {
+  DesktopBotService({this.onCommand});
+
+  /// Recibe cada comando que se ejecuta para mostrarlo en la consola de la app.
+  final void Function(String)? onCommand;
+
   static const String defaultRepoUrl =
       'https://github.com/GroverAEP/bot-stickers.git';
 
   static String get _npm => Platform.isWindows ? 'npm.cmd' : 'npm';
+
+  void _log(String line) => onCommand?.call(line);
 
   /// Convierte carpetas relativas o con `~` en una ruta usable por Process.
   static String resolveFolderPath(String folderPath) {
@@ -277,6 +284,8 @@ class DesktopBotService {
     env['CITEVA_API_PORT'] = '$port';
     env['CITEVA_API_HEADLESS'] = '1';
 
+    _log('cd "$target"');
+    _log('PORT=$port $_npm run start');
     final process = await Process.start(
       _npm,
       ['run', 'start'],
@@ -305,6 +314,7 @@ class DesktopBotService {
     if (!await pidFile.exists()) return;
     final pid = int.tryParse((await pidFile.readAsString()).trim());
     if (pid != null) {
+      _log('deteniendo proceso $pid');
       try {
         if (Platform.isWindows) {
           await Process.run('taskkill', ['/PID', '$pid', '/T', '/F']);
@@ -330,6 +340,42 @@ class DesktopBotService {
     }
   }
 
+  /// Ejecuta un comando libre del usuario dentro de la carpeta elegida y
+  /// devuelve la salida combinada de stdout y stderr.
+  Future<String> runCommand(
+    String command, {
+    required String folderPath,
+  }) async {
+    final target = resolveFolderPath(folderPath);
+    if (!await Directory(target).exists()) {
+      throw PlatformException(
+        code: 'FOLDER_NOT_FOUND',
+        message: 'La carpeta no existe: $target',
+      );
+    }
+    final limpio = command.trim();
+    if (limpio.isEmpty) return '';
+    _log('cd "$target"');
+    _log(limpio);
+    final result = Platform.isWindows
+        ? await Process.run(
+            'cmd',
+            ['/c', limpio],
+            workingDirectory: target,
+            runInShell: true,
+          )
+        : await Process.run(
+            'bash',
+            ['-lc', limpio],
+            workingDirectory: target,
+          );
+    final salida = '${result.stdout}${result.stderr}'.trim();
+    if (result.exitCode != 0 && salida.isEmpty) {
+      return 'El comando terminó con código ${result.exitCode}.';
+    }
+    return salida.isEmpty ? 'El comando terminó sin salida.' : salida;
+  }
+
   Future<ProcessResult> _run(
     String executable,
     List<String> args,
@@ -337,6 +383,7 @@ class DesktopBotService {
     bool allowFailure = false,
     Map<String, String>? environment,
   }) async {
+    _log('cd "$workingDirectory" && $executable ${args.join(' ')}');
     final result = await Process.run(
       executable,
       args,

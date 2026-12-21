@@ -21,6 +21,9 @@ class _TestAppStorage extends AppStorage {
   }
 
   @override
+  bool hasValidLicense() => true;
+
+  @override
   Future<String> getGitHubToken() async => _ghToken;
 
   @override

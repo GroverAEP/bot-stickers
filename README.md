@@ -54,6 +54,7 @@ para generar una aplicación Flutter que monitorea y controla el bot:
 
 - Estado de conexión, QR y métricas en tiempo real.
 - Consola de comandos con adjuntos de video/imagen/audio.
+- Panel **Comandos en ejecución** en Termux: muestra los comandos que lanza la app y permite escribir uno propio para ejecutarlo dentro de la carpeta elegida.
 - Bandeja de resultados con previsualización y descarga de medios.
 - Administración de accesos y ajustes globales/por chat.
 - Visor de logs y diagnóstico.
@@ -280,6 +281,7 @@ playwright install chromium
 | `.voz` | `.stt`, `.transcribir`, `.ia` | Transcribe una nota de voz, audio, video o sticker con sonido y envía solo el texto reconocido. |
 | `.chat <texto>` | `.asistente`, `.charla` | Conversa con el modelo local de Ollama. Mantiene un historial corto por chat. Usa `.chat nuevo` para reiniciarlo. |
 | `.preguntar <pregunta>` | `.vozia`, `.audioia`, `.respuestavoz`, `.pensar` | Pregunta a Ollama y envía la respuesta como nota de voz con Fish Audio. Si Fish falla, responde en texto. |
+| `.fishper <pedido>` | — | Ollama actúa como gestor de Fish Audio: quita etiquetas `[emociones]`, decide voz/velocidad/idioma y muestra los comandos equivalentes antes de generar la nota de voz. |
 | `.auto on [texto\|voz] [voz]` | `.autorespuesta` | Activa respuestas automáticas a menciones y citas del bot en este chat. Por defecto usa voz con Fish Audio; acepta perfiles locales (`miku`, `teto`) o `fish:<id>`. Ej: `.auto on voz miku`. |
 | `.auto modo texto\|voz` | — | Cambia el formato de las respuestas automáticas sin desactivarlas. |
 | `.auto voz [perfil\|fish\|fish:<id>\|reset]` | — | Elige la voz del modo automático: perfil local, Fish Audio o un id concreto. `reset` vuelve a Fish Audio. |
@@ -365,6 +367,23 @@ Luego, desde WhatsApp:
 - Si no hay API key de Fish Audio o la síntesis falla, la respuesta se envía como texto.
 - La voz usada es la del chat (`fish voz <id>`); si no hay, se usa la voz por defecto de Fish.
 - Para que el audio no sea eterno, el modelo responde en una a cuatro frases.
+
+`.fishper` usa Ollama como **gestor de Fish Audio**: interpreta un pedido en lenguaje natural, separa el texto que debe decir Fish Audio (sin etiquetas de emoción como `[feliz]`, `[triste]` o `[susurro]`), elige voz, velocidad, idioma y formato, y muestra los comandos equivalentes (por ejemplo `.fish voz Miku`) antes de generar la nota de voz.
+
+```text
+.fishper [feliz] Di hola a todos con voz de Miku más lento
+.fishper audio normal: Buenas noches a todos
+.fishper [susurro] Lee este mensaje: nos vemos mañana
+```
+
+- El prompt de `.fishper` es fijo del comando; no modifica `.ajustes ia_prompt`.
+- El modelo preferido para `.fishper` es `qwen2.5:0.5b` (ligero, ~400 MB, soporte de formato JSON); si no está instalado se usa el primer modelo disponible.
+- La voz elegida por Ollama se usa solo para ese audio; no cambia la voz guardada del chat.
+- Si la voz pedida no se encuentra o falla la búsqueda, se usa la voz actual del chat.
+- Si el modelo no devuelve un JSON válido, prueba de nuevo o usa un modelo algo mayor (`qwen2.5:1.5b`); `qwen2.5:0.5b`, `gemma3:270m` y `gemma3:1b` son las opciones ligeras para Termux.
+- Opciones cuantizadas de HuggingFace para el mismo trabajo de análisis de texto (en ONNX):
+  - `onnx-community/SmolLM2-360M-Instruct-ONNX` (`model_q4f16.onnx` ≈ 260 MB).
+  - `onnx-community/Qwen2.5-0.5B-Instruct` (`model_q4f16.onnx` ≈ 460 MB; mejor para español).
 
 `.auto` permite que el bot conteste solo cuando lo mencionan con `@` o cuando citan un mensaje suyo:
 

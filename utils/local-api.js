@@ -319,7 +319,7 @@ const METADATA_COMANDOS = {
   mute: { area: 'Edición', description: 'Elimina el audio de un video.', parameters: '', example: '.mute', mediaType: 'image_or_video' },
   separar: { area: 'Edición', description: 'Separa video mudo (MP4) y audio (MP3).', parameters: '', example: '.separar', mediaType: 'image_or_video' },
   vimg: { area: 'Edición', description: 'Une una imagen y un audio en video MP4.', parameters: '[url_audio]', example: '.vimg', mediaType: 'image_or_video' },
-  vaudio: { area: 'Edición', description: 'Fusiona o reemplaza audio en un video.', parameters: '[mix]', example: '.vaudio mix', mediaType: 'image_or_video' },
+  vaudio: { area: 'Utilidad', description: 'Fusiona o reemplaza audio en un video.', parameters: '[mix]', example: '.vaudio mix', mediaType: 'image_or_video' },
   adub: { area: 'Edición', description: 'Inserta un segundo audio en un rango.', parameters: '<inicio|inicio-fin>', example: '.adub 5-15', mediaType: 'image_or_video', requiresArgs: true },
   audfusi: { area: 'Edición', description: 'Mezcla varios audios en uno solo (simultáneos, no concatenados).', parameters: '[cantidad]', example: '.audfusi 2', mediaType: 'audio' },
   vs: { area: 'Edición', description: 'Extrae video y audio de un Sound Sticker.', parameters: '', example: '.vs', mediaType: 'sticker' },
@@ -339,12 +339,13 @@ const METADATA_COMANDOS = {
   decir: { area: 'IA / Voz', description: 'Genera nota de voz desde texto.', parameters: '<texto>', example: '.decir Hola', requiresArgs: true },
   vld: { area: 'IA / Voz', description: 'Genera voz de personaje (miku/teto).', parameters: '<miku|teto> <texto>', example: '.vld miku Hola', requiresArgs: true },
   fish: { area: 'IA / Voz', description: 'Genera voz con Fish Audio.', parameters: '<texto|buscar|voz>', example: '.fish Hola', requiresArgs: true },
+  fishper: { area: 'IA / Voz', description: 'Ollama interpreta tu pedido para Fish Audio, quita etiquetas [emociones] y genera la nota de voz.', parameters: '<pedido>', example: '.fishper [feliz] Di hola con voz de Miku más lento', requiresArgs: true },
   vozgrupo: { area: 'IA / Voz', description: 'Cambia o muestra la voz de Fish Audio para este grupo de forma sencilla.', parameters: '[nombre|número|ver|reset|lista]', example: '.vozgrupo miku' },
   traducir: { area: 'IA / Voz', description: 'Traduce texto ES <-> EN.', parameters: '[es|en] <texto>', example: '.tr en Hola', requiresArgs: true },
-  cambiarvoz: { area: 'IA / Voz', description: 'Cambia la voz de un audio o video.', parameters: '<voz>', example: '.cambiarvoz miku', mediaType: 'audio' },
+  cambiarvoz: { area: 'Utilidad', description: 'Cambia la voz de un audio o video.', parameters: '<voz>', example: '.cambiarvoz miku', mediaType: 'audio' },
   voces: { area: 'IA / Voz', description: 'Lista las voces disponibles.', parameters: '', example: '.voces' },
-  separarmusica: { area: 'Edición', description: 'Separa voz e instrumental de un audio/video.', parameters: '', example: '.separarmusica', mediaType: 'audio' },
-  uniraudios: { area: 'Edición', description: 'Une varios audios en uno solo.', parameters: '', example: '.uniraudios', mediaType: 'audio' },
+  separarmusica: { area: 'Utilidad', description: 'Separa voz e instrumental de un audio/video.', parameters: '', example: '.separarmusica', mediaType: 'audio' },
+  uniraudios: { area: 'Utilidad', description: 'Une varios audios en uno solo.', parameters: '', example: '.uniraudios', mediaType: 'audio' },
   cancelar: { area: 'Información', description: 'Cancela la tarea en cola del chat.', parameters: '', example: '.cancelar' },
   furryzone: { area: 'Furryzone', description: 'Genera una o varias imágenes furry desde texto con Perchance/Furchance (incluye NSFW).', parameters: '<descripción> [--n <cantidad>] [--estilo <nombre>] [--neg <texto>] [--nsfw]', example: '.furryzone un zorro rojo --n 4 --nsfw', requiresArgs: true },
   furrystyles: { area: 'Furryzone', description: 'Lista o filtra los estilos artísticos de Furryzone.', parameters: '[texto]', example: '.furrystyles kawaii' },
@@ -986,17 +987,23 @@ export function crearServidorLocal({
         const wrappedSock = new Proxy(sock, {
           get(target, prop) {
             if (prop === 'sendMessage') {
-              return async (jid, content) => {
+              return async (jid, content, options) => {
+                // Se envía de verdad al chat destino y también se guarda una
+                // copia del texto/medio para mostrarlo en el panel.
+                const enviado = await target.sendMessage(jid, content, options)
                 capturedTexts.push(...textosDeContenido(content))
                 capturarBufferMedia(content, capturedMedia)
-                return crearEnvioSimulado(jid, content)
+                return enviado
               }
             }
             if (prop === 'relayMessage') {
-              return async (jid, message) => {
+              return async (jid, message, options) => {
+                // Los comandos que usan relayMessage (stickers con audio,
+                // selectores, etc.) también deben llegar al chat real.
+                const resultado = await target.relayMessage(jid, message, options)
                 capturedTexts.push(...textosDeContenido(message))
                 await capturarMediaRelay(message, jid, runId, capturedMedia)
-                return undefined
+                return resultado
               }
             }
             if (prop === 'sendPresenceUpdate') {

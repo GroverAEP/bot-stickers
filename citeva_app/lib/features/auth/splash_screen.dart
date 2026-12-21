@@ -26,6 +26,14 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
   Future<void> _bootstrap() async {
     await ref.read(authConfigProvider.notifier).loadStoredToken();
     final auth = ref.read(authConfigProvider);
+    final storage = ref.read(appStorageProvider);
+
+    // Acceso privado: sin una clave válida no se muestra la aplicación.
+    if (!storage.hasValidLicense()) {
+      if (!mounted) return;
+      context.go('/activation');
+      return;
+    }
 
     if (auth.demoMode) {
       await Future<void>.delayed(const Duration(milliseconds: 250));
@@ -33,8 +41,6 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
       context.go('/dashboard');
       return;
     }
-
-    final storage = ref.read(appStorageProvider);
 
     // Primera ejecución: la carpeta donde se descargará el bot es obligatoria.
     if (!storage.hasTermuxFolder()) {

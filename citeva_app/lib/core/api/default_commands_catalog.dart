@@ -6,7 +6,8 @@ const List<CommandDef> kDefaultCitevaCommands = [
     name: 's',
     aliases: ['sticker'],
     area: CommandArea.stickers,
-    description: 'Convierte imagen, video o GIF a sticker WebP (aspect, crop o full).',
+    description:
+        'Convierte imagen, video o GIF a sticker WebP (aspect, crop o full).',
     parameters: '[aspect|crop|full]',
     example: '.s crop',
     mediaRequirement: MediaRequirement.imageOrVideo,
@@ -15,7 +16,8 @@ const List<CommandDef> kDefaultCitevaCommands = [
     name: 'mix',
     aliases: ['sa', 'sticker-audio'],
     area: CommandArea.stickers,
-    description: 'Crea un Sound Sticker animado con audio embebido desde un video.',
+    description:
+        'Crea un Sound Sticker animado con audio embebido desde un video.',
     parameters: '[aspect|crop|full]',
     example: '.mix aspect',
     mediaRequirement: MediaRequirement.imageOrVideo,
@@ -24,7 +26,8 @@ const List<CommandDef> kDefaultCitevaCommands = [
     name: 'mixsplit',
     aliases: ['mix2', 'partir', 'splitmix'],
     area: CommandArea.stickers,
-    description: 'Divide un video temporalmente a la mitad en 2 stickers con audio.',
+    description:
+        'Divide un video temporalmente a la mitad en 2 stickers con audio.',
     parameters: '[aspect|crop|full]',
     example: '.mixsplit',
     mediaRequirement: MediaRequirement.imageOrVideo,
@@ -33,7 +36,8 @@ const List<CommandDef> kDefaultCitevaCommands = [
     name: 'mixlr',
     aliases: ['mixh', 'partirlr', 'mitades'],
     area: CommandArea.stickers,
-    description: 'Divide un video horizontalmente en 2 stickers [Izq | Der] con sonido.',
+    description:
+        'Divide un video horizontalmente en 2 stickers [Izq | Der] con sonido.',
     parameters: '[aspect|crop|full]',
     example: '.mixlr',
     mediaRequirement: MediaRequirement.imageOrVideo,
@@ -83,9 +87,18 @@ const List<CommandDef> kDefaultCitevaCommands = [
   ),
   CommandDef(
     name: 'calidad',
-    aliases: ['hd', 'mejorar', 'upscale', 'nitido', 'sharp', 'enfoque', 'restaurar'],
+    aliases: [
+      'hd',
+      'mejorar',
+      'upscale',
+      'nitido',
+      'sharp',
+      'enfoque',
+      'restaurar',
+    ],
     area: CommandArea.stickers,
-    description: 'Mejora la calidad de un sticker, conservando animación y audio.',
+    description:
+        'Mejora la calidad de un sticker, conservando animación y audio.',
     parameters: '[suave|fuerte]',
     example: '.hd',
     mediaRequirement: MediaRequirement.sticker,
@@ -94,7 +107,8 @@ const List<CommandDef> kDefaultCitevaCommands = [
     name: 'packn',
     aliases: ['pack', 'stickerpack', 'spack'],
     area: CommandArea.stickers,
-    description: 'Crea un pack nativo sin audio (hasta 15 enlaces separados por "-").',
+    description:
+        'Crea un pack nativo sin audio (hasta 15 enlaces separados por "-").',
     parameters: '<url1>-<url2>-...',
     example: '.packn https://youtu.be/aaa-https://tiktok.com/bbb',
     mediaRequirement: MediaRequirement.links,
@@ -116,7 +130,8 @@ const List<CommandDef> kDefaultCitevaCommands = [
     name: 'cortar',
     aliases: ['trim', 'clip'],
     area: CommandArea.editing,
-    description: 'Recorta un video entre dos tiempos (segundos, mm:ss o hh:mm:ss).',
+    description:
+        'Recorta un video entre dos tiempos (segundos, mm:ss o hh:mm:ss).',
     parameters: '<inicio> [fin]',
     example: '.cortar 5 15',
     mediaRequirement: MediaRequirement.imageOrVideo,
@@ -174,7 +189,8 @@ const List<CommandDef> kDefaultCitevaCommands = [
     name: 'vimg',
     aliases: ['imgvideo', 'fotoaudio'],
     area: CommandArea.editing,
-    description: 'Combina una imagen y un audio/enlace para crear un video MP4.',
+    description:
+        'Combina una imagen y un audio/enlace para crear un video MP4.',
     parameters: '[url_audio]',
     example: '.vimg https://ejemplo.com/audio.mp3',
     mediaRequirement: MediaRequirement.imageOrVideo,
@@ -182,8 +198,9 @@ const List<CommandDef> kDefaultCitevaCommands = [
   CommandDef(
     name: 'vaudio',
     aliases: ['merge', 'fusionar'],
-    area: CommandArea.editing,
-    description: 'Fusiona o reemplaza el audio de un video (usa "mix" para mezclar).',
+    area: CommandArea.utilidad,
+    description:
+        'Fusiona o reemplaza el audio de un video (usa "mix" para mezclar).',
     parameters: '[mix]',
     example: '.vaudio mix',
     mediaRequirement: MediaRequirement.imageOrVideo,
@@ -257,7 +274,8 @@ const List<CommandDef> kDefaultCitevaCommands = [
     name: 'anime',
     aliases: ['animeflv', 'animes'],
     area: CommandArea.downloads,
-    description: 'Busca anime y obtiene enlaces para ver o descargar episodios.',
+    description:
+        'Busca anime y obtiene enlaces para ver o descargar episodios.',
     parameters: '<texto|info|ep|poster>',
     example: '.anime dark machine',
     requiresArgs: true,
@@ -275,7 +293,8 @@ const List<CommandDef> kDefaultCitevaCommands = [
     name: 'showme',
     aliases: ['veruna', 'veronce', 'viewonce'],
     area: CommandArea.downloads,
-    description: 'Recupera una imagen, video o audio de una sola visualización citado.',
+    description:
+        'Recupera una imagen, video o audio de una sola visualización citado.',
     parameters: '',
     example: '.showme',
   ),
@@ -311,7 +330,8 @@ const List<CommandDef> kDefaultCitevaCommands = [
     name: 'auto',
     aliases: ['autorespuesta', 'automencion', 'mencion', 'autochat'],
     area: CommandArea.aiVoice,
-    description: 'Activa respuestas automáticas cuando mencionan o citan al bot.',
+    description:
+        'Activa respuestas automáticas cuando mencionan o citan al bot.',
     parameters: '<on [texto|voz]|off|modo texto|voz|estado>',
     example: '.auto on voz',
   ),
@@ -352,10 +372,20 @@ const List<CommandDef> kDefaultCitevaCommands = [
     requiresArgs: true,
   ),
   CommandDef(
+    name: 'fishper',
+    aliases: [],
+    area: CommandArea.aiVoice,
+    description: 'Ollama interpreta tu pedido para Fish Audio, quita etiquetas [emociones] y genera la nota de voz.',
+    parameters: '<pedido>',
+    example: '.fishper [feliz] Di hola con voz de Miku más lento',
+    requiresArgs: true,
+  ),
+  CommandDef(
     name: 'traducir',
     aliases: ['tr', 'translate'],
     area: CommandArea.aiVoice,
-    description: 'Traduce texto entre español e inglés automáticamente o forzado.',
+    description:
+        'Traduce texto entre español e inglés automáticamente o forzado.',
     parameters: '[es|en] <texto>',
     example: '.tr en Buenos días',
     requiresArgs: true,
@@ -363,7 +393,7 @@ const List<CommandDef> kDefaultCitevaCommands = [
   CommandDef(
     name: 'cambiarvoz',
     aliases: ['cambiar-voz', 'voicechanger', 'cvz'],
-    area: CommandArea.aiVoice,
+    area: CommandArea.utilidad,
     description: 'Cambia la voz de un audio o video usando perfiles/modelos.',
     parameters: '<voz>',
     example: '.cambiarvoz miku',
@@ -380,7 +410,7 @@ const List<CommandDef> kDefaultCitevaCommands = [
   CommandDef(
     name: 'separarmusica',
     aliases: ['separar-musica', 'karaoke', 'acapella'],
-    area: CommandArea.editing,
+    area: CommandArea.utilidad,
     description: 'Separa voz e instrumental de un audio o video.',
     parameters: '',
     example: '.separarmusica',
@@ -388,8 +418,8 @@ const List<CommandDef> kDefaultCitevaCommands = [
   ),
   CommandDef(
     name: 'uniraudios',
-    aliases: ['unir-audios', 'juntaraudios', 'concat'],
-    area: CommandArea.editing,
+    aliases: ['unir', 'unir-audios', 'juntaraudios', 'concat'],
+    area: CommandArea.utilidad,
     description: 'Une varios audios consecutivos en un solo archivo.',
     parameters: '',
     example: '.uniraudios',
@@ -470,7 +500,8 @@ const List<CommandDef> kDefaultCitevaCommands = [
     name: 'kick',
     aliases: ['expulsar', 'ban'],
     area: CommandArea.access,
-    description: 'Abre encuesta de expulsión en un grupo donde el bot es admin.',
+    description:
+        'Abre encuesta de expulsión en un grupo donde el bot es admin.',
     parameters: '<@usuario>',
     example: '.kick @usuario',
     requiresArgs: true,
@@ -496,7 +527,8 @@ const List<CommandDef> kDefaultCitevaCommands = [
     name: 'grant_top',
     aliases: ['grant_random', 'grant_likes'],
     area: CommandArea.access,
-    description: 'Elige al azar del top 5 de likes para autorizarlo por encuesta.',
+    description:
+        'Elige al azar del top 5 de likes para autorizarlo por encuesta.',
     parameters: '',
     example: '.grant_top',
   ),
@@ -530,7 +562,8 @@ const List<CommandDef> kDefaultCitevaCommands = [
     name: 'help',
     aliases: ['menu', 'ayuda', 'comandos'],
     area: CommandArea.info,
-    description: 'Muestra el catálogo completo de comandos disponibles en Citeva.',
+    description:
+        'Muestra el catálogo completo de comandos disponibles en Citeva.',
     parameters: '',
     example: '.help',
   ),

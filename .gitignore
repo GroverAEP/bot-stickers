@@ -48,3 +48,19 @@ __pycache__/
 # Tests y fuentes de la app Flutter
 !citeva_app/test/
 !citeva_app/test/**
+
+# Datos locales del bot (incluye claves de acceso y estado por chat)
+data/
+
+# Archivos locales de ejecución / capturas / entornos
+.citeva.pid
+capturas/
+imagenes_generadas/
+perfil_chrome/
+.vscode/
+
+# Logo duplicado en la raíz (el de la app está en citeva_app/assets/Logo.png)
+/Logo.png
+
+# Comprimidos generados localmente (no subir a GitHub)
+*.zip

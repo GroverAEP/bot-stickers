@@ -228,6 +228,9 @@ function ia(p) {
     `• *${p}fish* ó *${p}fa*\n` +
     `  Nota de voz con Fish Audio.\n` +
     `  _Uso: ${p}fish <texto>, ${p}fish buscar <nombre> (elige con número o botón), ${p}fish voz <id|número>._\n\n` +
+    `• *${p}fishper* [pedido]\n` +
+    `  Ollama interpreta el pedido como gestor de Fish Audio, quita etiquetas [emociones] y decide voz/velocidad antes de generar la nota de voz.\n` +
+    `  _Uso: ${p}fishper [feliz] Di hola con voz de Miku más lento._\n\n` +
     `• *${p}vozgrupo* ó *${p}vozfish*\n` +
     `  Cambia la voz de Fish Audio para este grupo de forma sencilla.\n` +
     `  _Uso: ${p}vozgrupo (muestra voces), ${p}vozgrupo <nombre> (busca), ${p}vozgrupo <número>, ${p}vozgrupo ver, ${p}vozgrupo reset._\n` +

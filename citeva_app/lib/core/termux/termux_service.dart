@@ -109,6 +109,16 @@ class TermuxService {
     return 'TARGET="\$HOME/${parts.join('/')}"\n';
   }
 
+  /// Envía al panel las líneas ejecutables de un script (sin vacías ni `set -e`).
+  static void _reportScript(String script, void Function(String)? onCommand) {
+    if (onCommand == null) return;
+    for (final raw in script.split('\n')) {
+      final line = raw.trim();
+      if (line.isEmpty || line == 'set -e' || line.startsWith('#')) continue;
+      onCommand(line);
+    }
+  }
+
   /// Instala la base completa para medios y stickers (Node.js, FFmpeg,
   /// poppler, yt-dlp y dependencias npm sin modelos pesados). Los componentes
   /// pesados (Ollama, Hugging Face ONNX, Playwright y cambiador de voz) solo se
@@ -122,6 +132,7 @@ class TermuxService {
     bool includeHuggingFace = false,
     bool includePlaywright = false,
     bool includeChangeVoice = false,
+    void Function(String)? onCommand,
   }) async {
     final safeRepo = repoUrl.trim();
     final safePort = port.clamp(1024, 65535);
@@ -162,12 +173,19 @@ fi''');
 
     final script =
         '''
-set -e
 $target
 echo "=== Citeva: instalando base para medios y stickers ==="
 if ! command -v node >/dev/null 2>&1 || ! command -v ffmpeg >/dev/null 2>&1 || ! command -v git >/dev/null 2>&1 || ! command -v pdftoppm >/dev/null 2>&1; then
-  pkg update -y && pkg upgrade -y
-  pkg install -y git nodejs-lts ffmpeg python poppler
+  pkg update -y || true
+  pkg install -y git nodejs-lts ffmpeg python poppler || pkg install -y git nodejs ffmpeg python poppler || true
+fi
+if ! command -v git >/dev/null 2>&1; then
+  echo "ERROR: git no está instalado. Ejecuta en Termux: pkg install git"
+  exit 1
+fi
+if ! command -v node >/dev/null 2>&1; then
+  echo "ERROR: Node.js no está instalado. Ejecuta en Termux: pkg install nodejs-lts"
+  exit 1
 fi
 if ! command -v yt-dlp >/dev/null 2>&1; then
   pip install -U yt-dlp || true
@@ -176,9 +194,17 @@ if [ ! -e "\$HOME/storage/shared" ] && command -v termux-setup-storage >/dev/nul
   termux-setup-storage || true
   sleep 1
 fi
-mkdir -p "\$(dirname "\$TARGET")"
 if [ ! -d "\$TARGET/.git" ]; then
-  $gitCmd clone "$safeRepo" "\$TARGET"
+  if [ -d "\$TARGET" ] && [ -n "\$(ls -A "\$TARGET" 2>/dev/null)" ]; then
+    echo "ERROR: la carpeta existe, no está vacía y no es un repositorio git."
+    echo "Elige una carpeta vacía o borra su contenido e intenta de nuevo."
+    exit 1
+  fi
+  mkdir -p "\$(dirname "\$TARGET")"
+  if ! $gitCmd clone "$safeRepo" "\$TARGET"; then
+    echo "ERROR: no se pudo clonar $safeRepo. Revisa la conexión e intenta de nuevo."
+    exit 1
+  fi
   cd "\$TARGET" || exit 1
 else
   cd "\$TARGET" || exit 1
@@ -195,6 +221,7 @@ echo "=== Iniciando Citeva Bot en 127.0.0.1:$safePort ==="
 cd "\$TARGET" || exit 1
 PORT=$safePort CITEVA_API_PORT=$safePort CITEVA_API_HEADLESS=1 npm run start
 ''';
+    _reportScript(script, onCommand);
     await runScript(script: script, background: false, sessionAction: '0');
   }
 
@@ -209,27 +236,31 @@ PORT=$safePort CITEVA_API_PORT=$safePort CITEVA_API_HEADLESS=1 npm run start
     bool autoGitPull = true,
     bool startOllama = false,
     bool background = true,
+    void Function(String)? onCommand,
   }) async {
     final safeRepo = repoUrl.trim();
     final safePort = port.clamp(1024, 65535);
     final gitCmd = _gitAuthSnippet(safeRepo, githubToken);
     final target = targetSetup(folderName);
 
-    final pullBlock = autoGitPull
-        ? '''
+    final cloneBlock = '''
 if [ ! -d "\$TARGET/.git" ]; then
+  if [ -d "\$TARGET" ] && [ -n "\$(ls -A "\$TARGET" 2>/dev/null)" ]; then
+    echo "ERROR: la carpeta existe, no está vacía y no es un repositorio git."
+    echo "Elige una carpeta vacía o borra su contenido e intenta de nuevo."
+    exit 1
+  fi
   mkdir -p "\$(dirname "\$TARGET")"
-  $gitCmd clone "$safeRepo" "\$TARGET"
+  if ! $gitCmd clone "$safeRepo" "\$TARGET"; then
+    echo "ERROR: no se pudo clonar $safeRepo. Revisa la conexión e intenta de nuevo."
+    exit 1
+  fi
 fi
-cd "\$TARGET" || exit 1
-$gitCmd pull --ff-only || true
-if [ ! -d "node_modules" ]; then
-  npm ci --ignore-scripts --omit=peer --omit=optional
-fi
-'''
-        : '''
 cd "\$TARGET" || exit 1
 ''';
+    final pullBlock = autoGitPull
+        ? '$cloneBlock\n$gitCmd pull --ff-only || true'
+        : cloneBlock;
 
     final ollamaBlock = startOllama
         ? '''
@@ -247,7 +278,16 @@ fi
         '''
 $target
 if ! command -v node >/dev/null 2>&1 || ! command -v ffmpeg >/dev/null 2>&1 || ! command -v git >/dev/null 2>&1 || ! command -v pdftoppm >/dev/null 2>&1; then
-  pkg update -y && pkg install -y git nodejs-lts ffmpeg python poppler
+  pkg update -y || true
+  pkg install -y git nodejs-lts ffmpeg python poppler || pkg install -y git nodejs ffmpeg python poppler || true
+fi
+if ! command -v git >/dev/null 2>&1; then
+  echo "ERROR: git no está instalado. Ejecuta en Termux: pkg install git"
+  exit 1
+fi
+if ! command -v node >/dev/null 2>&1; then
+  echo "ERROR: Node.js no está instalado. Ejecuta en Termux: pkg install nodejs-lts"
+  exit 1
 fi
 $pullBlock
 command -v termux-wake-lock >/dev/null 2>&1 && termux-wake-lock || true
@@ -260,6 +300,7 @@ PORT=$safePort CITEVA_API_PORT=$safePort CITEVA_API_HEADLESS=1 nohup npm run sta
 echo \$! > citeva.pid
 sleep 1
 ''';
+    _reportScript(script, onCommand);
     await runScript(
       script: script,
       background: background,
@@ -267,7 +308,10 @@ sleep 1
     );
   }
 
-  Future<void> startOllamaOnly({String folderName = defaultFolder}) async {
+  Future<void> startOllamaOnly({
+    String folderName = defaultFolder,
+    void Function(String)? onCommand,
+  }) async {
     final target = targetSetup(folderName);
     final script =
         '''
@@ -281,12 +325,14 @@ if command -v ollama >/dev/null 2>&1; then
   fi
 fi
 ''';
+    _reportScript(script, onCommand);
     await runScript(script: script, background: true, sessionAction: '2');
   }
 
   Future<void> installOllama({
     String folderName = defaultFolder,
     String? model,
+    void Function(String)? onCommand,
   }) async {
     final target = targetSetup(folderName);
     final pullModel = (model != null && model.trim().isNotEmpty)
@@ -306,10 +352,14 @@ fi
 $pullModel
 echo "=== Ollama listo ==="
 ''';
+    _reportScript(script, onCommand);
     await runScript(script: script, background: false, sessionAction: '0');
   }
 
-  Future<void> installHuggingFace({String folderName = defaultFolder}) async {
+  Future<void> installHuggingFace({
+    String folderName = defaultFolder,
+    void Function(String)? onCommand,
+  }) async {
     final target = targetSetup(folderName);
     final script =
         '''
@@ -319,10 +369,14 @@ cd "\$TARGET" || exit 1
 npm install @huggingface/transformers --ignore-scripts --omit=peer
 echo "=== @huggingface/transformers instalado ==="
 ''';
+    _reportScript(script, onCommand);
     await runScript(script: script, background: false, sessionAction: '0');
   }
 
-  Future<void> installPlaywright({String folderName = defaultFolder}) async {
+  Future<void> installPlaywright({
+    String folderName = defaultFolder,
+    void Function(String)? onCommand,
+  }) async {
     final target = targetSetup(folderName);
     final script =
         '''
@@ -333,10 +387,14 @@ pip install -r requirements-anime.txt
 playwright install chromium
 echo "=== Playwright listo ==="
 ''';
+    _reportScript(script, onCommand);
     await runScript(script: script, background: false, sessionAction: '0');
   }
 
-  Future<void> installChangeVoice({String folderName = defaultFolder}) async {
+  Future<void> installChangeVoice({
+    String folderName = defaultFolder,
+    void Function(String)? onCommand,
+  }) async {
     final target = targetSetup(folderName);
     final script =
         '''
@@ -351,6 +409,7 @@ pkg install -y python python-pip ffmpeg || true
 TORCH_CPU=1 bash changevoice/setup.sh
 echo "=== Cambiador de voz listo. Coloca tus modelos .pth/.index en changevoice/modelos/<voz>/ ==="
 ''';
+    _reportScript(script, onCommand);
     await runScript(script: script, background: false, sessionAction: '0');
   }
 
@@ -358,6 +417,7 @@ echo "=== Cambiador de voz listo. Coloca tus modelos .pth/.index en changevoice/
   Future<void> restartWithReset({
     String folderName = defaultFolder,
     int port = 3000,
+    void Function(String)? onCommand,
   }) async {
     final target = targetSetup(folderName);
     final safePort = port.clamp(1024, 65535);
@@ -374,14 +434,33 @@ PORT=$safePort CITEVA_API_PORT=$safePort CITEVA_API_HEADLESS=1 nohup npm run sta
 echo \$! > .citeva.pid
 sleep 1
 ''';
+    _reportScript(script, onCommand);
     await runScript(script: script, background: true, sessionAction: '2');
   }
 
-  Future<void> stopBot() async {
-    await runScript(
-      script: 'pkill -f "^node index\\.js" >/dev/null 2>&1 || true; pkill -f "npm run start" >/dev/null 2>&1 || true; pkill -f "^ollama serve" >/dev/null 2>&1 || true',
-      background: true,
-      sessionAction: '2',
-    );
+  Future<void> stopBot({void Function(String)? onCommand}) async {
+    const script =
+        'pkill -f "^node index\\.js" >/dev/null 2>&1 || true; pkill -f "npm run start" >/dev/null 2>&1 || true; pkill -f "^ollama serve" >/dev/null 2>&1 || true';
+    _reportScript(script, onCommand);
+    await runScript(script: script, background: true, sessionAction: '2');
+  }
+
+  /// Ejecuta un comando libre del usuario dentro de la carpeta elegida.
+  Future<void> runInFolder(
+    String command, {
+    String folderName = defaultFolder,
+    void Function(String)? onCommand,
+  }) async {
+    final limpio = command.trim();
+    if (limpio.isEmpty) return;
+    final target = targetSetup(folderName);
+    final script =
+        '''
+$target
+cd "\$TARGET" || exit 1
+$limpio
+''';
+    onCommand?.call(limpio);
+    await runScript(script: script, background: false, sessionAction: '0');
   }
 }

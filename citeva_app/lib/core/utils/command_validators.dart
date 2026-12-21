@@ -1,4 +1,5 @@
 import 'package:equatable/equatable.dart';
+
 import 'time_parser.dart';
 
 class ValidationResult extends Equatable {
@@ -9,14 +10,14 @@ class ValidationResult extends Equatable {
   });
 
   const ValidationResult.ok()
-      : isValid = true,
-        errorMessage = null,
-        helpHint = null;
+    : isValid = true,
+      errorMessage = null,
+      helpHint = null;
 
   const ValidationResult.fail(String message, {String? hint})
-      : isValid = false,
-        errorMessage = message,
-        helpHint = hint;
+    : isValid = false,
+      errorMessage = message,
+      helpHint = hint;
 
   final bool isValid;
   final String? errorMessage;
@@ -109,6 +110,7 @@ class CommandValidators {
     'animes': validateNonEmptyText,
     'chat': validateNonEmptyText,
     'asistente': validateNonEmptyText,
+    'fishper': validateNonEmptyText,
     'preguntar': validateNonEmptyText,
     'vozia': validateNonEmptyText,
     'auto': validateAuto,
@@ -179,7 +181,8 @@ class CommandValidators {
 
   /// `.cortar <inicio> [fin]` — inicio/fin en segundos, `mm:ss` o `hh:mm:ss` y `fin > inicio`.
   static ValidationResult validateCortar(List<String> args) {
-    const hint = 'Formato: .cortar <inicio> [fin]. Ej: .cortar 5 15 o .cortar 1:30 2:00';
+    const hint =
+        'Formato: .cortar <inicio> [fin]. Ej: .cortar 5 15 o .cortar 1:30 2:00';
     if (args.isEmpty) {
       return const ValidationResult.fail(
         'Faltan los parámetros de tiempo para .cortar.',
@@ -290,7 +293,10 @@ class CommandValidators {
     if (raw.contains('-')) {
       final parts = raw.split('-');
       if (parts.length != 2) {
-        return const ValidationResult.fail('Rango inválido para .adub.', hint: hint);
+        return const ValidationResult.fail(
+          'Rango inválido para .adub.',
+          hint: hint,
+        );
       }
       final start = TimeParser.parseToSeconds(parts[0]);
       final end = TimeParser.parseToSeconds(parts[1]);
@@ -456,7 +462,8 @@ class CommandValidators {
   static bool isValidHttpUrl(String raw) {
     final uri = Uri.tryParse(raw.trim());
     if (uri == null) return false;
-    return (uri.scheme == 'http' || uri.scheme == 'https') && uri.host.isNotEmpty;
+    return (uri.scheme == 'http' || uri.scheme == 'https') &&
+        uri.host.isNotEmpty;
   }
 
   static ValidationResult validateCalidad(List<String> args) {
@@ -472,7 +479,8 @@ class CommandValidators {
   }
 
   static ValidationResult validateAuto(List<String> args) {
-    const hint = 'Uso: .auto on [texto|voz], .auto modo texto|voz, .auto off, .auto estado';
+    const hint =
+        'Uso: .auto on [texto|voz], .auto modo texto|voz, .auto off, .auto estado';
     if (args.isEmpty) return const ValidationResult.ok();
     final first = args[0].trim().toLowerCase();
     if (!{'on', 'off', 'modo', 'estado'}.contains(first)) {

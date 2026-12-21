@@ -517,6 +517,7 @@ export async function generarTexto(mensajes, opciones = {}) {
         messages: mensajesFinales,
         stream: false,
         keep_alive: opciones.keepAlive ?? cfg.keepAlive,
+        ...(opciones.format ? { format: opciones.format } : {}),
         options: {
           temperature: temperatura,
           num_predict: numPredict,

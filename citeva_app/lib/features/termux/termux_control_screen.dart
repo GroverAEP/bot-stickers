@@ -42,6 +42,10 @@ class _TermuxControlScreenState extends ConsumerState<TermuxControlScreen> {
   late final TextEditingController _folderCtrl;
   late final TextEditingController _repoCtrl;
   late final TextEditingController _portCtrl;
+  final TextEditingController _commandCtrl = TextEditingController();
+  final ScrollController _terminalScroll = ScrollController();
+  final List<String> _terminal = [];
+  bool _commandBusy = false;
 
   @override
   void initState() {
@@ -62,12 +66,70 @@ class _TermuxControlScreenState extends ConsumerState<TermuxControlScreen> {
     _folderCtrl.dispose();
     _repoCtrl.dispose();
     _portCtrl.dispose();
+    _commandCtrl.dispose();
+    _terminalScroll.dispose();
     super.dispose();
   }
 
   int get _currentPort {
     final parsed = int.tryParse(_portCtrl.text.trim()) ?? 3000;
     return parsed.clamp(1024, 65535);
+  }
+
+  /// Agrega una línea al panel de comandos en ejecución.
+  void _log(String line) {
+    if (!mounted) return;
+    final now = DateTime.now();
+    String two(int v) => v.toString().padLeft(2, '0');
+    final stamp = '${two(now.hour)}:${two(now.minute)}:${two(now.second)}';
+    setState(() {
+      _terminal.add('[$stamp] $line');
+      if (_terminal.length > 400) {
+        _terminal.removeRange(0, _terminal.length - 400);
+      }
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_terminalScroll.hasClients) return;
+      _terminalScroll.jumpTo(_terminalScroll.position.maxScrollExtent);
+    });
+  }
+
+  /// Ejecuta un comando escrito por el usuario dentro de la carpeta elegida.
+  Future<void> _runCustomCommand() async {
+    final comando = _commandCtrl.text.trim();
+    if (comando.isEmpty || _commandBusy) return;
+    final error = AppStorage.validateTermuxFolder(_folderCtrl.text);
+    if (error != null) {
+      _log('✗ Carpeta inválida: $error');
+      return;
+    }
+    await _saveTermuxPaths();
+    _commandCtrl.clear();
+    setState(() => _commandBusy = true);
+    _log('❯ $comando');
+    try {
+      if (_isDesktop) {
+        final salida = await DesktopBotService().runCommand(
+          comando,
+          folderPath: _folderCtrl.text.trim(),
+        );
+        for (final linea in salida.split('\n')) {
+          if (linea.trim().isNotEmpty) _log(linea);
+        }
+      } else {
+        await ref
+            .read(termuxServiceProvider)
+            .runInFolder(
+              comando,
+              folderName: _folderCtrl.text.trim(),
+            );
+        _log('✓ Enviado a Termux. La salida se ve en la app Termux.');
+      }
+    } catch (e) {
+      _log('✗ $e');
+    } finally {
+      if (mounted) setState(() => _commandBusy = false);
+    }
   }
 
   Future<bool> _pingLocalBot() async {
@@ -315,9 +377,10 @@ class _TermuxControlScreenState extends ConsumerState<TermuxControlScreen> {
           : 'Actualizando repo público e iniciando Citeva en puerto $port...';
     });
 
+    _log(_statusMessage ?? 'Iniciando Citeva...');
     try {
       if (_isDesktop) {
-        final desktop = DesktopBotService();
+        final desktop = DesktopBotService(onCommand: _log);
         if (installFirst) {
           await desktop.installAndStartBot(
             folderPath: _folderCtrl.text.trim(),
@@ -337,6 +400,7 @@ class _TermuxControlScreenState extends ConsumerState<TermuxControlScreen> {
         }
       } else if (installFirst) {
         await termux.installAndStartBot(
+          onCommand: _log,
           repoUrl: repo,
           folderName: _folderCtrl.text.trim(),
           port: port,
@@ -357,6 +421,7 @@ class _TermuxControlScreenState extends ConsumerState<TermuxControlScreen> {
           autoGitPull: _autoPull,
           startOllama: startOllama,
           background: true,
+          onCommand: _log,
         );
       }
 
@@ -395,6 +460,7 @@ class _TermuxControlScreenState extends ConsumerState<TermuxControlScreen> {
       });
     } on PlatformException catch (e) {
       if (!mounted) return;
+      _log('✗ ${e.message ?? e.code}');
       setState(() {
         _busy = false;
         _statusMessage = null;
@@ -405,6 +471,7 @@ class _TermuxControlScreenState extends ConsumerState<TermuxControlScreen> {
       });
     } catch (e) {
       if (!mounted) return;
+      _log('✗ $e');
       setState(() {
         _busy = false;
         _statusMessage = null;
@@ -629,6 +696,133 @@ class _TermuxControlScreenState extends ConsumerState<TermuxControlScreen> {
                 ),
               ),
             ],
+            const SizedBox(height: 14),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.terminal_rounded,
+                          size: 18,
+                          color: theme.colorScheme.primary,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Comandos en ejecución',
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        if (_terminal.isNotEmpty)
+                          IconButton(
+                            tooltip: 'Limpiar consola',
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () => setState(_terminal.clear),
+                            icon: const Icon(
+                              Icons.delete_sweep_outlined,
+                              size: 18,
+                            ),
+                          ),
+                      ],
+                    ),
+                    Text(
+                      'Carpeta: ${AppStorage.displayTermuxFolder(folderName)}',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                        fontFamily: 'monospace',
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Container(
+                      height: 150,
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.surfaceContainerHighest,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: _terminal.isEmpty
+                          ? Text(
+                              'Aún no hay comandos. Inicia el servidor o escribe uno abajo.',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            )
+                          : ListView.builder(
+                              controller: _terminalScroll,
+                              itemCount: _terminal.length,
+                              itemBuilder: (context, index) => Text(
+                                _terminal[index],
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  fontFamily: 'monospace',
+                                  fontSize: 11,
+                                  height: 1.35,
+                                ),
+                              ),
+                            ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _commandCtrl,
+                            enabled: !_commandBusy,
+                            textInputAction: TextInputAction.send,
+                            onSubmitted: (_) => _runCustomCommand(),
+                            style: const TextStyle(
+                              fontFamily: 'monospace',
+                              fontSize: 13,
+                            ),
+                            decoration: InputDecoration(
+                              isDense: true,
+                              prefixText: '❯ ',
+                              hintText: 'Escribe un comando (ej: git status)',
+                              border: const OutlineInputBorder(),
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 10,
+                              ),
+                              suffixIcon: _commandBusy
+                                  ? const Padding(
+                                      padding: EdgeInsets.all(12),
+                                      child: SizedBox(
+                                        width: 16,
+                                        height: 16,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      ),
+                                    )
+                                  : null,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        IconButton.filled(
+                          tooltip: 'Ejecutar en la carpeta',
+                          onPressed: _commandBusy ? null : _runCustomCommand,
+                          icon: const Icon(Icons.send_rounded, size: 20),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'El comando se ejecuta dentro de la carpeta elegida ($folderName).',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
             const SizedBox(height: 10),
             Row(
               children: [
@@ -654,12 +848,15 @@ class _TermuxControlScreenState extends ConsumerState<TermuxControlScreen> {
                   child: OutlinedButton.icon(
                     onPressed: (_botRunning || _ollamaRunning)
                         ? () async {
+                            _log('Deteniendo Citeva...');
                             if (_isDesktop) {
-                              await DesktopBotService().stopBot(
-                                _folderCtrl.text.trim(),
-                              );
+                              await DesktopBotService(
+                                onCommand: _log,
+                              ).stopBot(_folderCtrl.text.trim());
                             } else {
-                              await ref.read(termuxServiceProvider).stopBot();
+                              await ref
+                                  .read(termuxServiceProvider)
+                                  .stopBot(onCommand: _log);
                             }
                             await Future<void>.delayed(
                               const Duration(seconds: 1),
